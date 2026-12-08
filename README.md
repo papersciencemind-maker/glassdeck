@@ -1,155 +1,167 @@
 # GlassDeck
 
-Control Center kiểu macOS cho **Linux Mint (Cinnamon, X11)**. Viết bằng Python + GTK3, không cần sudo.
+**English** · [Tiếng Việt](README.vi.md)
 
-## 1. Control Center của macOS hoạt động thế nào
+A macOS-style Control Center for **Linux Mint (Cinnamon, X11)**. Written in Python + GTK3; no root needed to run it.
 
-Tóm tắt từ macOS Ventura/Sonoma/Sequoia:
+## Install
 
-| Đặc điểm của macOS | Cách GlassDeck làm |
+Download the `.deb` from the [latest release](https://github.com/papersciencemind-maker/glassdeck/releases/latest) and install it:
+
+```bash
+sudo apt install ./glassdeck_1.7.0_all.deb
+```
+
+Then move the pointer into the top-right corner of the screen, or click the GlassDeck icon in the panel.
+
+## 1. How the macOS Control Center works
+
+Summary based on macOS Ventura/Sonoma/Sequoia:
+
+| macOS | GlassDeck |
 |---|---|
-| Mở từ biểu tượng ở góc phải menu bar, panel thả xuống **góc trên bên phải** | Đưa chuột vào góc trên phải là **mở ngay** (hot corner). Cũng có thể bấm icon trên panel hoặc chạy `glassdeck --toggle` |
-| Panel bo góc, chất liệu "vibrancy" | Chất liệu **Matte** (Transparent đang tạm cất, xem `experimental/`) |
-| Các ô (module) bo tròn, xếp lưới 4 cột | Giữ đúng bố cục đó |
-| Ô lớn kết nối: Wi‑Fi, Bluetooth, AirDrop. Bấm icon để bật/tắt, bấm chữ để mở danh sách chi tiết | Wi‑Fi, Bluetooth, **Airplane Mode** (Linux không có AirDrop). Bấm vào chữ để mở danh sách mạng hoặc thiết bị |
-| Focus (Không làm phiền), Stage Manager, Screen Mirroring | Focus (tắt thông báo Cinnamon), **Dark Mode**, **Night Light** |
-| Thanh trượt Display và Sound dày, có icon nằm trong thanh | Giống vậy, thêm thanh **Microphone**. Bấm icon để tắt tiếng, bấm `›` để chọn loa hoặc mic |
-| Trang Wi‑Fi có thêm VPN, mạng dây | Trang Wi‑Fi có mục **Ethernet** và **VPN** (bật/tắt), chỉ hiện khi máy có. Dòng Wi‑Fi ghi thêm "· VPN" khi VPN đang bật |
-| Chỉnh âm lượng từng app | Trang Sound (bấm `›`) có mục **Applications**: thanh âm lượng riêng cho từng app đang phát, bấm icon để tắt tiếng app đó |
-| Hiện % pin của AirPods/thiết bị Bluetooth | % pin thiết bị Bluetooth đọc từ BlueZ, hiện ở dòng Bluetooth và trong danh sách thiết bị |
-| "Edit Controls": chọn module nào hiện và thứ tự | **Edit Controls…**: bật/tắt từng ô, đổi thứ tự các module |
-| Hot corner không bật khi đang xem video/chơi game toàn màn hình | Giống vậy (tắt được trong cài đặt) |
-| Now Playing: ảnh bìa, tên bài, các nút phát nhạc | Đọc qua MPRIS (Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox…) |
-| Các module phụ: độ sáng bàn phím, pin… | Đèn bàn phím, Keep Awake (Caffeine), Chụp màn hình, Khóa màn hình, % pin |
-| Bấm ra ngoài hoặc nhấn Esc để đóng. Có hiệu ứng mờ dần và trượt nhẹ | Giống vậy |
+| Opens from an icon at the right of the menu bar; the panel drops down at the **top-right** | Moving the pointer into the top-right corner **opens it instantly** (hot corner). You can also click the panel icon or run `glassdeck --toggle` |
+| Rounded panel with a "vibrancy" material | **Matte** material (Transparent is shelved, see `experimental/`) |
+| Rounded modules on a 4-column grid | Same layout |
+| Large connectivity tile: Wi‑Fi, Bluetooth, AirDrop. Click the icon to toggle, the label to open the detail list | Wi‑Fi, Bluetooth, **Airplane Mode** (Linux has no AirDrop). Click the label to open the network or device list |
+| Focus (Do Not Disturb), Stage Manager, Screen Mirroring | Focus (silences Cinnamon notifications), **Dark Mode**, **Night Light** |
+| Thick Display and Sound sliders with the icon inside | Same, plus a **Microphone** slider. Click the icon to mute, `›` to pick the output or input device |
+| Wi‑Fi page also lists VPN and wired networks | The Wi‑Fi page has **Ethernet** and **VPN** sections (on/off), shown only when present. The Wi‑Fi row adds "· VPN" while a VPN is up |
+| Per-app volume | The Sound page (`›`) has an **Applications** section: a volume slider for each app playing audio; click its icon to mute that app |
+| Battery % of AirPods / Bluetooth devices | Bluetooth device battery read from BlueZ, shown on the Bluetooth row and in the device list |
+| "Edit Controls": choose which modules show and their order | **Edit Controls…**: show/hide each tile, reorder modules |
+| Hot corner doesn't fire over full-screen video or games | Same (can be turned off in settings) |
+| Now Playing: artwork, title, playback buttons | Read over MPRIS (Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox…). Click it to jump to the playing app |
+| Extra modules: keyboard brightness, battery… | Keyboard brightness, Keep Awake (Caffeine), Screenshot, Lock Screen, battery % |
+| Click outside or press Esc to close; fades and slides in | Same |
 
-## 2. Chế độ hiển thị
+## 2. Appearance
 
-Hiện chỉ có **Matte**: panel có nền đặc, không xuyên thấu, dễ đọc nhất. Có thể chọn giao diện **Sáng / Tối / Tự động** (theo màu của hệ thống).
+Currently only **Matte**: a solid panel background, easiest to read. Appearance can be **Light / Dark / Auto** (follows the system).
 
-Chế độ **Transparent** đang tạm cất vì Cinnamon chưa làm được blur thời gian thực phía sau cửa sổ. Mã nguồn vẫn giữ nguyên, có thể bật lại bằng `GLASSDECK_EXPERIMENTAL=1`. Xem [experimental/README.md](experimental/README.md).
+**Transparent** is shelved because Cinnamon can't do real-time blur behind a window yet. The code is kept and can be turned on with `GLASSDECK_EXPERIMENTAL=1`. See [experimental/README.md](experimental/README.md).
 
-## 3. Cài đặt
+## 3. Installing
+
+From the release `.deb` (system-wide), see [Install](#install) above. To build the `.deb` yourself:
+
+```bash
+./packaging/build-deb.sh                      # writes dist/glassdeck_<version>_all.deb
+sudo apt install ./dist/glassdeck_1.7.0_all.deb
+```
+
+The package installs to `/usr/lib/glassdeck`, provides `/usr/bin/glassdeck`, and starts at login via `/etc/xdg/autostart`. Remove it with `sudo apt remove glassdeck`.
+
+Or install for your user only, without a package:
 
 ```bash
 ./install.sh
 ```
 
-Hoặc cài bằng gói .deb (cho toàn hệ thống):
+This copies GlassDeck to `~/.local/share/glassdeck`, creates `~/.local/bin/glassdeck`, adds it to the app menu, turns on **start at login** and starts it. Use `./install.sh --no-autostart` to skip start at login. Uninstall with `./uninstall.sh` (add `--purge` to remove the config too).
 
-```bash
-./packaging/build-deb.sh                      # tạo dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.7.0_all.deb
-```
+Required libraries (preinstalled on Linux Mint): `python3-gi`, `gir1.2-gtk-3.0`, `python3-gi-cairo`, `gir1.2-xapp-1.0`, `python3-xlib`. System tools used: `nmcli`, `bluetoothctl`, `rfkill`, `pactl`, `gnome-screenshot`. If a tool is missing, its control is hidden.
 
-Gói .deb cài vào `/usr/lib/glassdeck`, lệnh `/usr/bin/glassdeck`, và tự mở khi đăng nhập qua `/etc/xdg/autostart`. Gỡ bằng `sudo apt remove glassdeck`.
+> ⚠️ **Hot corner conflict:** if Cinnamon has an action on the top-right corner (e.g. Scale), it runs before GlassDeck. Turn it off in **Edit GlassDeck…** (there's a button for it) or in *System Settings › Hot Corners*.
 
-Với `./install.sh`, script sẽ chép GlassDeck vào `~/.local/share/glassdeck`, tạo lệnh `~/.local/bin/glassdeck`, thêm vào menu ứng dụng, bật **mở khi đăng nhập** và khởi động luôn. Nếu không muốn tự mở khi đăng nhập, dùng `./install.sh --no-autostart`. Gỡ cài đặt bằng `./uninstall.sh` (thêm `--purge` để xóa luôn cấu hình).
+## 4. Usage
 
-Thư viện cần có (Linux Mint đã cài sẵn): `python3-gi`, `gir1.2-gtk-3.0`, `python3-gi-cairo`, `gir1.2-xapp-1.0`. Công cụ hệ thống dùng: `nmcli`, `bluetoothctl`, `rfkill`, `pactl`, `gnome-screenshot`. Thiếu công cụ nào thì nút tương ứng sẽ bị ẩn.
+Ways to open the panel:
 
-> ⚠️ **Xung đột hot corner:** nếu Cinnamon đang gán một hành động cho góc trên phải (ví dụ Scale), hành động đó sẽ chạy trước GlassDeck. Tắt nó trong **Edit GlassDeck…** (có sẵn nút) hoặc vào *System Settings › Hot Corners*.
+- Touch the top-right corner: the panel opens instantly. To avoid opening it by accident, choose *Hold* in Edit GlassDeck… so you have to rest the pointer there for N seconds (a small progress ring shows).
+- Click the GlassDeck icon in the Cinnamon panel.
+- Run `glassdeck --toggle`. You can bind this to a key in *Keyboard › Shortcuts › Custom*.
 
-## 4. Sử dụng
-
-Cách mở panel:
-
-- Đưa chuột chạm góc trên phải: panel mở ngay. Nếu muốn tránh mở nhầm, chọn *Hold* trong Edit GlassDeck… để phải giữ chuột N giây (có vòng tiến trình nhỏ).
-- Bấm icon GlassDeck trên panel Cinnamon.
-- Chạy lệnh `glassdeck --toggle`. Có thể gán lệnh này cho phím tắt trong *Keyboard › Shortcuts › Custom*.
-
-Các lệnh khác:
+Other commands:
 
 ```
-glassdeck                    chạy nền (daemon)
+glassdeck                    run in the background (daemon)
 glassdeck --toggle | --show | --hide
 glassdeck --page wifi|bluetooth|sound|mic|settings|edit
-glassdeck --mode matte                 (chấp nhận cả "mate")
-glassdeck --trigger hotcorner|dwell|off   (hotcorner = mở ngay)
+glassdeck --mode matte
+glassdeck --trigger hotcorner|dwell|off   (hotcorner = instant)
 glassdeck --quit
 ```
 
-Đổi cài đặt trong panel qua **Edit GlassDeck…**:
+Settings live in the panel under **Edit GlassDeck…**:
 
-- chất liệu, giao diện
-- cách mở bằng góc (*Instant* = mở ngay, *Hold* = giữ chuột N giây, *Off* = tắt)
-- thời gian giữ chuột
-- hiện/ẩn icon trên panel
-- mở khi đăng nhập
-- bỏ qua góc khi đang có app toàn màn hình
-- **Edit Controls…**: bật/tắt từng ô (Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Screenshot, Lock Screen, Battery) và đổi thứ tự các module (Display, Sound, Microphone, Now Playing, Quick actions). Có nút Reset.
+- material, appearance
+- corner trigger (*Instant*, *Hold* for N seconds, *Off*)
+- hold time
+- show/hide the panel icon
+- start at login
+- ignore the corner while a full-screen app is active
+- **Edit Controls…**: show/hide each tile (Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Screenshot, Lock Screen, Battery) and reorder the modules (Display, Sound, Microphone, Now Playing, Quick actions). Includes a Reset button.
 
-Khi panel mở, mọi thứ cập nhật ngay theo sự kiện của hệ thống: đổi âm lượng bằng phím, cắm tai nghe, kết nối Bluetooth, đổi bài nhạc… Panel không cần đọc lại định kỳ. Khi panel đóng, các tiến trình theo dõi (`pactl subscribe`, `nmcli monitor`, `rfkill event`) cũng tắt.
+While the panel is open, everything updates live from system events: volume keys, plugging in headphones, Bluetooth connecting, the track changing… There's no periodic polling. When the panel closes, the watchers (`pactl subscribe`, `nmcli monitor`, `rfkill event`) stop too.
 
-Cấu hình lưu ở `~/.config/glassdeck/config.json`. File này còn có `corner_size`, `accent` và `show_dwell_indicator`.
+Config is stored in `~/.config/glassdeck/config.json`, which also has `corner_size`, `accent` and `show_dwell_indicator`.
 
-## 5. Extension trình duyệt: chuyển đúng tab đang phát
+Resource use: about 60–75 MB RAM, and close to 0% CPU while idle.
 
-> **Đang tạm ẩn.** Mặc định, bấm Now Playing chỉ đưa cửa sổ trình duyệt lên trước. Muốn bật lại phần dưới đây để thử thì chạy GlassDeck với `GLASSDECK_EXPERIMENTAL=1`.
+## 5. Browser extension: jump to the exact tab
 
-Bấm vào ô Now Playing sẽ đưa app đang phát lên trước. Với trình duyệt, cần thêm extension **GlassDeck Media Bridge** thì mới chuyển được đúng tab (ví dụ đúng tab YouTube). Extension chạy được trên Chrome, Brave và các trình duyệt dựa trên Chromium.
+> **Hidden for now.** By default, clicking Now Playing only raises the browser window. To try the feature below, run GlassDeck with `GLASSDECK_EXPERIMENTAL=1`.
 
-**Cách hoạt động:**
+Clicking Now Playing raises the app that's playing. For browsers, the **GlassDeck Media Bridge** extension lets it switch to the exact tab (e.g. the right YouTube tab). It works in Chrome, Brave and other Chromium-based browsers.
 
-- GlassDeck mở một WebSocket server tại `127.0.0.1:47819`.
-- Extension kết nối vào server đó. Kết nối nào không đến từ đúng extension ID thì bị từ chối, nên trang web không gọi vào được.
-- Khi bấm Now Playing, GlassDeck gửi tên bài cho extension. Extension tìm tab đang phát tên đó, chuyển sang tab ấy, rồi GlassDeck đưa cửa sổ trình duyệt lên trước.
-- Cách này dùng được cả với Brave bản Flatpak. Brave Flatpak không chạy được kiểu "native messaging" thông thường, nhưng có quyền mạng.
+**How it works:**
 
-**Cài extension** (làm một lần cho mỗi trình duyệt). GlassDeck tự chép extension vào `~/.local/share/glassdeck-browser-extension`. Sau đó:
+- GlassDeck runs a WebSocket server on `127.0.0.1:47819`.
+- The extension connects to it. Connections that don't come from the right extension ID are refused, so web pages can't talk to it.
+- When you click Now Playing, GlassDeck sends the track title to the extension. The extension finds the tab playing it and switches to it, then GlassDeck raises the browser window.
+- This also works with Brave as a Flatpak, which can't use regular "native messaging" but does have network access.
 
-1. Mở `chrome://extensions` (Brave thì mở `brave://extensions`).
-2. Bật **Developer mode**.
-3. Bấm **Load unpacked** và chọn thư mục trên. Trong hộp chọn file, nhấn `Ctrl+L` rồi dán đường dẫn.
+**Installing the extension** (once per browser). GlassDeck copies the extension to `~/.local/share/glassdeck-browser-extension`. Then:
 
-Với **Brave Flatpak**, phải cấp quyền đọc thư mục đó trước, rồi khởi động lại Brave:
+1. Open `chrome://extensions` (or `brave://extensions`).
+2. Turn on **Developer mode**.
+3. Click **Load unpacked** and choose that folder. In the file picker, press `Ctrl+L` and paste the path.
+
+For **Brave Flatpak**, grant read access to that folder first, then restart Brave:
 
 ```bash
 flatpak override --user --filesystem=~/.local/share/glassdeck-browser-extension:ro com.brave.Browser
 ```
 
-Kiểm tra extension đã kết nối chưa bằng `glassdeck --extension`, hoặc xem mục *Browser tab switching* trong **Edit GlassDeck…**.
+Check the connection with `glassdeck --extension`, or see *Browser tab switching* in **Edit GlassDeck…**.
 
-## 6. Thay các applet Wi‑Fi, âm thanh, Bluetooth trên panel
+## 6. Replacing the panel's Wi‑Fi, sound and Bluetooth applets
 
-GlassDeck đã làm được việc của applet Wi‑Fi và âm thanh, nên có thể gỡ hai applet đó khỏi panel Cinnamon. Applet pin vẫn giữ để luôn thấy % pin.
+GlassDeck covers what the Wi‑Fi and sound applets do, so you can remove those two from the Cinnamon panel. Keeping the battery applet is handy so the battery % is always visible.
 
-Với Bluetooth, **không gỡ blueman**: nó lo hộp thoại ghép đôi (PIN) và nhận file. Chỉ ẩn icon bằng một file `~/.local/bin/blueman-tray` rỗng. File này thay cho phần vẽ icon của blueman, còn phần chạy nền vẫn hoạt động.
+For Bluetooth, **don't remove blueman**: it handles pairing dialogs (PIN) and file transfers. Just hide its icon with an empty `~/.local/bin/blueman-tray` script that exits immediately. That replaces blueman's tray icon while the background service keeps working (this relies on `~/.local/bin` coming first in `PATH`).
 
-Trước khi gỡ, cấu hình panel cũ được lưu trong `~/.config/glassdeck/restore-panel.sh`. Muốn khôi phục y như cũ:
+Back up your panel setup before removing anything (`gsettings get org.cinnamon enabled-applets`) so you can restore it later.
 
-```bash
-~/.config/glassdeck/restore-panel.sh
-```
-
-## 7. Cấu trúc mã nguồn
+## 7. Code layout
 
 ```
 bin/glassdeck          launcher
-glassdeck/app.py       Gtk.Application (một instance duy nhất), CLI, theo dõi hot corner, tray, caffeine, autostart
-glassdeck/panel.py     cửa sổ panel: vẽ kính (cairo), các trang Wi‑Fi/Bluetooth/Sound/Settings, grab và đóng panel
-glassdeck/widgets.py   các control kiểu macOS (ô, nút tròn, thanh trượt, segmented)
-glassdeck/style.py     CSS sinh động theo chế độ × giao diện
-experimental/          mã đang tạm cất: Transparent, blur bằng ảnh chụp
-glassdeck/live.py      cập nhật trực tiếp theo sự kiện (pactl, nmcli, rfkill, D-Bus, gsettings)
-glassdeck/bridge.py    WebSocket server nói chuyện với extension trình duyệt
-browser-extension/     extension "GlassDeck Media Bridge" (Chrome/Brave, MV3)
-glassdeck/backends.py  tích hợp hệ thống: nmcli, bluetoothctl, rfkill, pactl, gsettings, D-Bus của Cinnamon và UPower, MPRIS
+glassdeck/app.py       Gtk.Application (single instance), CLI, hot corner watcher, tray, caffeine, autostart
+glassdeck/panel.py     the panel window: cairo drawing, Wi‑Fi/Bluetooth/Sound/Settings pages, grab and closing
+glassdeck/widgets.py   macOS-style controls (tiles, round buttons, sliders, segmented)
+glassdeck/style.py     CSS generated per material × appearance
+glassdeck/live.py      live updates from events (pactl, nmcli, rfkill, D-Bus, gsettings)
+glassdeck/backends.py  system integration: nmcli, bluetoothctl, rfkill, pactl, gsettings, Cinnamon and UPower D-Bus, MPRIS
+glassdeck/bridge.py    WebSocket server for the browser extension
+browser-extension/     "GlassDeck Media Bridge" extension (Chrome/Brave, MV3)
+experimental/          shelved code: Transparent, snapshot blur
 ```
 
-**Giới hạn:**
+**Limitations:**
 
-- Chỉ chạy trên X11. Cinnamon mặc định dùng X11; trên Wayland không đọc được vị trí chuột toàn màn hình.
+- X11 only. Cinnamon uses X11 by default; on Wayland the global pointer position can't be read.
 
-## 8. Chưa được kiểm thử — cần người thử giúp
+## 8. Not tested yet — help wanted
 
-Các tính năng sau đã viết xong nhưng chưa thử được trên thiết bị thật. Nếu bạn thử, hãy mở issue báo kết quả:
+These features are written but haven't been tried on real hardware. If you try them, please open an issue with the result:
 
-- Kết nối / ngắt VPN và Ethernet (trang Wi‑Fi)
-- Pin của thiết bị Bluetooth (BlueZ `Battery1`)
-- Kết nối thiết bị Bluetooth từ GlassDeck
-- Kết nối Wi‑Fi mới có mật khẩu
+- Connecting / disconnecting VPN and Ethernet (Wi‑Fi page)
+- Bluetooth device battery (BlueZ `Battery1`)
+- Connecting a Bluetooth device from GlassDeck
+- Joining a new Wi‑Fi network with a password
 
-## 9. Giấy phép
+## 9. License
 
-MIT — xem [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE).

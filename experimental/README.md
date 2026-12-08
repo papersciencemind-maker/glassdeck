@@ -1,13 +1,15 @@
 # Experimental / shelved
 
-## Chế độ Transparent (tạm cất)
+**English** · [Tiếng Việt](README.vi.md)
 
-Mã nguồn vẫn còn trong app, chỉ bị ẩn. Có hai phần:
+## Transparent mode (shelved)
 
-- bảng màu `"transparent"` trong `glassdeck/style.py`;
-- các nhánh `mode != "matte"` trong `Panel._draw()` của `glassdeck/panel.py`.
+The code is still in the app, just hidden. It has two parts:
 
-Cách bật lại để thử:
+- the `"transparent"` palette in `glassdeck/style.py`;
+- the `mode != "matte"` branches in `Panel._draw()` in `glassdeck/panel.py`.
+
+To turn it back on for testing:
 
 ```bash
 glassdeck --quit
@@ -15,21 +17,21 @@ GLASSDECK_EXPERIMENTAL=1 glassdeck &
 GLASSDECK_EXPERIMENTAL=1 glassdeck --mode transparent
 ```
 
-**Vì sao tạm cất:** nếu không có blur phía sau, chữ và icon khó đọc trên hình nền sáng hoặc nhiều chi tiết.
+**Why it's shelved:** without blur behind the panel, text and icons are hard to read over bright or busy wallpapers.
 
-## Hướng làm blur sau này
+## Ways to get blur later
 
-1. **Blur bằng ảnh chụp** (`snapshot_blur.py`). Đã thử, đây chính là chế độ "Translucent" cũ. Ảnh mờ là ảnh tĩnh nên không cập nhật khi nội dung phía sau thay đổi.
-2. **Extension Cinnamon (JS).** Muffin không hỗ trợ blur-behind cho cửa sổ X11 như KWin (`_KDE_NET_WM_BLUR_BEHIND_REGION`). Có thể viết một extension, đặt một `Clutter.Clone` của nền desktop và các cửa sổ, cắt đúng vùng panel và gắn `Clutter.BlurEffect`, rồi đặt nó ngay dưới actor của cửa sổ GlassDeck. GlassDeck báo vùng panel cho extension qua D-Bus hoặc một X property. Đây là cách duy nhất cho blur thời gian thực trên Cinnamon/X11. Cần chú ý: không clone chính cửa sổ GlassDeck (sẽ đệ quy), và tốn GPU hơn.
-3. **Kiểu "chỉ còn các ô".** Nền panel trong suốt hẳn, chỉ còn các ô và icon nổi trên desktop. Cách này dễ đọc khi có blur (cách 2); nếu không có blur thì nên kèm bóng đổ đậm cho từng ô.
+1. **Snapshot blur** (`snapshot_blur.py`). Tried; this was the old "Translucent" mode. The blurred image is static, so it doesn't update when what's behind the panel changes.
+2. **Cinnamon extension (JS).** Muffin has no blur-behind for X11 windows like KWin's `_KDE_NET_WM_BLUR_BEHIND_REGION`. An extension could place a `Clutter.Clone` of the desktop and windows, clipped to the panel area, with a `Clutter.BlurEffect`, right below the GlassDeck window's actor. GlassDeck would tell the extension the panel area over D-Bus or an X property. This is the only route to real-time blur on Cinnamon/X11. Watch out for: not cloning the GlassDeck window itself (recursion), and higher GPU use.
+3. **"Tiles only" look.** The panel background becomes fully transparent and only the tiles float over the desktop. Readable with blur (option 2); without blur, each tile needs a strong drop shadow.
 
-## Chuyển đúng tab trình duyệt (tạm ẩn)
+## Exact browser tab switching (hidden)
 
-Gồm extension trong `browser-extension/` và `glassdeck/bridge.py`. Cách bật lại để thử:
+Made of the extension in `browser-extension/` and `glassdeck/bridge.py`. To turn it back on for testing:
 
 ```bash
 glassdeck --quit
 GLASSDECK_EXPERIMENTAL=1 glassdeck &
 ```
 
-Cách cài extension xem mục 5 trong README chính.
+See section 5 of the [main README](../README.md) for installing the extension.
