@@ -11,7 +11,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 
 from . import __version__
 from .config import EXPERIMENTAL, Config, MODES, TRIGGERS
-from .backends import X11Windows
+from .backends import ScreenLock, X11Windows
 from .bridge import Bridge, sync_user_extension, USER_EXT_DIR
 from .panel import Panel
 
@@ -129,7 +129,7 @@ class HotCorner:
         cfg = self.app.config
         trigger = cfg["trigger"]
         panel = self.app.panel
-        if trigger == "off":
+        if trigger == "off" or self.app.lock.active:
             self.armed, self.since = True, None
             self._hide_indicator()
             return self.OFF_MS
@@ -174,6 +174,7 @@ class GlassDeckApp(Gtk.Application):
                          flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
         self.config = Config()
         self.panel = None
+        self.lock = None
         self.hot = None
         self.tray = None
         self.inhibit_cookie = 0
@@ -208,9 +209,15 @@ class GlassDeckApp(Gtk.Application):
             self.bridge.start()
         self.panel = Panel(self)
         self.panel.media.bridge = self.bridge
+        self.lock = ScreenLock(self._lock_changed)
         self.hot = HotCorner(self)
         self._sync_tray()
         self.config.connect(self._config_changed)
+
+    def _lock_changed(self, active):
+        # the lock screen takes over input: never leave the panel open under it
+        if active and self.panel is not None:
+            self.panel.hide_panel()
 
     def do_command_line(self, cmdline):
         opts = cmdline.get_options_dict().end().unpack()

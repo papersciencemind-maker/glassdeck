@@ -1250,6 +1250,9 @@ class Panel(Gtk.Window):
     def show_panel(self):
         if self.visible_now:
             return
+        lock = getattr(self.app, "lock", None)
+        if lock is not None and lock.active:
+            return                      # the lock screen owns input
         self.visible_now = True
         self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         self.stack.set_visible_child_name("main")
@@ -1333,6 +1336,11 @@ class Panel(Gtk.Window):
             self._grab_tries = getattr(self, "_grab_tries", 0) + 1
             if self._grab_tries < 20:
                 GLib.timeout_add(100, self._grab)
+            else:
+                # couldn't get input (lock screen, another app's menu...):
+                # an ungrabbed panel can't close on an outside click, so close it
+                self._grab_tries = 0
+                self.hide_panel()
             return False
         self._grab_tries = 0
         # popups never become 'active' on their own; tell GTK we have focus so

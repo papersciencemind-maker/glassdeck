@@ -915,6 +915,45 @@ def open_settings(panel=None):
 
 
 # ----------------------------------------------- Cinnamon hot-corner clash
+class ScreenLock:
+    """Tracks whether the Cinnamon lock screen / screensaver is up.
+
+    While it is, the lock screen owns the pointer and keyboard: GlassDeck must
+    not open (it would sit behind the lock screen without its grab)."""
+    NAME = "org.cinnamon.ScreenSaver"
+    PATH = "/org/cinnamon/ScreenSaver"
+
+    def __init__(self, on_change=None):
+        self.active = False
+        self.on_change = on_change
+        try:
+            self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        except GLib.Error:
+            self.bus = None
+            return
+        self.bus.signal_subscribe(self.NAME, self.NAME, "ActiveChanged", self.PATH,
+                                  None, Gio.DBusSignalFlags.NONE, self._signal)
+        self.bus.call(self.NAME, self.PATH, self.NAME, "GetActive", None,
+                      GLib.VariantType.new("(b)"), Gio.DBusCallFlags.NONE, 1000,
+                      None, self._got)
+
+    def _set(self, active):
+        active = bool(active)
+        if active != self.active:
+            self.active = active
+            if self.on_change:
+                self.on_change(active)
+
+    def _got(self, bus, res):
+        try:
+            self._set(bus.call_finish(res).unpack()[0])
+        except GLib.Error:
+            pass
+
+    def _signal(self, _bus, _sender, _path, _iface, _sig, params):
+        self._set(params.unpack()[0])
+
+
 class CinnamonHotCorner:
     """Cinnamon's own hot corners use org.cinnamon hotcorner-layout:
     ['action:enabled:delay', ...] for TL, TR, BL, BR."""
