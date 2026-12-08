@@ -1,0 +1,152 @@
+"""Dynamic stylesheet: one CSS per (mode, appearance) combination."""
+
+# Panel tint per material.  ("transparent" is shelved, kept for experimental use.)  (r, g, b, a) in 0..1, drawn with cairo.
+PALETTE = {
+    "dark": {
+        "transparent": {"tint": (0.10, 0.10, 0.11, 0.16), "tile": "rgba(255,255,255,0.13)",
+                        "tile_hover": "rgba(255,255,255,0.20)", "border": (1, 1, 1, 0.22)},
+        "matte":       {"tint": (0.157, 0.157, 0.165, 1.0), "tile": "#3a3a3c",
+                        "tile_hover": "#444446", "border": (1, 1, 1, 0.10)},
+        "fg": "#f5f5f7", "fg_dim": "rgba(245,245,247,0.60)",
+        "off_circle": "rgba(255,255,255,0.16)", "off_icon": "#f5f5f7",
+        "track": "rgba(255,255,255,0.16)", "fill": "#ffffff", "fill_icon": "#3a3a3c",
+        "sep": "rgba(255,255,255,0.10)",
+    },
+    "light": {
+        "transparent": {"tint": (1, 1, 1, 0.20), "tile": "rgba(255,255,255,0.38)",
+                        "tile_hover": "rgba(255,255,255,0.52)", "border": (1, 1, 1, 0.55)},
+        "matte":       {"tint": (0.925, 0.925, 0.93, 1.0), "tile": "#ffffff",
+                        "tile_hover": "#f4f4f6", "border": (0, 0, 0, 0.10)},
+        "fg": "#1d1d1f", "fg_dim": "rgba(29,29,31,0.58)",
+        "off_circle": "rgba(0,0,0,0.09)", "off_icon": "#1d1d1f",
+        "track": "rgba(0,0,0,0.10)", "fill": "#ffffff", "fill_icon": "#6e6e73",
+        "sep": "rgba(0,0,0,0.08)",
+    },
+}
+
+
+def colors(mode, appearance):
+    p = PALETTE[appearance]
+    return p, p[mode]
+
+
+def build_css(mode, appearance, accent):
+    p, m = colors(mode, appearance)
+    # In the see-through material a soft shadow keeps text readable on any wallpaper.
+    if mode == "transparent":
+        shadow = ("0 1px 2px rgba(0,0,0,0.55)" if appearance == "dark"
+                  else "0 1px 2px rgba(255,255,255,0.75)")
+        text_shadow = "text-shadow: %s; -gtk-icon-shadow: %s;" % (shadow, shadow)
+    else:
+        text_shadow = "text-shadow: none; -gtk-icon-shadow: none;"
+    slider_track = p["track"]
+    if mode == "matte":
+        slider_track = "rgba(255,255,255,0.10)" if appearance == "dark" else "#e3e3e6"
+
+    return """
+window.glassdeck, window.glassdeck-indicator { background: transparent; }
+.glassdeck * { color: %(fg)s; font-family: "SF Pro Text", "Inter", "Ubuntu", sans-serif; %(ts)s }
+.glassdeck label { font-size: 10pt; }
+.glassdeck .title { font-weight: 600; font-size: 10pt; }
+.glassdeck .subtitle { color: %(dim)s; font-size: 8.5pt; }
+.glassdeck .small-caption { font-size: 8.5pt; font-weight: 600; }
+.glassdeck .heading { font-weight: 700; font-size: 11.5pt; }
+.glassdeck .section { color: %(dim)s; font-weight: 600; font-size: 8.5pt; }
+
+.glassdeck .tile {
+    background-color: %(tile)s;
+    border-radius: 16px;
+    border: 1px solid alpha(%(fg)s, 0.05);
+    padding: 10px;
+}
+.glassdeck button.tile, .glassdeck .tile.clickable { transition: background-color 120ms ease; }
+.glassdeck button.tile:hover { background-color: %(tile_hover)s; }
+.glassdeck button.tile:active { background-color: alpha(%(fg)s, 0.22); }
+.glassdeck .tile.on { background-color: %(accent)s; }
+.glassdeck .tile.on * { color: #ffffff; }
+
+.glassdeck button {
+    background: none; border: none; box-shadow: none; outline: none;
+    padding: 0; min-height: 0; min-width: 0; border-radius: 10px;
+}
+.glassdeck button.flat-row { padding: 6px 8px; border-radius: 8px; }
+.glassdeck button.flat-row:hover { background-color: alpha(%(fg)s, 0.08); }
+
+.glassdeck .circle {
+    background-color: %(off_circle)s; border-radius: 999px;
+    min-width: 30px; min-height: 30px; padding: 0;
+    transition: background-color 150ms ease;
+}
+.glassdeck .circle image { color: %(off_icon)s; }
+.glassdeck button.circle:hover { background-color: alpha(%(fg)s, 0.24); }
+.glassdeck .circle.on { background-color: %(accent)s; }
+.glassdeck .circle.on image { color: #ffffff; -gtk-icon-shadow: none; }
+.glassdeck .circle.big { min-width: 34px; min-height: 34px; }
+
+.glassdeck button.icon-btn { padding: 4px; border-radius: 999px; }
+.glassdeck button:disabled { opacity: 0.3; }
+.glassdeck button.icon-btn:hover { background-color: alpha(%(fg)s, 0.10); }
+
+/* macOS-style thick slider */
+.glassdeck scale { padding: 0; margin: 0; }
+.glassdeck scale trough {
+    min-height: 24px; border-radius: 12px; border: none;
+    background-color: %(track)s; box-shadow: none;
+}
+.glassdeck scale highlight {
+    min-height: 24px; border-radius: 12px; background-color: %(fill)s; border: none;
+}
+.glassdeck scale slider {
+    min-width: 24px; min-height: 24px; margin: 0; border-radius: 12px;
+    background-color: #ffffff; border: none;
+    box-shadow: 0 0 0 0.5px rgba(0,0,0,0.12), 0 1px 3px rgba(0,0,0,0.30);
+}
+.glassdeck scale.small-scale trough, .glassdeck scale.small-scale highlight {
+    min-height: 6px; border-radius: 3px;
+}
+.glassdeck scale.small-scale highlight { background-color: %(accent)s; }
+.glassdeck scale.small-scale slider { min-width: 18px; min-height: 18px; margin: -6px 0; }
+.glassdeck .slider-icon { color: %(fill_icon)s; -gtk-icon-shadow: none; }
+
+.glassdeck switch {
+    background-color: alpha(%(fg)s, 0.18); border: none; border-radius: 999px;
+    min-height: 20px; min-width: 36px; box-shadow: none;
+}
+.glassdeck switch image { color: transparent; -gtk-icon-shadow: none; }
+.glassdeck switch:checked { background-color: %(accent)s; }
+.glassdeck switch slider {
+    background-color: #ffffff; border: none; border-radius: 999px;
+    min-width: 18px; min-height: 18px; margin: 1px; box-shadow: 0 1px 2px rgba(0,0,0,0.3);
+}
+
+.glassdeck .segmented {
+    background-color: alpha(%(fg)s, 0.08); border-radius: 9px; padding: 2px;
+}
+.glassdeck .segmented button { padding: 5px 8px; border-radius: 7px; }
+.glassdeck .segmented button label { font-size: 9pt; }
+.glassdeck .segmented button:checked { background-color: %(accent)s; }
+.glassdeck .segmented button:checked label { color: #ffffff; font-weight: 600; }
+
+.glassdeck entry {
+    background-color: alpha(%(fg)s, 0.08); color: %(fg)s; caret-color: %(fg)s;
+    border: 1px solid alpha(%(fg)s, 0.15); border-radius: 7px; padding: 4px 8px;
+    box-shadow: none;
+}
+.glassdeck entry:focus { border-color: %(accent)s; }
+.glassdeck button.pill {
+    background-color: %(accent)s; border-radius: 7px; padding: 4px 12px;
+}
+.glassdeck button.pill label { color: #ffffff; font-weight: 600; }
+
+.glassdeck button.np-open { padding: 2px; margin: -2px; border-radius: 10px; }
+.glassdeck button.np-open:hover { background-color: alpha(%(fg)s, 0.08); }
+.glassdeck separator { background-color: %(sep)s; min-height: 1px; margin: 4px 0; }
+.glassdeck .art { border-radius: 8px; }
+.glassdeck .accent-icon { color: %(accent)s; }
+.glassdeck .error { color: #ff453a; }
+""" % {
+        "fg": p["fg"], "dim": p["fg_dim"], "tile": m["tile"], "tile_hover": m["tile_hover"],
+        "accent": accent, "off_circle": p["off_circle"], "off_icon": p["off_icon"],
+        "track": slider_track, "fill": p["fill"], "fill_icon": p["fill_icon"],
+        "sep": p["sep"], "ts": text_shadow,
+    }

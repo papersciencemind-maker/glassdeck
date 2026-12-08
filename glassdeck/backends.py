@@ -1,0 +1,939 @@
+"""System integrations for Linux Mint / Cinnamon.
+
+Everything that touches the system lives here.  Slow calls run in worker
+threads and report back on the GTK main loop, so the panel never freezes.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+
+import gi
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib
+
+from .bridge import BUS_TO_BROWSERS
+
+
+def have(cmd):
+    return shutil.which(cmd) is not None
+
+
+def run(args, timeout=6, input_text=None):
+    """Run a command synchronously; returns (returncode, stdout)."""
+    try:
+        p = subprocess.run(args, capture_output=True, text=True,
+                           timeout=timeout, input=input_text,
+                           env=dict(os.environ, LC_ALL="C"))
+        return p.returncode, p.stdout
+    except (OSError, subprocess.SubprocessError):
+        return 1, ""
+
+
+def in_thread(func, callback=None, *args):
+    """Run func(*args) in a thread, deliver result to callback on main loop."""
+    def worker():
+        try:
+            result = func(*args)
+        except Exception as exc:  # never kill the UI because of a backend
+            result = exc
+        if callback is not None:
+            GLib.idle_add(lambda: (callback(result), False)[1])
+    threading.Thread(target=worker, daemon=True).start()
+
+
+def spawn(args):
+    try:
+        subprocess.Popen(args, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        return True
+    except OSError:
+        return False
+
+
+def _split_terse(line):
+    """Split an `nmcli -t` line on unescaped ':' and unescape fields."""
+    parts = re.split(r"(?<!\\):", line)
+    return [p.replace("\\:", ":").replace("\\\\", "\\") for p in parts]
+
+
+# --------------------------------------------------------------- gsettings
+def _settings(schema):
+    src = Gio.SettingsSchemaSource.get_default()
+    if src is None or src.lookup(schema, True) is None:
+        return None
+    return Gio.Settings.new(schema)
+
+
+class GSetting:
+    def __init__(self, schema, key):
+        self.settings = _settings(schema)
+        self.key = key
+        if self.settings is not None and \
+                self.key not in self.settings.props.settings_schema.list_keys():
+            self.settings = None
+
+    @property
+    def available(self):
+        return self.settings is not None
+
+    def get(self):
+        return self.settings.get_value(self.key).unpack() if self.settings else None
+
+    def set_bool(self, value):
+        if self.settings:
+            self.settings.set_boolean(self.key, value)
+
+    def set_string(self, value):
+        if self.settings:
+            self.settings.set_string(self.key, value)
+
+
+# ------------------------------------------------------------------- Wi-Fi
+class WiFi:
+    available = have("nmcli")
+
+    @staticmethod
+    def enabled():
+        rc, out = run(["nmcli", "-t", "-f", "WIFI", "radio"])
+        return rc == 0 and out.strip() == "enabled"
+
+    @staticmethod
+    def set_enabled(on):
+        run(["nmcli", "radio", "wifi", "on" if on else "off"])
+
+    @staticmethod
+    def status():
+        """-> dict(enabled, ssid, signal)"""
+        info = {"enabled": WiFi.enabled(), "ssid": None, "signal": 0}
+        if info["enabled"]:
+            rc, out = run(["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL",
+                           "dev", "wifi", "list", "--rescan", "no"])
+            for line in out.splitlines():
+                f = _split_terse(line)
+                if len(f) >= 3 and f[0] == "yes":
+                    info["ssid"] = f[1] or None
+                    info["signal"] = int(f[2] or 0)
+                    break
+        return info
+
+    @staticmethod
+    def networks(rescan=True):
+        rc, out = run(["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY",
+                       "dev", "wifi", "list", "--rescan",
+                       "yes" if rescan else "auto"], timeout=15)
+        known = set(WiFi.known())
+        best = {}
+        for line in out.splitlines():
+            f = _split_terse(line)
+            if len(f) < 4 or not f[1]:
+                continue
+            ssid = f[1]
+            net = {"ssid": ssid, "active": f[0] == "*",
+                   "signal": int(f[2] or 0),
+                   "secure": f[3] not in ("", "--"),
+                   "known": ssid in known}
+            old = best.get(ssid)
+            if old is None or net["active"] or \
+                    (not old["active"] and net["signal"] > old["signal"]):
+                best[ssid] = net
+        return sorted(best.values(),
+                      key=lambda n: (not n["active"], not n["known"], -n["signal"]))
+
+    @staticmethod
+    def known():
+        """-> {ssid: connection uuid} of saved Wi-Fi profiles.
+        Profile names often differ from the SSID (Mint names them "Auto <ssid>")."""
+        rc, out = run(["nmcli", "-t", "-f", "UUID,TYPE", "connection", "show"])
+        uuids = []
+        for line in out.splitlines():
+            f = _split_terse(line)
+            if len(f) >= 2 and f[1] == "802-11-wireless":
+                uuids.append(f[0])
+        if not uuids:
+            return {}
+        rc, out = run(["nmcli", "-t", "-f", "connection.uuid,802-11-wireless.ssid",
+                       "connection", "show"] + uuids, timeout=8)
+        known, uuid = {}, None
+        for line in out.splitlines():
+            key, _, val = line.partition(":")
+            if key == "connection.uuid":
+                uuid = val
+            elif key == "802-11-wireless.ssid" and uuid and val:
+                known.setdefault(val, uuid)
+        return known
+
+    @staticmethod
+    def connect(ssid, password=None):
+        """-> (ok, message)"""
+        known = WiFi.known() if password is None else {}
+        if ssid in known:
+            rc, out = run(["nmcli", "connection", "up", "uuid", known[ssid]], timeout=40)
+        elif password:
+            # --ask reads the secret from stdin so it never shows up in `ps`
+            rc, out = run(["nmcli", "--ask", "dev", "wifi", "connect", ssid],
+                          timeout=40, input_text=password + "\n")
+        else:
+            rc, out = run(["nmcli", "dev", "wifi", "connect", ssid], timeout=40)
+        return rc == 0, out.strip()
+
+    @staticmethod
+    def disconnect():
+        rc, out = run(["nmcli", "-t", "-f", "DEVICE,TYPE", "device"])
+        for line in out.splitlines():
+            f = _split_terse(line)
+            if len(f) >= 2 and f[1] == "wifi":
+                run(["nmcli", "device", "disconnect", f[0]])
+
+
+class Network:
+    """VPN profiles and wired (Ethernet) devices – what the Cinnamon network
+    applet offered besides Wi-Fi."""
+
+    VPN_TYPES = ("vpn", "wireguard")
+
+    @staticmethod
+    def vpns():
+        rc, out = run(["nmcli", "-t", "-f", "NAME,UUID,TYPE,ACTIVE", "connection", "show"])
+        res = []
+        for line in out.splitlines():
+            f = _split_terse(line)
+            if len(f) >= 4 and f[2] in Network.VPN_TYPES:
+                res.append({"name": f[0], "uuid": f[1], "active": f[3] == "yes"})
+        return sorted(res, key=lambda v: v["name"].lower())
+
+    @staticmethod
+    def set_vpn(uuid, on):
+        rc, out = run(["nmcli", "connection", "up" if on else "down", "uuid", uuid],
+                      timeout=60)
+        return rc == 0, out.strip()
+
+    @staticmethod
+    def ethernet():
+        rc, out = run(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device"])
+        res = []
+        for line in out.splitlines():
+            f = _split_terse(line)
+            if len(f) >= 4 and f[1] == "ethernet":
+                res.append({"device": f[0], "state": f[2], "connection": f[3],
+                            "connected": f[2].startswith("connected"),
+                            "plugged": f[2] != "unavailable"})
+        return res
+
+    @staticmethod
+    def set_ethernet(device, on):
+        rc, out = run(["nmcli", "device", "connect" if on else "disconnect", device],
+                      timeout=30)
+        return rc == 0, out.strip()
+
+
+# --------------------------------------------------------------- Bluetooth
+class Bluetooth:
+    """BlueZ over D-Bus (gives battery levels); bluetoothctl as fallback."""
+    available = have("bluetoothctl")
+
+    @staticmethod
+    def _objects():
+        """-> BlueZ managed objects dict, or None when BlueZ is not reachable."""
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+            res = bus.call_sync("org.bluez", "/", "org.freedesktop.DBus.ObjectManager",
+                                "GetManagedObjects", None, None,
+                                Gio.DBusCallFlags.NONE, 2000, None)
+            return res.unpack()[0]
+        except GLib.Error:
+            return None
+
+    @staticmethod
+    def enabled():
+        objs = Bluetooth._objects()
+        if objs is not None:
+            return any(ifs.get("org.bluez.Adapter1", {}).get("Powered")
+                       for ifs in objs.values())
+        rc, out = run(["bluetoothctl", "show"], timeout=4)
+        return rc == 0 and "Powered: yes" in out
+
+    @staticmethod
+    def set_enabled(on):
+        if on and have("rfkill"):
+            run(["rfkill", "unblock", "bluetooth"])
+        run(["bluetoothctl", "power", "on" if on else "off"], timeout=8)
+
+    @staticmethod
+    def parse_devices(objs):
+        devs = []
+        for path, ifs in objs.items():
+            dev = ifs.get("org.bluez.Device1")
+            if not dev or not dev.get("Paired"):
+                continue
+            batt = ifs.get("org.bluez.Battery1", {}).get("Percentage")
+            devs.append({"mac": dev.get("Address", ""),
+                         "name": dev.get("Alias") or dev.get("Name") or dev.get("Address", "?"),
+                         "connected": bool(dev.get("Connected")),
+                         "icon": dev.get("Icon") or "",
+                         "battery": int(batt) if batt is not None else None,
+                         "path": path})
+        return sorted(devs, key=lambda d: (not d["connected"], d["name"].lower()))
+
+    @staticmethod
+    def _devices_cli(which):
+        rc, out = run(["bluetoothctl", "devices", which], timeout=4)
+        if rc != 0 or not out.strip():
+            legacy = {"Paired": "paired-devices"}.get(which)
+            if legacy:
+                rc, out = run(["bluetoothctl", legacy], timeout=4)
+        devs = {}
+        for line in out.splitlines():
+            m = re.match(r"Device ([0-9A-F:]{17}) (.*)", line.strip())
+            if m:
+                devs[m.group(1)] = m.group(2)
+        return devs
+
+    @staticmethod
+    def devices():
+        objs = Bluetooth._objects()
+        if objs is not None:
+            return Bluetooth.parse_devices(objs)
+        paired = Bluetooth._devices_cli("Paired")
+        connected = Bluetooth._devices_cli("Connected")
+        out = [{"mac": mac, "name": name, "connected": mac in connected, "icon": "",
+                "battery": None, "path": None} for mac, name in paired.items()]
+        return sorted(out, key=lambda d: (not d["connected"], d["name"].lower()))
+
+    @staticmethod
+    def status():
+        on = Bluetooth.enabled()
+        conn = [d for d in Bluetooth.devices() if d["connected"]] if on else []
+        return {"enabled": on, "connected": conn}
+
+    @staticmethod
+    def describe(dev):
+        """'AirPods · 80%'"""
+        if dev.get("battery") is None:
+            return dev["name"]
+        return "%s · %d%%" % (dev["name"], dev["battery"])
+
+    @staticmethod
+    def icon_for(dev):
+        kind = dev.get("icon", "")
+        return {"audio-headset": ("audio-headset-symbolic", "audio-headphones-symbolic"),
+                "audio-headphones": ("audio-headphones-symbolic",),
+                "audio-card": ("audio-speakers-symbolic",),
+                "input-mouse": ("input-mouse-symbolic",),
+                "input-keyboard": ("input-keyboard-symbolic",),
+                "input-gaming": ("input-gaming-symbolic",),
+                "phone": ("phone-symbolic",),
+                }.get(kind, ()) + ("bluetooth-active-symbolic", "bluetooth-symbolic")
+
+    @staticmethod
+    def set_connected(mac, connect):
+        rc, out = run(["bluetoothctl", "connect" if connect else "disconnect", mac],
+                      timeout=20)
+        return rc == 0
+
+
+# ----------------------------------------------------------- Airplane mode
+class Airplane:
+    available = have("rfkill")
+
+    @staticmethod
+    def enabled():
+        rc, out = run(["rfkill", "-J", "-o", "TYPE,SOFT"])
+        try:
+            devs = next(iter(json.loads(out).values()))
+        except (ValueError, StopIteration, AttributeError):
+            return False
+        return bool(devs) and all(d.get("soft") == "blocked" for d in devs)
+
+    @staticmethod
+    def set_enabled(on):
+        run(["rfkill", "block" if on else "unblock", "all"])
+
+
+# ------------------------------------------------------------ Focus / DND
+class Focus:
+    _gs = GSetting("org.cinnamon.desktop.notifications", "display-notifications")
+    available = _gs.available
+
+    @classmethod
+    def enabled(cls):
+        return cls._gs.get() is False
+
+    @classmethod
+    def set_enabled(cls, on):
+        cls._gs.set_bool(not on)
+
+
+# ------------------------------------------------------------- Night light
+class NightLight:
+    _enabled = GSetting("org.cinnamon.settings-daemon.plugins.color",
+                        "night-light-enabled")
+    _mode = GSetting("org.cinnamon.settings-daemon.plugins.color",
+                     "night-light-schedule-mode")
+    available = _enabled.available
+
+    @classmethod
+    def enabled(cls):
+        return bool(cls._enabled.get())
+
+    @classmethod
+    def schedule(cls):
+        return cls._mode.get() if cls._mode.available else None
+
+    @classmethod
+    def set_enabled(cls, on):
+        cls._enabled.set_bool(on)
+
+
+# --------------------------------------------------------------- Dark mode
+class Appearance:
+    _scheme = GSetting("org.x.apps.portal", "color-scheme")
+    _gtk = GSetting("org.cinnamon.desktop.interface", "gtk-theme")
+    _cinnamon = GSetting("org.cinnamon.theme", "name")
+    available = _scheme.available or _gtk.available
+
+    @classmethod
+    def is_dark(cls):
+        if cls._scheme.available and cls._scheme.get() == "prefer-dark":
+            return True
+        name = (cls._gtk.get() or "") if cls._gtk.available else ""
+        return "dark" in name.lower()
+
+    @staticmethod
+    def _theme_exists(name, kind):
+        dirs = [os.path.expanduser("~/.themes"),
+                os.path.expanduser("~/.local/share/themes"), "/usr/share/themes"]
+        sub = {"gtk": "gtk-3.0", "cinnamon": "cinnamon"}[kind]
+        return any(os.path.isdir(os.path.join(d, name, sub)) for d in dirs)
+
+    @classmethod
+    def _variant(cls, name, dark, kind):
+        """Mint-Y-Blue <-> Mint-Y-Dark-Blue, WhiteSur-Light <-> WhiteSur-Dark…"""
+        if not name:
+            return None
+        cands = []
+        if dark:
+            cands += [re.sub(r"(?i)-light", "-Dark", name),
+                      re.sub(r"^(Mint-[XYL])(-|$)", r"\1-Dark\2", name),
+                      name + "-Dark", name + "-dark"]
+        else:
+            cands += [re.sub(r"(?i)-dark(er)?", "-Light", name),
+                      re.sub(r"(?i)-dark(er)?", "", name)]
+        for c in cands:
+            if c and c != name and cls._theme_exists(c, kind):
+                return c
+        return None
+
+    @classmethod
+    def set_dark(cls, dark):
+        if cls._scheme.available:
+            cls._scheme.set_string("prefer-dark" if dark else "default")
+        for gs, kind in ((cls._gtk, "gtk"), (cls._cinnamon, "cinnamon")):
+            if gs.available:
+                cur = gs.get()
+                if ("dark" in (cur or "").lower()) != dark:
+                    other = cls._variant(cur, dark, kind)
+                    if other:
+                        gs.set_string(other)
+
+    @classmethod
+    def connect(cls, callback):
+        for gs in (cls._scheme, cls._gtk):
+            if gs.available:
+                gs.settings.connect("changed::" + gs.key, lambda *a: callback())
+
+
+# -------------------------------------------------------------- Brightness
+class _CsdPower:
+    BUS = "org.cinnamon.SettingsDaemon.Power"
+    PATH = "/org/cinnamon/SettingsDaemon/Power"
+
+    def __init__(self, iface):
+        self.iface = self.BUS + "." + iface
+        try:
+            self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        except GLib.Error:
+            self.bus = None
+
+    def _call(self, method, params=None):
+        if self.bus is None:
+            return None
+        try:
+            res = self.bus.call_sync(self.BUS, self.PATH, self.iface, method,
+                                     params, None, Gio.DBusCallFlags.NONE, 2000, None)
+            return res.unpack()[0]
+        except GLib.Error:
+            return None
+
+    def get(self):
+        return self._call("GetPercentage")
+
+    def set(self, pct):
+        return self._call("SetPercentage",
+                          GLib.Variant("(u)", (int(max(0, min(100, pct))),)))
+
+
+class Brightness:
+    _screen = _CsdPower("Screen")
+    _keyboard = _CsdPower("Keyboard")
+
+    @classmethod
+    def screen_available(cls):
+        return cls._screen.get() is not None
+
+    @classmethod
+    def get(cls):
+        return cls._screen.get()
+
+    @classmethod
+    def set(cls, pct):
+        # never go fully black from a slider
+        cls._screen.set(max(1, pct))
+
+    @classmethod
+    def keyboard_available(cls):
+        return cls._keyboard.get() is not None or os.path.exists(
+            "/sys/class/leds/tpacpi::kbd_backlight")
+
+    @classmethod
+    def keyboard_get(cls):
+        return cls._keyboard.get()
+
+    @classmethod
+    def keyboard_set(cls, pct):
+        cls._keyboard.set(pct)
+
+
+# ------------------------------------------------------------------- Sound
+class Sound:
+    available = have("pactl")
+
+    @staticmethod
+    def get():
+        """-> (volume_percent, muted)"""
+        rc, out = run(["pactl", "get-sink-volume", "@DEFAULT_SINK@"])
+        m = re.search(r"(\d+)%", out)
+        vol = int(m.group(1)) if m else 0
+        rc, out = run(["pactl", "get-sink-mute", "@DEFAULT_SINK@"])
+        return vol, "yes" in out
+
+    @staticmethod
+    def set(pct):
+        run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", "%d%%" % pct])
+        if pct > 0:
+            run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"])
+
+    @staticmethod
+    def toggle_mute():
+        run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"])
+
+    @staticmethod
+    def outputs():
+        rc, default = run(["pactl", "get-default-sink"])
+        default = default.strip()
+        rc, out = run(["pactl", "-f", "json", "list", "sinks"])
+        try:
+            sinks = json.loads(out)
+        except ValueError:
+            sinks = []
+        res = []
+        for s in sinks:
+            ports = [p for p in s.get("ports", [])
+                     if p.get("availability") != "not available"]
+            if s.get("ports") and not ports:
+                continue  # e.g. HDMI outputs with nothing plugged in
+            res.append({"name": s.get("name"),
+                        "label": s.get("description") or s.get("name"),
+                        "active": s.get("name") == default})
+        return res
+
+    @staticmethod
+    def set_output(name):
+        run(["pactl", "set-default-sink", name])
+
+    # ---- per-application volume (what the Cinnamon sound applet offered)
+    @staticmethod
+    def apps():
+        rc, out = run(["pactl", "-f", "json", "list", "sink-inputs"])
+        try:
+            streams = json.loads(out)
+        except ValueError:
+            return []
+        res = []
+        for s in streams:
+            p = s.get("properties", {})
+            if p.get("media.role") in ("event", "filter"):
+                continue                     # notification blips, effects
+            vols = [int(str(c.get("value_percent", "0")).rstrip("%") or 0)
+                    for c in (s.get("volume") or {}).values()]
+            name = p.get("application.name") or p.get("application.process.binary") or "App"
+            res.append({"index": s.get("index"), "name": name,
+                        "media": p.get("media.name") or "",
+                        "icon": p.get("application.icon_name") or
+                        (p.get("application.process.binary") or "").lower(),
+                        "volume": max(vols) if vols else 0,
+                        "muted": bool(s.get("mute")),
+                        "playing": not s.get("corked", False)})
+        return res
+
+    @staticmethod
+    def app_set(index, pct):
+        run(["pactl", "set-sink-input-volume", str(index), "%d%%" % pct])
+        if pct > 0:
+            run(["pactl", "set-sink-input-mute", str(index), "0"])
+
+    @staticmethod
+    def app_toggle_mute(index):
+        run(["pactl", "set-sink-input-mute", str(index), "toggle"])
+
+    # ---- microphone (default source)
+    @staticmethod
+    def mic_get():
+        """-> (volume_percent, muted) or None when there is no microphone."""
+        rc, out = run(["pactl", "get-source-volume", "@DEFAULT_SOURCE@"])
+        m = re.search(r"(\d+)%", out)
+        if rc != 0 or not m:
+            return None
+        rc, mute = run(["pactl", "get-source-mute", "@DEFAULT_SOURCE@"])
+        return int(m.group(1)), "yes" in mute
+
+    @staticmethod
+    def mic_set(pct):
+        run(["pactl", "set-source-volume", "@DEFAULT_SOURCE@", "%d%%" % pct])
+        if pct > 0:
+            run(["pactl", "set-source-mute", "@DEFAULT_SOURCE@", "0"])
+
+    @staticmethod
+    def mic_toggle_mute():
+        run(["pactl", "set-source-mute", "@DEFAULT_SOURCE@", "toggle"])
+
+    @staticmethod
+    def is_monitor(src):
+        return (src.get("name", "").endswith(".monitor") or
+                (src.get("description") or "").startswith("Monitor of"))
+
+    @staticmethod
+    def inputs():
+        rc, default = run(["pactl", "get-default-source"])
+        default = default.strip()
+        rc, out = run(["pactl", "-f", "json", "list", "sources"])
+        try:
+            sources = json.loads(out)
+        except ValueError:
+            sources = []
+        res = []
+        for s in sources:
+            if Sound.is_monitor(s):
+                continue
+            ports = [p for p in s.get("ports", [])
+                     if p.get("availability") != "not available"]
+            if s.get("ports") and not ports and s.get("name") != default:
+                continue          # e.g. headset mic with nothing plugged in
+            res.append({"name": s.get("name"),
+                        "label": s.get("description") or s.get("name"),
+                        "active": s.get("name") == default})
+        return res
+
+    @staticmethod
+    def set_input(name):
+        run(["pactl", "set-default-source", name])
+
+
+# ------------------------------------------------------------ Now Playing
+class MediaPlayers:
+    """MPRIS2 over D-Bus (Spotify, browsers, Rhythmbox, Celluloid, VLC…)."""
+    PREFIX = "org.mpris.MediaPlayer2."
+    PATH = "/org/mpris/MediaPlayer2"
+    PLAYER = "org.mpris.MediaPlayer2.Player"
+
+    def __init__(self):
+        try:
+            self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        except GLib.Error:
+            self.bus = None
+
+    def _names(self):
+        if self.bus is None:
+            return []
+        try:
+            res = self.bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                                     "org.freedesktop.DBus", "ListNames", None, None,
+                                     Gio.DBusCallFlags.NONE, 1000, None)
+        except GLib.Error:
+            return []
+        return [n for n in res.unpack()[0] if n.startswith(self.PREFIX)]
+
+    def _props(self, name):
+        try:
+            res = self.bus.call_sync(name, self.PATH, "org.freedesktop.DBus.Properties",
+                                     "GetAll", GLib.Variant("(s)", (self.PLAYER,)),
+                                     None, Gio.DBusCallFlags.NONE, 800, None)
+            return res.unpack()[0]
+        except GLib.Error:
+            return None
+
+    def current(self):
+        """-> dict(name,title,artist,art,playing) for the most relevant player."""
+        best = None
+        for name in self._names():
+            props = self._props(name)
+            if not props:
+                continue
+            meta = props.get("Metadata", {}) or {}
+            artist = meta.get("xesam:artist") or []
+            if isinstance(artist, str):
+                artist = [artist]
+            info = {"bus": name,
+                    "app": name[len(self.PREFIX):].split(".")[0].capitalize(),
+                    "title": meta.get("xesam:title") or "",
+                    "artist": ", ".join(artist),
+                    "art": meta.get("mpris:artUrl") or "",
+                    "playing": props.get("PlaybackStatus") == "Playing"}
+            if not info["title"]:
+                continue
+            if best is None or (info["playing"] and not best["playing"]):
+                best = info
+        return best
+
+    def command(self, bus, method):
+        if self.bus is None or not bus:
+            return
+        self.bus.call(bus, self.PATH, self.PLAYER, method, None, None,
+                      Gio.DBusCallFlags.NONE, 1000, None, None, None)
+
+    def _get(self, bus, iface, prop):
+        try:
+            res = self.bus.call_sync(bus, self.PATH, "org.freedesktop.DBus.Properties",
+                                     "Get", GLib.Variant("(ss)", (iface, prop)), None,
+                                     Gio.DBusCallFlags.NONE, 800, None)
+            return res.unpack()[0]
+        except GLib.Error:
+            return None
+
+    def _pid(self, bus):
+        try:
+            res = self.bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                                     "org.freedesktop.DBus", "GetConnectionUnixProcessID",
+                                     GLib.Variant("(s)", (bus,)), None,
+                                     Gio.DBusCallFlags.NONE, 800, None)
+            return res.unpack()[0]
+        except GLib.Error:
+            return None
+
+    def raise_player(self, bus, title):
+        """Bring the app that is playing to the front.
+
+        1. MPRIS Raise() when the player supports it (Spotify, VLC, Rhythmbox…);
+        2. otherwise find its X11 window – browsers (YouTube…) report
+           CanRaise=false – by process id, app name and the track title,
+           which browsers put in the window title of the playing tab."""
+        if self.bus is None or not bus:
+            return False
+        # 0. browsers with the GlassDeck extension: switch to the exact tab
+        app = bus[len(self.PREFIX):].split(".")[0].lower()
+        bridge = getattr(self, "bridge", None)
+        if bridge is not None and app in BUS_TO_BROWSERS:
+            res = bridge.focus_tab(title, BUS_TO_BROWSERS[app])
+            if res is not None:
+                time.sleep(0.15)          # let the window title follow the tab
+                X11Windows.activate_best(self._pid(bus), self._app_names(bus),
+                                         res.get("tabTitle") or title)
+                return True
+        if self._get(bus, "org.mpris.MediaPlayer2", "CanRaise"):
+            try:
+                self.bus.call_sync(bus, self.PATH, "org.mpris.MediaPlayer2", "Raise", None,
+                                   None, Gio.DBusCallFlags.NONE, 1500, None)
+            except GLib.Error:
+                pass
+            else:
+                # some players (e.g. Spotify) accept Raise() but do nothing;
+                # activating the window as well is harmless
+                X11Windows.activate_best(self._pid(bus), self._app_names(bus), title)
+                return True
+        return X11Windows.activate_best(self._pid(bus), self._app_names(bus), title)
+
+    def _app_names(self, bus):
+        names = set()
+        # org.mpris.MediaPlayer2.chromium.instance123 -> "chromium"
+        names.add(bus[len(self.PREFIX):].split(".")[0].lower())
+        entry = self._get(bus, "org.mpris.MediaPlayer2", "DesktopEntry")
+        if entry:
+            names.add(entry.split("/")[-1].replace(".desktop", "").lower())
+        ident = self._get(bus, "org.mpris.MediaPlayer2", "Identity")
+        if ident:
+            names.add(ident.lower())
+        if "chromium" in names:               # Chrome registers as "chromium"
+            names.update(("google-chrome", "chrome"))
+        return {n for n in names if n}
+
+
+class X11Windows:
+    """Find and activate top-level windows through EWMH (python3-xlib)."""
+
+    _disp = None     # persistent connection for the (main-thread) fullscreen check
+
+    @classmethod
+    def fullscreen_in(cls, gx, gy, gw, gh):
+        """True when the focused window is full-screen on the given monitor
+        (video player, game, browser video in full screen…)."""
+        try:
+            from Xlib import X, display
+        except ImportError:
+            return False
+        try:
+            if cls._disp is None:
+                cls._disp = display.Display()
+            d = cls._disp
+            root = d.screen().root
+            atom = d.intern_atom
+            act = root.get_full_property(atom("_NET_ACTIVE_WINDOW"), X.AnyPropertyType)
+            if not act or not act.value[0]:
+                return False
+            win = d.create_resource_object("window", act.value[0])
+            state = win.get_full_property(atom("_NET_WM_STATE"), X.AnyPropertyType)
+            if not state or atom("_NET_WM_STATE_FULLSCREEN") not in state.value:
+                return False
+            geo = win.get_geometry()
+            pos = win.translate_coords(root, 0, 0)
+            cx = -pos.x + geo.width // 2
+            cy = -pos.y + geo.height // 2
+            return gx <= cx < gx + gw and gy <= cy < gy + gh
+        except Exception:
+            cls._disp = None        # reconnect next time
+            return False
+
+    @staticmethod
+    def _ancestors(pid):
+        chain = []
+        while pid and pid > 1 and len(chain) < 32:
+            chain.append(pid)
+            try:
+                with open("/proc/%d/stat" % pid) as fh:
+                    pid = int(fh.read().rsplit(")", 1)[1].split()[1])
+            except (OSError, ValueError, IndexError):
+                break
+        return chain
+
+    @classmethod
+    def activate_best(cls, pid, app_names, title):
+        try:
+            from Xlib import X, display, protocol
+        except ImportError:
+            return False
+        try:
+            d = display.Display()
+        except Exception:
+            return False
+        try:
+            root = d.screen().root
+            atom = d.intern_atom
+            clients = root.get_full_property(atom("_NET_CLIENT_LIST"), X.AnyPropertyType)
+            if not clients:
+                return False
+            pids = set(cls._ancestors(pid)) if pid else set()
+            title_l = (title or "").lower()
+            best, best_score = None, 0
+            for wid in clients.value:
+                win = d.create_resource_object("window", wid)
+                try:
+                    wpid = win.get_full_property(atom("_NET_WM_PID"), X.AnyPropertyType)
+                    name = win.get_full_property(atom("_NET_WM_NAME"), atom("UTF8_STRING"))
+                    wclass = win.get_wm_class() or ()
+                except Exception:
+                    continue
+                wname = name.value.decode("utf-8", "replace").lower() if name else ""
+                wclass = " ".join(wclass).lower()
+                score = 0
+                if wpid and wpid.value[0] in pids:
+                    score += 4
+                if any(n in wclass for n in app_names):
+                    score += 3
+                if title_l and title_l[:40] in wname:
+                    score += 5            # the tab that is playing is in front here
+                if score > best_score:
+                    best, best_score = win, score
+            if best is None or best_score < 3:
+                return False
+            # un-minimise / switch workspace / focus: ask the WM politely
+            ev = protocol.event.ClientMessage(
+                window=best, client_type=atom("_NET_ACTIVE_WINDOW"),
+                data=(32, [2, X.CurrentTime, 0, 0, 0]))
+            root.send_event(ev, event_mask=X.SubstructureRedirectMask |
+                            X.SubstructureNotifyMask)
+            d.flush()
+            return True
+        finally:
+            d.close()
+
+
+# ----------------------------------------------------------------- Battery
+class Battery:
+    def __init__(self):
+        try:
+            self.proxy = Gio.DBusProxy.new_for_bus_sync(
+                Gio.BusType.SYSTEM, Gio.DBusProxyFlags.NONE, None,
+                "org.freedesktop.UPower",
+                "/org/freedesktop/UPower/devices/DisplayDevice",
+                "org.freedesktop.UPower.Device", None)
+        except GLib.Error:
+            self.proxy = None
+
+    def get(self):
+        """-> (percent, charging) or None when there is no battery."""
+        if self.proxy is None:
+            return None
+        present = self.proxy.get_cached_property("IsPresent")
+        pct = self.proxy.get_cached_property("Percentage")
+        state = self.proxy.get_cached_property("State")
+        if not present or not present.unpack() or pct is None:
+            return None
+        return int(round(pct.unpack())), state is not None and state.unpack() in (1, 4)
+
+
+# ----------------------------------------------------------------- Actions
+def screenshot():
+    if have("gnome-screenshot"):
+        return spawn(["gnome-screenshot", "-i"])
+    if have("xfce4-screenshooter"):
+        return spawn(["xfce4-screenshooter"])
+    return False
+
+
+def lock_screen():
+    if have("cinnamon-screensaver-command"):
+        return spawn(["cinnamon-screensaver-command", "--lock"])
+    return spawn(["loginctl", "lock-session"])
+
+
+def open_settings(panel=None):
+    if have("cinnamon-settings"):
+        return spawn(["cinnamon-settings"] + ([panel] if panel else []))
+    return False
+
+
+# ----------------------------------------------- Cinnamon hot-corner clash
+class CinnamonHotCorner:
+    """Cinnamon's own hot corners use org.cinnamon hotcorner-layout:
+    ['action:enabled:delay', ...] for TL, TR, BL, BR."""
+    _gs = GSetting("org.cinnamon", "hotcorner-layout")
+
+    @classmethod
+    def top_right_enabled(cls):
+        layout = cls._gs.get() if cls._gs.available else None
+        if not layout or len(layout) < 2:
+            return False
+        parts = layout[1].split(":")
+        return len(parts) >= 2 and parts[1] == "true"
+
+    @classmethod
+    def disable_top_right(cls):
+        layout = list(cls._gs.get() or [])
+        if len(layout) >= 2:
+            parts = layout[1].split(":")
+            if len(parts) >= 2:
+                parts[1] = "false"
+                layout[1] = ":".join(parts)
+                cls._gs.settings.set_strv(cls._gs.key, layout)

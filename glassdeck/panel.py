@@ -1,0 +1,1423 @@
+"""The GlassDeck panel window (macOS-style Control Center)."""
+import math
+import os
+import threading
+import urllib.parse
+import urllib.request
+
+import cairo
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+
+from . import backends as be
+from . import style
+from . import widgets as w
+from .config import ITEMS, LABELS, MODES, SECTIONS
+from .live import LiveUpdates
+
+PANEL_WIDTH = 336      # content width (px) – macOS Control Center is ~320pt
+MARGIN = 22            # transparent margin around the panel for the drop shadow
+RADIUS = 18            # panel corner radius
+EDGE_GAP = 8           # distance from screen edge / top panel
+
+
+def rounded_rect(cr, x, y, wd, ht, r):
+    r = min(r, wd / 2, ht / 2)
+    cr.new_sub_path()
+    cr.arc(x + wd - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + wd - r, y + ht - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + ht - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+
+class Throttle:
+    """Coalesce rapid slider updates: at most one backend call in flight."""
+
+    def __init__(self, func):
+        self.func = func
+        self.pending = None
+        self.busy = False
+        self.lock = threading.Lock()
+
+    def __call__(self, value):
+        with self.lock:
+            self.pending = value
+            if self.busy:
+                return
+            self.busy = True
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def _loop(self):
+        while True:
+            with self.lock:
+                value, self.pending = self.pending, None
+                if value is None:
+                    self.busy = False
+                    return
+            try:
+                self.func(value)
+            except Exception:
+                pass
+
+
+class AlbumArt(Gtk.DrawingArea):
+    SIZE = 42
+
+    def __init__(self):
+        super().__init__()
+        self.set_size_request(self.SIZE, self.SIZE)
+        self.pixbuf = None
+        self.connect("draw", self._draw)
+
+    def set_pixbuf(self, pb):
+        self.pixbuf = pb
+        self.queue_draw()
+
+    def _draw(self, _w, cr):
+        s = self.SIZE
+        rounded_rect(cr, 0, 0, s, s, 8)
+        cr.clip()
+        if self.pixbuf is None:
+            cr.set_source_rgba(0.5, 0.5, 0.55, 0.35)
+            cr.paint()
+            cr.set_source_rgba(1, 1, 1, 0.8)
+            cr.select_font_face("Sans", 0, 0)
+            cr.set_font_size(20)
+            cr.move_to(s / 2 - 6, s / 2 + 7)
+            cr.show_text("♪")
+            return
+        pb = self.pixbuf
+        sc = max(s / pb.get_width(), s / pb.get_height())
+        cr.scale(sc, sc)
+        Gdk.cairo_set_source_pixbuf(cr, pb, (s / sc - pb.get_width()) / 2,
+                                    (s / sc - pb.get_height()) / 2)
+        cr.paint()
+
+
+class Panel(Gtk.Window):
+    def __init__(self, app):
+        super().__init__(type=Gtk.WindowType.POPUP)
+        self.app = app
+        self.config = app.config
+        self.set_title("GlassDeck")
+        w.add_class(self, "glassdeck")
+        self.set_app_paintable(True)
+        self.set_keep_above(True)
+        self.set_type_hint(Gdk.WindowTypeHint.POPUP_MENU)
+        screen = self.get_screen()
+        visual = screen.get_rgba_visual()
+        self.composited = visual is not None and screen.is_composited()
+        if visual is not None:
+            self.set_visual(visual)
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.KEY_PRESS_MASK)
+        self.connect("draw", self._draw)
+        self.connect("button-press-event", self._on_button)
+        self.connect("key-press-event", self._on_key)
+        self.connect("map-event", lambda *a: GLib.idle_add(self._grab))
+
+        self.css = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(
+            screen, self.css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 10)
+
+        self.media = be.MediaPlayers()
+        self.battery = be.Battery()
+        self.visible_now = False
+        self.anim_id = 0
+        self.refresh_id = 0
+        self.seat = None
+        self.origin = (0, 0)
+        self.art_cache = {}
+        self.player_bus = None
+        self._busy = set()           # toggles waiting for the system to settle
+
+        self.set_brightness = Throttle(be.Brightness.set)
+        self.set_volume = Throttle(be.Sound.set)
+        self.set_mic = Throttle(be.Sound.mic_set)
+        self.live = LiveUpdates(self._on_live)
+
+        outer = Gtk.Box()
+        outer.set_margin_top(MARGIN + 10)
+        outer.set_margin_bottom(MARGIN + 10)
+        outer.set_margin_start(MARGIN + 10)
+        outer.set_margin_end(MARGIN + 10)
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+        self.stack.set_transition_duration(180)
+        self.stack.set_vhomogeneous(False)
+        self.stack.set_interpolate_size(True)
+        self.stack.set_size_request(PANEL_WIDTH - 20, -1)
+        self.stack.connect("notify::visible-child", lambda *a: self._fit())
+        outer.pack_start(self.stack, True, True, 0)
+        self.add(outer)
+
+        self.stack.add_named(self._build_main(), "main")
+        self.stack.add_named(self._build_wifi(), "wifi")
+        self.stack.add_named(self._build_bluetooth(), "bluetooth")
+        self.stack.add_named(self._build_sound(), "sound")
+        self.stack.add_named(self._build_mic(), "mic")
+        self.stack.add_named(self._build_settings(), "settings")
+        self.stack.add_named(self._build_edit(), "edit")
+        self._apply_layout()
+
+        self.apply_style()
+        self.config.connect(self._config_changed)
+        be.Appearance.connect(lambda: self.config["appearance"] == "auto" and self.apply_style())
+
+    # ================================================================ style
+    def effective_mode(self):
+        mode = self.config["mode"]
+        if not self.composited:
+            return "matte"     # no compositor -> no transparency possible
+        return mode
+
+    def appearance(self):
+        ap = self.config["appearance"]
+        if ap == "auto":
+            return "dark" if be.Appearance.is_dark() else "light"
+        return ap
+
+    def apply_style(self):
+        css = style.build_css(self.effective_mode(), self.appearance(), self.config["accent"])
+        self.css.load_from_data(css.encode())
+        self.queue_draw()
+
+    def _config_changed(self, key, value):
+        if key in ("mode", "appearance", "accent"):
+            self.apply_style()
+        if key in ("mode", "appearance", "trigger", "dwell_seconds", "show_tray_icon"):
+            self._sync_settings()
+        if key in ("modules", "hidden"):
+            self._apply_layout()
+            if key == "modules":
+                GLib.idle_add(lambda: (self._fill_edit(), False)[1])
+
+    # ============================================================= building
+    def _build_main(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.main_box = box
+
+        # --- row 1: connectivity  |  focus + two small toggles
+        row = Gtk.Box(spacing=10, homogeneous=True)
+        conn = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        w.add_class(conn, "tile")
+        self.wifi_row = w.ConnRow(("network-wireless-signal-excellent-symbolic",
+                                   "network-wireless-symbolic"), "Wi‑Fi",
+                                  self._toggle_wifi, lambda: self.open_page("wifi"))
+        self.bt_row = w.ConnRow(("bluetooth-active-symbolic", "bluetooth-symbolic"),
+                                "Bluetooth", self._toggle_bt,
+                                lambda: self.open_page("bluetooth"))
+        self.air_row = w.ConnRow(("airplane-mode-symbolic",), "Airplane Mode",
+                                 self._toggle_airplane)
+        for r, ok in ((self.wifi_row, be.WiFi.available),
+                      (self.bt_row, be.Bluetooth.available),
+                      (self.air_row, True)):          # airplane: Edit Controls
+            if ok:
+                conn.pack_start(r, False, False, 0)
+        conn.set_valign(Gtk.Align.FILL)
+        row.pack_start(conn, True, True, 0)
+
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.focus_tile = w.SmallToggleTile(("notifications-disabled-symbolic",
+                                             "preferences-system-notifications-symbolic"),
+                                            "Focus", self._toggle_focus, vertical=False)
+        self.focus_tile.set_vexpand(True)
+        right.pack_start(self.focus_tile, True, True, 0)
+        small = Gtk.Box(spacing=10, homogeneous=True)
+        self.dark_tile = w.SmallToggleTile(("dark-mode-symbolic", "weather-clear-night-symbolic"),
+                                           "Dark Mode", self._toggle_dark)
+        self.night_tile = w.SmallToggleTile(("night-light-symbolic", "redshift-status-on-symbolic",
+                                             "weather-few-clouds-night-symbolic"),
+                                            "Night Light", self._toggle_night)
+        small.pack_start(self.dark_tile, True, True, 0)
+        small.pack_start(self.night_tile, True, True, 0)
+        right.pack_start(small, False, False, 0)
+        self.right_col, self.small_row = right, small
+        row.pack_start(right, True, True, 0)
+        box.pack_start(row, False, False, 0)
+
+        # --- display + sound
+        self.bright_tile = w.SliderTile("Display", ("display-brightness-symbolic",),
+                                        self.set_brightness,
+                                        on_more=lambda: be.open_settings("display") and self.hide_panel())
+        box.pack_start(self.bright_tile, False, False, 0)
+        self.sound_tile = w.SliderTile("Sound", ("audio-volume-high-symbolic",),
+                                       self._volume_changed, on_icon=self._toggle_mute,
+                                       on_more=lambda: self.open_page("sound"))
+        box.pack_start(self.sound_tile, False, False, 0)
+        self.mic_tile = w.SliderTile("Microphone", ("audio-input-microphone-symbolic",),
+                                     self._mic_changed, on_icon=self._toggle_mic_mute,
+                                     on_more=lambda: self.open_page("mic"))
+        box.pack_start(self.mic_tile, False, False, 0)
+
+        # --- now playing
+        self.np_tile = Gtk.Box(spacing=6)
+        w.add_class(self.np_tile, "tile")
+        # art + titles form one button: click = jump to the app/tab that is playing
+        self.np_open = Gtk.Button()
+        self.np_open.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(self.np_open, "np-open")
+        self.np_open.connect("clicked", self._open_player)
+        open_box = Gtk.Box(spacing=10)
+        self.np_open.add(open_box)
+        self.np_art = AlbumArt()
+        open_box.pack_start(self.np_art, False, False, 0)
+        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        texts.set_valign(Gtk.Align.CENTER)
+        self.np_title = w.label("", "title")
+        self.np_artist = w.label("", "subtitle")
+        texts.pack_start(self.np_title, False, False, 0)
+        texts.pack_start(self.np_artist, False, False, 0)
+        open_box.pack_start(texts, True, True, 0)
+        self.np_tile.pack_start(self.np_open, True, True, 0)
+        ctrls = Gtk.Box(spacing=2)
+        ctrls.set_valign(Gtk.Align.CENTER)
+        self.np_play = None
+        for icon, method in (("media-skip-backward-symbolic", "Previous"),
+                             ("media-playback-start-symbolic", "PlayPause"),
+                             ("media-skip-forward-symbolic", "Next")):
+            b = Gtk.Button()
+            b.set_relief(Gtk.ReliefStyle.NONE)
+            w.add_class(b, "icon-btn")
+            img = w.image((icon,), 18 if method == "PlayPause" else 14)
+            b.add(img)
+            b.connect("clicked", self._media_cmd, method)
+            ctrls.pack_start(b, False, False, 0)
+            if method == "PlayPause":
+                self.np_play = img
+        self.np_tile.pack_start(ctrls, False, False, 0)
+        box.pack_start(self.np_tile, False, False, 0)
+
+        # --- bottom modules
+        grid = Gtk.Box(spacing=10, homogeneous=True)
+        self.kbd_tile = w.ActionTile(("keyboard-brightness-symbolic",), "Keyboard Brightness",
+                                     self._toggle_kbd)
+        grid.pack_start(self.kbd_tile, True, True, 0)
+        self.caf_tile = w.ActionTile(("caffeine-cup-full-symbolic", "preferences-system-time-symbolic",
+                                      "weather-clear-symbolic"),
+                                     "Keep Awake (Caffeine)", self._toggle_caffeine)
+        grid.pack_start(self.caf_tile, True, True, 0)
+        shot = w.ActionTile(("applets-screenshooter-symbolic", "camera-photo-symbolic"),
+                            "Screenshot", self._screenshot)
+        grid.pack_start(shot, True, True, 0)
+        lock = w.ActionTile(("system-lock-screen-symbolic",), "Lock Screen",
+                            lambda *_: (self.hide_panel(), be.lock_screen()))
+        grid.pack_start(lock, True, True, 0)
+        box.pack_start(grid, False, False, 0)
+        self.shot_tile, self.lock_tile, self.actions_grid = shot, lock, grid
+
+        # --- footer: battery + settings
+        foot = Gtk.Box(spacing=6)
+        foot.set_margin_start(4)
+        foot.set_margin_end(2)
+        self.batt_icon = w.image(("battery-good-symbolic",), 14)
+        self.batt_label = w.label("", "subtitle")
+        self.batt_box = Gtk.Box(spacing=6)
+        self.batt_box.pack_start(self.batt_icon, False, False, 0)
+        self.batt_box.pack_start(self.batt_label, False, False, 0)
+        foot.pack_start(self.batt_box, False, False, 0)
+        gear = Gtk.Button()
+        gear.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(gear, "flat-row")
+        gb = Gtk.Box(spacing=5)
+        gb.pack_start(w.label("Edit GlassDeck…", "subtitle"), False, False, 0)
+        gear.add(gb)
+        gear.connect("clicked", lambda *_: self.open_page("settings"))
+        foot.pack_end(gear, False, False, 0)
+        box.pack_start(foot, False, False, 0)
+
+        self.sections = {"display": self.bright_tile, "sound": self.sound_tile,
+                         "microphone": self.mic_tile, "media": self.np_tile,
+                         "actions": self.actions_grid}
+        self.items = {"airplane": self.air_row, "focus": self.focus_tile,
+                      "dark_mode": self.dark_tile, "night_light": self.night_tile,
+                      "keyboard": self.kbd_tile, "caffeine": self.caf_tile,
+                      "screenshot": self.shot_tile, "lock": self.lock_tile,
+                      "battery": self.batt_box}
+        # what this machine can do at all (independent of Edit Controls)
+        self.avail = {"airplane": be.Airplane.available,
+                      "night_light": be.NightLight.available,
+                      "keyboard": be.Brightness.keyboard_available(),
+                      "display": be.Brightness.screen_available(),
+                      "sound": be.Sound.available,
+                      "microphone": be.Sound.available and be.Sound.mic_get() is not None,
+                      "battery": self.battery.get() is not None,
+                      "focus": be.Focus.available,
+                      "dark_mode": be.Appearance.available}
+        return box
+
+    # ======================================================== Edit Controls
+    def module_on(self, mid):
+        return self.avail.get(mid, True) and mid not in self.config["hidden"]
+
+    @staticmethod
+    def _show(widget, on):
+        widget.set_no_show_all(not on)
+        if on:
+            widget.show_all()
+        else:
+            widget.hide()
+
+    def _apply_layout(self):
+        on = self.module_on
+        for mid, wdg in self.items.items():
+            self._show(wdg, on(mid))
+        small = on("dark_mode") or on("night_light")
+        self._show(self.small_row, small)
+        self._show(self.right_col, small or on("focus"))
+        for i, mid in enumerate(self.config["modules"]):
+            self.main_box.reorder_child(self.sections[mid], 1 + i)
+        for mid, wdg in self.sections.items():
+            vis = on(mid)
+            if mid == "actions":
+                vis = vis and any(on(x) for x in ("keyboard", "caffeine", "screenshot", "lock"))
+            elif mid == "media":
+                vis = vis and self.player_bus is not None
+            self._show(wdg, vis)
+        if self.visible_now:
+            self._fit()
+
+    def _build_edit(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        w.add_class(page, "tile")
+        head = Gtk.Box(spacing=6)
+        back = Gtk.Button()
+        back.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(back, "icon-btn")
+        back.add(w.image(("go-previous-symbolic",), 14))
+        back.connect("clicked", lambda *_: self.open_page("settings"))
+        head.pack_start(back, False, False, 0)
+        head.pack_start(w.label("Edit Controls", "heading"), True, True, 0)
+        reset = Gtk.Button()
+        reset.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(reset, "flat-row")
+        reset.add(w.label("Reset", "subtitle"))
+        reset.connect("clicked", lambda *_: (self.config.set("modules", list(SECTIONS)),
+                                             self.config.set("hidden", [])))
+        head.pack_end(reset, False, False, 0)
+        page.pack_start(head, False, False, 0)
+        page.pack_start(Gtk.Separator(), False, False, 0)
+        page.pack_start(w.label("MODULES", "section"), False, False, 0)
+        self.edit_modules = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        page.pack_start(self.edit_modules, False, False, 0)
+        page.pack_start(w.label("CONTROLS", "section"), False, False, 0)
+        self.edit_items = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        page.pack_start(self.edit_items, False, False, 0)
+        self._fill_edit()
+        return page
+
+    def _edit_row(self, mid, movable, index=0, count=0):
+        row = Gtk.Box(spacing=8)
+        sw = Gtk.Switch()
+        sw.set_valign(Gtk.Align.CENTER)
+        sw.set_active(mid not in self.config["hidden"])
+        sw.set_sensitive(self.avail.get(mid, True))
+        sw.connect("state-set", lambda s, st, m=mid: (self._set_hidden(m, not st), False)[1])
+        row.pack_start(sw, False, False, 0)
+        text = LABELS.get(mid, mid)
+        if not self.avail.get(mid, True):
+            text += "  (not available)"
+        row.pack_start(w.label(text), True, True, 0)
+        if movable:
+            for icon, delta, tip in (("go-up-symbolic", -1, "Move up"),
+                                     ("go-down-symbolic", 1, "Move down")):
+                b = Gtk.Button()
+                b.set_relief(Gtk.ReliefStyle.NONE)
+                w.add_class(b, "icon-btn")
+                b.add(w.image((icon,), 12))
+                b.set_tooltip_text(tip)
+                b.set_sensitive(0 <= index + delta < count)
+                b.connect("clicked", lambda *_, m=mid, d=delta: self._move_module(m, d))
+                row.pack_start(b, False, False, 0)
+        return row
+
+    def _fill_edit(self):
+        for box in (self.edit_modules, self.edit_items):
+            for c in box.get_children():
+                c.destroy()
+        order = self.config["modules"]
+        for i, mid in enumerate(order):
+            self.edit_modules.pack_start(self._edit_row(mid, True, i, len(order)),
+                                         False, False, 0)
+        for mid in ITEMS:
+            self.edit_items.pack_start(self._edit_row(mid, False), False, False, 0)
+        self.edit_modules.show_all()
+        self.edit_items.show_all()
+        if self.visible_now:
+            self._fit()
+
+    def _set_hidden(self, mid, hide):
+        hidden = [h for h in self.config["hidden"] if h != mid]
+        if hide:
+            hidden.append(mid)
+        self.config.set("hidden", hidden)
+
+    def _move_module(self, mid, delta):
+        order = list(self.config["modules"])
+        i = order.index(mid)
+        j = i + delta
+        if 0 <= j < len(order):
+            order[i], order[j] = order[j], order[i]
+            self.config.set("modules", order)
+
+    def _page(self, title, with_switch=None, footer=None):
+        """Detail page skeleton: header(back, title, switch) + list + footer."""
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        w.add_class(page, "tile")
+        head = Gtk.Box(spacing=6)
+        back = Gtk.Button()
+        back.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(back, "icon-btn")
+        back.add(w.image(("go-previous-symbolic",), 14))
+        back.set_tooltip_text("Back")
+        back.connect("clicked", lambda *_: self.open_page("main"))
+        head.pack_start(back, False, False, 0)
+        head.pack_start(w.label(title, "heading"), True, True, 0)
+        switch = None
+        if with_switch:
+            switch = Gtk.Switch()
+            switch.set_valign(Gtk.Align.CENTER)
+            switch.connect("state-set", lambda s, st: (with_switch(st), False)[1])
+            head.pack_end(switch, False, False, 0)
+        page.pack_start(head, False, False, 0)
+        page.pack_start(Gtk.Separator(), False, False, 0)
+        status = w.label("", "subtitle")
+        status.set_no_show_all(True)
+        page.pack_start(status, False, False, 0)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_propagate_natural_height(True)
+        scroller.set_max_content_height(330)
+        lst = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        scroller.add(lst)
+        page.pack_start(scroller, True, True, 0)
+        if footer:
+            page.pack_start(Gtk.Separator(), False, False, 0)
+            text, action = footer
+            fb = Gtk.Button()
+            fb.set_relief(Gtk.ReliefStyle.NONE)
+            w.add_class(fb, "flat-row")
+            fb.add(w.label(text))
+            fb.connect("clicked", lambda *_: (action(), self.hide_panel()))
+            page.pack_start(fb, False, False, 0)
+        page.switch, page.list, page.status = switch, lst, status
+        return page
+
+    def _build_wifi(self):
+        self.wifi_page = self._page("Wi‑Fi", self._toggle_wifi,
+                                    ("Network Settings…", lambda: be.open_settings("network")))
+        self.wifi_pw_for = None
+        return self.wifi_page
+
+    def _build_bluetooth(self):
+        def bt_settings():
+            if be.have("blueman-manager"):
+                be.spawn(["blueman-manager"])
+            else:
+                be.open_settings("bluetooth")
+        self.bt_page = self._page("Bluetooth", self._toggle_bt,
+                                  ("Bluetooth Settings…", bt_settings))
+        return self.bt_page
+
+    def _build_sound(self):
+        self.app_rows, self._sound_sig, self.app_setters = {}, None, {}
+        self.sound_page = self._page("Sound", None,
+                                     ("Sound Settings…", lambda: be.open_settings("sound")))
+        return self.sound_page
+
+    def _build_mic(self):
+        self.mic_page = self._page("Microphone", None,
+                                   ("Sound Settings…", lambda: be.open_settings("sound")))
+        return self.mic_page
+
+    def _build_settings(self):
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+        w.add_class(page, "tile")
+        head = Gtk.Box(spacing=6)
+        back = Gtk.Button()
+        back.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(back, "icon-btn")
+        back.add(w.image(("go-previous-symbolic",), 14))
+        back.connect("clicked", lambda *_: self.open_page("main"))
+        head.pack_start(back, False, False, 0)
+        head.pack_start(w.label("GlassDeck", "heading"), True, True, 0)
+        page.pack_start(head, False, False, 0)
+        page.pack_start(Gtk.Separator(), False, False, 0)
+
+        def section(text):
+            page.pack_start(w.label(text.upper(), "section"), False, False, 0)
+
+        cfg = self.config
+        self.seg_mode = w.Segmented([(m, m.capitalize()) for m in MODES],
+                                    cfg["mode"], lambda v: cfg.set("mode", v))
+        self.mode_note = w.label("", "subtitle", ellipsize=False)
+        self.mode_note.set_line_wrap(True)
+        self.mode_note.set_max_width_chars(40)
+        if len(MODES) > 1:      # only Matte for now: no point showing a 1-way choice
+            section("Material")
+            page.pack_start(self.seg_mode, False, False, 0)
+            page.pack_start(self.mode_note, False, False, 0)
+
+        section("Appearance")
+        self.seg_ap = w.Segmented([("auto", "Auto"), ("light", "Light"), ("dark", "Dark")],
+                                  cfg["appearance"], lambda v: cfg.set("appearance", v))
+        page.pack_start(self.seg_ap, False, False, 0)
+
+        section("Open with top-right corner")
+        self.seg_trig = w.Segmented([("hotcorner", "Instant"), ("dwell", "Hold"),
+                                     ("off", "Off")],
+                                    cfg["trigger"], lambda v: cfg.set("trigger", v))
+        page.pack_start(self.seg_trig, False, False, 0)
+        drow = Gtk.Box(spacing=8)
+        self.dwell_label = w.label("", "subtitle")
+        self.dwell_label.set_width_chars(13)
+        drow.pack_start(self.dwell_label, False, False, 0)
+        self.dwell_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0.5, 5.0, 0.1)
+        self.dwell_scale.set_draw_value(False)
+        self.dwell_scale.set_value(cfg["dwell_seconds"])
+        self.dwell_scale.connect("value-changed",
+                                 lambda s: cfg.set("dwell_seconds", round(s.get_value(), 1)))
+        w.add_class(self.dwell_scale, "small-scale")
+        drow.pack_start(self.dwell_scale, True, True, 0)
+        self.dwell_row = drow
+        page.pack_start(drow, False, False, 0)
+
+        def switch_row(text, active, cb):
+            r = Gtk.Box(spacing=8)
+            r.pack_start(w.label(text), True, True, 0)
+            sw = Gtk.Switch()
+            sw.set_active(active)
+            sw.set_valign(Gtk.Align.CENTER)
+            sw.connect("state-set", lambda s, st: (cb(st), False)[1])
+            r.pack_end(sw, False, False, 0)
+            page.pack_start(r, False, False, 0)
+            return sw
+
+        page.pack_start(Gtk.Separator(), False, False, 0)
+        self.sw_tray = switch_row("Show icon in panel", cfg["show_tray_icon"],
+                                  lambda st: cfg.set("show_tray_icon", st))
+        self.sw_login = switch_row("Open at login", self.app.autostart_enabled(),
+                                   self.app.set_autostart)
+        self.sw_full = switch_row("Ignore corner in full-screen apps",
+                                  cfg["ignore_fullscreen"],
+                                  lambda st: cfg.set("ignore_fullscreen", st))
+        edit_btn = Gtk.Button()
+        edit_btn.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(edit_btn, "flat-row")
+        eb = Gtk.Box(spacing=6)
+        eb.pack_start(w.label("Edit Controls…"), True, True, 0)
+        eb.pack_end(w.image(("go-next-symbolic",), 12), False, False, 0)
+        edit_btn.add(eb)
+        edit_btn.connect("clicked", lambda *_: self.open_page("edit"))
+        page.pack_start(edit_btn, False, False, 0)
+
+        # browser extension: jump to the exact tab from Now Playing (shelved)
+        ext = Gtk.Box(spacing=8)
+        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        texts.pack_start(w.label("Browser tab switching"), False, False, 0)
+        self.ext_status = w.label("", "subtitle")
+        texts.pack_start(self.ext_status, False, False, 0)
+        ext.pack_start(texts, True, True, 0)
+        ext_btn = Gtk.Button()
+        ext_btn.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(ext_btn, "flat-row")
+        ext_btn.add(w.label("Set up…"))
+        ext_btn.set_tooltip_text("Open the extension folder – load it in "
+                                 "chrome://extensions → Developer mode → Load unpacked")
+        ext_btn.connect("clicked", self._open_extension_folder)
+        ext.pack_end(ext_btn, False, False, 0)
+        if self.app.bridge is not None:
+            page.pack_start(Gtk.Separator(), False, False, 0)
+            page.pack_start(ext, False, False, 0)
+
+        # Cinnamon's own top-right hot corner would fire first – offer to turn it off
+        self.clash = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        note = w.label("Cinnamon's own top-right hot corner is on and will fire "
+                       "before GlassDeck.", "subtitle", ellipsize=False)
+        note.set_line_wrap(True)
+        note.set_max_width_chars(40)
+        self.clash.pack_start(note, False, False, 0)
+        fix = Gtk.Button()
+        fix.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(fix, "pill")
+        fix.add(w.label("Turn off Cinnamon's top-right corner", xalign=0.5))
+        fix.connect("clicked", self._disable_cinnamon_corner)
+        self.clash.pack_start(fix, False, False, 0)
+        self.clash.set_no_show_all(True)
+        page.pack_start(self.clash, False, False, 0)
+
+        page.pack_start(Gtk.Separator(), False, False, 0)
+        quit_btn = Gtk.Button()
+        quit_btn.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(quit_btn, "flat-row")
+        quit_btn.add(w.label("Quit GlassDeck"))
+        quit_btn.connect("clicked", lambda *_: self.app.quit())
+        page.pack_start(quit_btn, False, False, 0)
+        self._sync_settings()
+        return page
+
+    def _open_extension_folder(self, *_):
+        folder = getattr(self.app, "ext_dir", None)
+        if folder:
+            self.hide_panel()
+            be.spawn(["xdg-open", folder])
+
+    def _sync_settings(self):
+        cfg = self.config
+        if not hasattr(self, "seg_mode"):
+            return
+        bridge = getattr(self.app, "bridge", None)
+        names = bridge.connected_browsers() if bridge else []
+        if names:
+            self.ext_status.set_text("Connected: " + ", ".join(n.capitalize() for n in names))
+        elif bridge is not None and bridge.error:
+            self.ext_status.set_text("Unavailable (%s)" % bridge.error[:40])
+        else:
+            self.ext_status.set_text("Extension not connected")
+        self.seg_mode.set_value(cfg["mode"])
+        self.seg_ap.set_value(cfg["appearance"])
+        self.seg_trig.set_value(cfg["trigger"])
+        notes = {
+            "transparent": "Clear glass: the desktop shows straight through.",
+            "matte": "Solid, opaque surface – best legibility.",
+        }
+        text = notes.get(cfg["mode"], "")
+        if not self.composited and cfg["mode"] != "matte":
+            text += " (No compositor running – showing Matte.)"
+        self.mode_note.set_text(text)
+        self.dwell_label.set_text("Hold for %.1f s" % cfg["dwell_seconds"])
+        self.dwell_row.set_sensitive(cfg["trigger"] == "dwell")
+        clash = cfg["trigger"] != "off" and be.CinnamonHotCorner.top_right_enabled()
+        self.clash.set_no_show_all(False)
+        if clash:
+            self.clash.show_all()
+        else:
+            self.clash.hide()
+        self.clash.set_no_show_all(True)
+
+    def _disable_cinnamon_corner(self, *_):
+        be.CinnamonHotCorner.disable_top_right()
+        self._sync_settings()
+
+    # ================================================================ pages
+    def open_page(self, name):
+        if name == "wifi":
+            self._set_switch(self.wifi_page, self.wifi_row.toggle.active)
+            self._load_wifi(rescan=False, then_rescan=True)
+        elif name == "bluetooth":
+            self._set_switch(self.bt_page, self.bt_row.toggle.active)
+            self._load_bt()
+        elif name == "sound":
+            self._sound_sig = None
+            self._load_outputs()
+        elif name == "mic":
+            self._load_inputs()
+        elif name == "edit":
+            self._fill_edit()
+        elif name == "settings":
+            self._sync_settings()
+        self.stack.set_visible_child_name(name)
+
+    def _fit(self):
+        """Resize the popup to its *natural* size (popups never shrink on their
+        own, and resize(1, 1) would clamp scrollable lists to their minimum)."""
+        def do():
+            _min, nat = self.get_preferred_size()
+            self.resize(PANEL_WIDTH + 2 * MARGIN, nat.height)
+            self.queue_draw()
+            return False
+        GLib.idle_add(do)
+        GLib.timeout_add(220, do)   # again after the stack's slide animation
+
+    def _fill(self, page, rows, status=None):
+        for c in page.list.get_children():
+            c.destroy()
+        for r in rows:
+            page.list.pack_start(r, False, False, 0)
+        page.list.show_all()
+        if status:
+            page.status.set_text(status)
+            page.status.show()
+        else:
+            page.status.hide()
+        self._fit()
+
+    def _set_switch(self, page, on):
+        # _lock_switch stops the resulting state-set from toggling the radio again
+        if page.switch is not None and page.switch.get_active() != on:
+            self._lock_switch = True
+            page.switch.set_active(on)
+            self._lock_switch = False
+
+    # ---------------------------------------------------------------- Wi-Fi
+    def _load_wifi(self, rescan=False, then_rescan=False, quiet=False):
+        """Show the cached scan at once, optionally follow with a fresh scan."""
+        page = self.wifi_page
+        if not quiet:
+            self._fill(page, [], "Searching…")
+
+        def done(res):
+            if isinstance(res, Exception):
+                self._fill(page, [], "Could not list networks.")
+                return
+            enabled, nets, vpns, eths = res
+            self._set_switch(page, enabled)
+            extras = self._network_extras(vpns, eths)
+            if not enabled:
+                if quiet and self.stack.get_visible_child_name() != "wifi":
+                    return
+                self._fill(page, extras, "Wi‑Fi is off.")
+                return
+            rows = []
+            for n in nets:
+                icon = ("network-wireless-signal-excellent-symbolic" if n["signal"] > 75 else
+                        "network-wireless-signal-good-symbolic" if n["signal"] > 50 else
+                        "network-wireless-signal-ok-symbolic" if n["signal"] > 25 else
+                        "network-wireless-signal-weak-symbolic", "network-wireless-symbolic")
+                trailing = ("network-wireless-encrypted-symbolic", "changes-prevent-symbolic") \
+                    if n["secure"] else None
+                rows.append(w.ListRow(icon, n["ssid"], lambda n=n: self._wifi_pick(n),
+                                      active=n["active"], trailing=trailing))
+                if self.wifi_pw_for == n["ssid"]:
+                    rows.append(self._password_box(n["ssid"]))
+            if quiet and self.stack.get_visible_child_name() != "wifi":
+                return
+            self._fill(page, rows + extras, None if rows else
+                       ("Searching…" if then_rescan else "No networks found."))
+            if then_rescan:
+                self._load_wifi(rescan=True, quiet=True)
+
+        be.in_thread(lambda: (be.WiFi.enabled(), be.WiFi.networks(rescan),
+                              be.Network.vpns(), be.Network.ethernet()), done)
+
+    def _section(self, text):
+        lb = w.label(text.upper(), "section")
+        lb.set_margin_top(8)
+        lb.set_margin_start(8)
+        return lb
+
+    def _network_extras(self, vpns, eths):
+        """VPN + Ethernet rows (what the Cinnamon network applet offered)."""
+        rows = []
+        if eths:
+            rows.append(self._section("Ethernet"))
+            for e in eths:
+                sub = ("Connected" + (" · " + e["connection"] if e["connection"] else "")
+                       if e["connected"] else
+                       "Cable unplugged" if not e["plugged"] else "Disconnected")
+                rows.append(w.SwitchRow(("network-wired-symbolic",), "Ethernet (%s)" % e["device"],
+                                        sub, e["connected"],
+                                        lambda on, d=e["device"]: self._net_action(
+                                            be.Network.set_ethernet, d, on),
+                                        sensitive=e["plugged"]))
+        if vpns:
+            rows.append(self._section("VPN"))
+            for v in vpns:
+                rows.append(w.SwitchRow(("network-vpn-symbolic",), v["name"],
+                                        "Connected" if v["active"] else None, v["active"],
+                                        lambda on, u=v["uuid"]: self._net_action(
+                                            be.Network.set_vpn, u, on)))
+        return rows
+
+    def _net_action(self, func, key, on):
+        page = self.wifi_page
+        page.status.set_text("Connecting…" if on else "Disconnecting…")
+        page.status.show()
+
+        def done(res):
+            ok, msg = (False, "") if isinstance(res, Exception) else res
+            if not ok:
+                page.status.set_text("Failed. %s" % (msg.splitlines()[-1] if msg else ""))
+                page.status.get_style_context().add_class("error")
+                GLib.timeout_add(3000, lambda: (
+                    page.status.get_style_context().remove_class("error"),
+                    self._load_wifi(quiet=True), False)[2])
+                return
+            self._load_wifi(quiet=True)
+            self.refresh({"wifi"})
+        be.in_thread(func, done, key, on)
+
+    def _password_box(self, ssid):
+        box = Gtk.Box(spacing=6)
+        box.set_margin_start(44)
+        box.set_margin_end(6)
+        box.set_margin_bottom(4)
+        entry = Gtk.Entry()
+        entry.set_visibility(False)
+        entry.set_placeholder_text("Password")
+        entry.set_hexpand(True)
+        join = Gtk.Button()
+        join.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(join, "pill")
+        join.add(w.label("Join", xalign=0.5))
+
+        def go(*_):
+            pw = entry.get_text()
+            if pw:
+                self.wifi_pw_for = None
+                self._wifi_connect(ssid, pw)
+        entry.connect("activate", go)
+        join.connect("clicked", go)
+        box.pack_start(entry, True, True, 0)
+        box.pack_start(join, False, False, 0)
+        GLib.idle_add(lambda: (entry.grab_focus(), False)[1])
+        return box
+
+    def _wifi_pick(self, net):
+        if net["active"]:
+            be.in_thread(be.WiFi.disconnect, lambda r: self._load_wifi())
+            self._fill(self.wifi_page, [], "Disconnecting…")
+            return
+        if net["secure"] and not net["known"]:
+            self.wifi_pw_for = None if self.wifi_pw_for == net["ssid"] else net["ssid"]
+            self._load_wifi()
+            return
+        self._wifi_connect(net["ssid"], None)
+
+    def _wifi_connect(self, ssid, password):
+        page = self.wifi_page
+        self._fill(page, [], "Connecting to “%s”…" % ssid)
+
+        def done(res):
+            if isinstance(res, Exception) or not res[0]:
+                msg = "" if isinstance(res, Exception) else res[1]
+                page.status.set_text("Could not join “%s”. %s" % (ssid, msg.splitlines()[-1]
+                                                                   if msg else ""))
+                page.status.get_style_context().add_class("error")
+                GLib.timeout_add(2500, lambda: (
+                    page.status.get_style_context().remove_class("error"),
+                    self._load_wifi(), False)[2])
+                return
+            self._load_wifi()
+            self.refresh()
+        be.in_thread(be.WiFi.connect, done, ssid, password)
+
+    # ------------------------------------------------------------ Bluetooth
+    def _load_bt(self, quiet=False):
+        page = self.bt_page
+        if not quiet:
+            self._fill(page, [], "Loading devices…")
+
+        def done(res):
+            if isinstance(res, Exception):
+                self._fill(page, [], "Bluetooth is unavailable.")
+                return
+            on, devs = res
+            self._set_switch(page, on)
+            if not on:
+                self._fill(page, [], "Bluetooth is off.")
+                return
+            rows = []
+            for d in devs:
+                rows.append(w.ListRow(be.Bluetooth.icon_for(d), be.Bluetooth.describe(d),
+                                      lambda d=d: self._bt_pick(d), active=d["connected"]))
+            self._fill(page, rows, None if rows else "No paired devices.")
+
+        be.in_thread(lambda: (be.Bluetooth.enabled(),
+                              be.Bluetooth.devices() if be.Bluetooth.enabled() else []), done)
+
+    def _bt_pick(self, dev):
+        self._fill(self.bt_page, [], ("Disconnecting from %s…" if dev["connected"]
+                                      else "Connecting to %s…") % dev["name"])
+        be.in_thread(be.Bluetooth.set_connected,
+                     lambda r: (self._load_bt(), self.refresh()),
+                     dev["mac"], not dev["connected"])
+
+    # -------------------------------------------------------- Sound outputs
+    def _load_outputs(self):
+        page = self.sound_page
+
+        def done(res):
+            outs, apps = ([], []) if isinstance(res, Exception) else res
+            sig = (tuple((o["name"], o["active"]) for o in outs),
+                   tuple((a["index"], a["name"], a["media"]) for a in apps))
+            if sig == self._sound_sig:
+                # same devices and streams: update in place (keeps sliders draggable)
+                for a in apps:
+                    row = self.app_rows.get(a["index"])
+                    if row is not None:
+                        row.update(a["volume"], a["muted"])
+                return
+            self._sound_sig = sig
+            rows = [self._section("Output")]
+            rows += [w.ListRow(("audio-speakers-symbolic", "audio-card-symbolic"), o["label"],
+                               lambda o=o: self._pick_output(o["name"]), active=o["active"])
+                     for o in outs]
+            self.app_rows = {}
+            if apps:
+                rows.append(self._section("Applications"))
+                for a in apps:
+                    idx = a["index"]
+                    if idx not in self.app_setters:
+                        self.app_setters[idx] = Throttle(
+                            lambda v, i=idx: be.Sound.app_set(i, v))
+                    row = w.AppVolumeRow(a["icon"], a["name"], a["media"], a["volume"],
+                                         a["muted"], self.app_setters[idx],
+                                         lambda i=idx: be.in_thread(be.Sound.app_toggle_mute,
+                                                                    None, i))
+                    self.app_rows[idx] = row
+                    rows.append(row)
+            self._fill(page, rows, None if outs else "No outputs found.")
+        be.in_thread(lambda: (be.Sound.outputs(), be.Sound.apps()), done)
+
+    def _pick_output(self, name):
+        be.in_thread(be.Sound.set_output, lambda r: (self._load_outputs(), self.refresh()), name)
+
+    def _load_inputs(self):
+        page = self.mic_page
+
+        def done(ins):
+            if isinstance(ins, Exception):
+                ins = []
+            rows = [w.ListRow(("audio-input-microphone-symbolic",), i["label"],
+                              lambda i=i: self._pick_input(i["name"]), active=i["active"])
+                    for i in ins]
+            self._fill(page, rows, None if rows else "No microphones found.")
+        be.in_thread(be.Sound.inputs, done)
+
+    def _pick_input(self, name):
+        be.in_thread(be.Sound.set_input, lambda r: (self._load_inputs(), self.refresh()), name)
+
+    # ============================================================== toggles
+    def _settle(self, key, ms=2500):
+        """Ignore refreshes for `key` while the system applies our change."""
+        self._busy.add(key)
+        GLib.timeout_add(ms, lambda: (self._busy.discard(key), self.refresh(), False)[2])
+
+    def _toggle_wifi(self, on):
+        if getattr(self, "_lock_switch", False):
+            return
+        self.wifi_row.update(on, "Turning on…" if on else "Off")
+        self._settle("wifi", 3500)
+        be.in_thread(be.WiFi.set_enabled,
+                     lambda r: self.stack.get_visible_child_name() == "wifi"
+                     and GLib.timeout_add(1500, lambda: (self._load_wifi(True), False)[1]), on)
+
+    def _toggle_bt(self, on):
+        if getattr(self, "_lock_switch", False):
+            return
+        self.bt_row.update(on, "On" if on else "Off")
+        self._settle("bt", 3500)
+        be.in_thread(be.Bluetooth.set_enabled,
+                     lambda r: self.stack.get_visible_child_name() == "bluetooth"
+                     and self._load_bt(), on)
+
+    def _toggle_airplane(self, on):
+        self.air_row.update(on, "On" if on else "Off")
+        self._settle("air", 3000)
+        self._settle("wifi", 3000)
+        self._settle("bt", 3000)
+        be.in_thread(be.Airplane.set_enabled, None, on)
+
+    def _toggle_focus(self, on):
+        be.Focus.set_enabled(on)
+        self.focus_tile.set_active(on, "Do Not Disturb" if on else "Off")
+
+    def _toggle_dark(self, on):
+        be.Appearance.set_dark(on)
+
+    def _toggle_night(self, on):
+        be.NightLight.set_enabled(on)
+        self._update_night()
+
+    def _toggle_kbd(self, tile):
+        cur = be.Brightness.keyboard_get() or 0
+        be.Brightness.keyboard_set(0 if cur > 0 else 100)
+        w.set_class(tile, "on", cur == 0)
+
+    def _toggle_caffeine(self, tile):
+        on = self.app.toggle_caffeine()
+        w.set_class(tile, "on", on)
+        tile.set_tooltip_text("Keep Awake: on" if on else "Keep Awake (Caffeine)")
+
+    def _screenshot(self, *_):
+        self.hide_panel()
+        GLib.timeout_add(350, lambda: (be.screenshot(), False)[1])
+
+    def _volume_changed(self, value):
+        self._update_volume_icon(value, False)
+        self.set_volume(value)
+
+    def _toggle_mute(self):
+        be.Sound.toggle_mute()
+        vol, muted = be.Sound.get()
+        self._update_volume_icon(vol, muted)
+
+    def _update_volume_icon(self, vol, muted):
+        if muted or vol == 0:
+            name = "audio-volume-muted-symbolic"
+        elif vol < 34:
+            name = "audio-volume-low-symbolic"
+        elif vol < 67:
+            name = "audio-volume-medium-symbolic"
+        else:
+            name = "audio-volume-high-symbolic"
+        self.sound_tile.set_icon((name,))
+
+    def _mic_changed(self, value):
+        self._update_mic_icon(value, False)
+        self.set_mic(value)
+
+    def _toggle_mic_mute(self):
+        be.Sound.mic_toggle_mute()
+        st = be.Sound.mic_get()
+        if st:
+            self._update_mic_icon(*st)
+
+    def _update_mic_icon(self, vol, muted):
+        names = (("microphone-sensitivity-muted-symbolic", "microphone-disabled-symbolic",
+                  "audio-input-microphone-muted-symbolic")
+                 if muted or vol == 0 else ("audio-input-microphone-symbolic",))
+        self.mic_tile.set_icon(names)
+
+    def _open_player(self, *_):
+        bus, title = self.player_bus, getattr(self, "player_title", "")
+        if not bus:
+            return
+        # release our pointer/keyboard grab first so the WM can focus the player
+        self.hide_panel()
+        GLib.timeout_add(150, lambda: (be.in_thread(self.media.raise_player, None,
+                                                    bus, title), False)[1])
+
+    def _media_cmd(self, _btn, method):
+        self.media.command(self.player_bus, method)
+        GLib.timeout_add(300, lambda: (self._refresh_media(), False)[1])
+
+    # ============================================================== refresh
+    def refresh(self, parts=None):
+        """Pull state from the system (slow parts in a thread).
+        parts=None means everything; otherwise a set like {"sound", "bt"}."""
+        if not self.visible_now:
+            return False
+        want = (lambda p: True) if parts is None else (lambda p: p in parts)
+
+        def gather():
+            st = {}
+            if want("wifi") and be.WiFi.available:
+                st["wifi"] = be.WiFi.status()
+                st["wifi"]["vpn"] = [v["name"] for v in be.Network.vpns() if v["active"]]
+                st["wifi"]["eth"] = any(e["connected"] for e in be.Network.ethernet())
+            if want("bt") and be.Bluetooth.available:
+                st["bt"] = be.Bluetooth.status()
+            if want("air") and be.Airplane.available:
+                st["air"] = be.Airplane.enabled()
+            if want("sound") and be.Sound.available:
+                st["sound"] = be.Sound.get()
+            if want("mic") and be.Sound.available:
+                st["mic"] = be.Sound.mic_get()
+            return st
+
+        if any(want(p) for p in ("wifi", "bt", "air", "sound", "mic")):
+            be.in_thread(gather, self._apply_state)
+        if parts is None or parts & {"local", "brightness", "battery"}:
+            self._update_local()
+        if want("media"):
+            self._refresh_media()
+        return True
+
+    def _on_live(self, parts):
+        """System announced a change (see live.py)."""
+        self.refresh(parts)
+        page = self.stack.get_visible_child_name()
+        if page == "sound" and "sound" in parts:
+            self._load_outputs()
+        elif page == "mic" and "mic" in parts:
+            self._load_inputs()
+        elif page == "bluetooth" and "bt" in parts:
+            self._load_bt(quiet=True)
+        elif page == "wifi" and "wifi" in parts and not self.wifi_pw_for:
+            self._load_wifi(quiet=True)        # VPN / Ethernet / active network
+
+    def _apply_state(self, st):
+        if isinstance(st, Exception):
+            return
+        if "wifi" in st and "wifi" not in self._busy:
+            wi = st["wifi"]
+            sub = "Off" if not wi["enabled"] else (wi["ssid"] or "Not connected")
+            if wi.get("eth") and not wi["ssid"]:
+                sub = "Ethernet"
+            if wi.get("vpn"):
+                sub += " · VPN"
+            self.wifi_row.update(wi["enabled"], sub)
+        if "bt" in st and "bt" not in self._busy:
+            bt = st["bt"]
+            sub = "Off" if not bt["enabled"] else (
+                ", ".join(be.Bluetooth.describe(d) for d in bt["connected"]) or "On")
+            self.bt_row.update(bt["enabled"], sub)
+        if "air" in st and "air" not in self._busy:
+            self.air_row.update(st["air"], "On" if st["air"] else "Off")
+        if "sound" in st:
+            vol, muted = st["sound"]
+            self.sound_tile.set_value(min(vol, 100))
+            self._update_volume_icon(vol, muted)
+        if st.get("mic"):
+            vol, muted = st["mic"]
+            self.mic_tile.set_value(min(vol, 100))
+            self._update_mic_icon(vol, muted)
+
+    def _update_local(self):
+        """Cheap state read directly on the main loop (gsettings / D-Bus)."""
+        if be.Focus.available:
+            on = be.Focus.enabled()
+            self.focus_tile.set_active(on, "Do Not Disturb" if on else "Off")
+        self.dark_tile.set_active(be.Appearance.is_dark())
+        self._update_night()
+        b = be.Brightness.get()
+        if b is not None:
+            self.bright_tile.set_value(b)
+        k = be.Brightness.keyboard_get()
+        w.set_class(self.kbd_tile, "on", bool(k))
+        w.set_class(self.caf_tile, "on", self.app.caffeine_on())
+        bat = self.battery.get()
+        if bat is None:
+            self.batt_label.set_text("")
+        else:
+            pct, charging = bat
+            level = "full" if pct > 90 else "good" if pct > 50 else "low" if pct > 20 \
+                else "caution"
+            name = "battery-%s%s-symbolic" % (level, "-charging" if charging else "")
+            self.batt_icon.set_from_icon_name(w.icon_name(name, "battery-good-symbolic"),
+                                              Gtk.IconSize.MENU)
+            self.batt_label.set_text("%d%%%s" % (pct, " · Charging" if charging else ""))
+
+    def _update_night(self):
+        on = be.NightLight.enabled() if be.NightLight.available else False
+        self.night_tile.set_active(on)
+
+    def _refresh_media(self):
+        def done(info):
+            if isinstance(info, Exception) or not info:
+                self.player_bus = None
+                if self.np_tile.get_visible():
+                    self._show(self.np_tile, False)
+                    self._fit()
+                return
+            self.player_bus = info["bus"]
+            self.player_title = info["title"]
+            self.np_open.set_tooltip_text("Open %s" % info["app"])
+            self.np_title.set_text(info["title"])
+            self.np_artist.set_text(info["artist"] or info["app"])
+            self.np_play.set_from_icon_name(
+                "media-playback-pause-symbolic" if info["playing"]
+                else "media-playback-start-symbolic", Gtk.IconSize.MENU)
+            self._load_art(info["art"])
+            if not self.np_tile.get_visible() and self.module_on("media"):
+                self._show(self.np_tile, True)
+                self._fit()
+        be.in_thread(self.media.current, done)
+
+    def _load_art(self, url):
+        if not url:
+            self.np_art.set_pixbuf(None)
+            return
+        if url in self.art_cache:
+            self.np_art.set_pixbuf(self.art_cache[url])
+            return
+
+        def fetch():
+            size = AlbumArt.SIZE * 2
+            if url.startswith("file://"):
+                path = urllib.parse.unquote(urllib.parse.urlparse(url).path)
+                return GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, size, True)
+            if url.startswith(("http://", "https://")):
+                data = urllib.request.urlopen(url, timeout=4).read(4 * 1024 * 1024)
+                loader = GdkPixbuf.PixbufLoader()
+                loader.set_size(size, size)
+                loader.write(data)
+                loader.close()
+                return loader.get_pixbuf()
+            return None
+
+        def done(pb):
+            pb = None if isinstance(pb, Exception) else pb
+            if len(self.art_cache) > 20:
+                self.art_cache.clear()
+            self.art_cache[url] = pb
+            self.np_art.set_pixbuf(pb)
+        be.in_thread(fetch, done)
+
+    # ======================================================== show / hide
+    def _geometry(self):
+        display = Gdk.Display.get_default()
+        seat = display.get_default_seat()
+        _s, px, py = seat.get_pointer().get_position()
+        mon = display.get_monitor_at_point(px, py) or display.get_primary_monitor()
+        return mon.get_geometry(), mon.get_workarea()
+
+    def show_panel(self):
+        if self.visible_now:
+            return
+        self.visible_now = True
+        self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
+        self.stack.set_visible_child_name("main")
+        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+        self.wifi_pw_for = None
+        self.apply_style()
+        self._update_local()
+        self.refresh()
+
+        _geo, wa = self._geometry()
+        width = PANEL_WIDTH + 2 * MARGIN
+        x = wa.x + wa.width - EDGE_GAP - PANEL_WIDTH - MARGIN
+        y = wa.y + EDGE_GAP - MARGIN
+        self.origin = (x, y)
+
+        self.set_size_request(width, -1)
+        self.move(x, y - 10)
+        self.set_opacity(0.0)
+        self.get_child().show_all()
+        self._apply_layout()
+        self.show()
+        self._animate(0.0, 1.0, 170, y - 10, y)
+        self.live.start()
+        # events drive updates now; a slow full refresh is only a safety net
+        if self.refresh_id:
+            GLib.source_remove(self.refresh_id)
+        self.refresh_id = GLib.timeout_add(15000, self.refresh)
+
+    def hide_panel(self, then=None):
+        if not self.visible_now:
+            return
+        self.visible_now = False
+        self.live.stop()
+        if self.refresh_id:
+            GLib.source_remove(self.refresh_id)
+            self.refresh_id = 0
+        self._ungrab()
+        y = self.origin[1]
+
+        def finished():
+            self.hide()
+            self.set_opacity(1.0)
+            if then:
+                GLib.timeout_add(60, lambda: (then(), False)[1])
+        self._animate(1.0, 0.0, 120, y, y - 6, finished)
+
+    def toggle(self):
+        if self.visible_now:
+            self.hide_panel()
+        else:
+            self.show_panel()
+
+    def _animate(self, a0, a1, ms, y0, y1, done=None):
+        if self.anim_id:
+            GLib.source_remove(self.anim_id)
+        start = GLib.get_monotonic_time()
+
+        def step():
+            t = min(1.0, (GLib.get_monotonic_time() - start) / (ms * 1000.0))
+            e = 1 - (1 - t) ** 3          # ease-out cubic
+            self.set_opacity(a0 + (a1 - a0) * e)
+            self.move(self.origin[0], int(round(y0 + (y1 - y0) * e)))
+            if t >= 1.0:
+                self.anim_id = 0
+                if done:
+                    done()
+                return False
+            return True
+        self.anim_id = GLib.timeout_add(12, step)
+
+    # ------------------------------------------------- grabbing / closing
+    def _grab(self):
+        if not self.visible_now or self.get_window() is None \
+                or not self.get_window().is_viewable():
+            return False
+        self.seat = Gdk.Display.get_default().get_default_seat()
+        status = self.seat.grab(self.get_window(), Gdk.SeatCapabilities.ALL, True,
+                                None, None, None, None)
+        if status != Gdk.GrabStatus.SUCCESS:
+            # someone else holds a grab (e.g. a mouse button is down); retry
+            self._grab_tries = getattr(self, "_grab_tries", 0) + 1
+            if self._grab_tries < 20:
+                GLib.timeout_add(100, self._grab)
+            return False
+        self._grab_tries = 0
+        # popups never become 'active' on their own; tell GTK we have focus so
+        # entries (Wi-Fi password) get a caret and keyboard input.
+        try:
+            ev = Gdk.Event.new(Gdk.EventType.FOCUS_CHANGE)
+            ev.focus_change.window = self.get_window()
+            ev.focus_change.send_event = 1
+            ev.focus_change.in_ = 1
+            self.send_focus_change(ev)
+        except Exception:
+            pass
+        return False
+
+    def _ungrab(self):
+        if self.seat is not None:
+            self.seat.ungrab()
+            self.seat = None
+
+    def _inside(self, xr, yr):
+        win = self.get_window()
+        if win is None:
+            return False
+        ox, oy = win.get_origin()[1:]
+        alloc = self.get_allocation()
+        return (ox + MARGIN <= xr <= ox + alloc.width - MARGIN and
+                oy + MARGIN <= yr <= oy + alloc.height - MARGIN)
+
+    def _on_button(self, _w, event):
+        if not self._inside(event.x_root, event.y_root):
+            self.hide_panel()
+            return True
+        return False
+
+    def _on_key(self, _w, event):
+        if event.keyval == Gdk.KEY_Escape:
+            if self.stack.get_visible_child_name() != "main":
+                self.open_page("main")
+            else:
+                self.hide_panel()
+            return True
+        return False
+
+    # ============================================================ drawing
+    def _draw(self, _widget, cr):
+        alloc = self.get_allocation()
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(0, 0, 0, 0)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+
+        x, y = MARGIN, MARGIN
+        wd, ht = alloc.width - 2 * MARGIN, alloc.height - 2 * MARGIN
+        mode = self.effective_mode()
+        pal, mat = style.colors(mode, self.appearance())
+
+        if self.composited:
+            # soft drop shadow
+            for i in range(MARGIN, 0, -2):
+                a = 0.018 * (1 - i / MARGIN) ** 1.5 * (2.2 if mode != "transparent" else 1.2)
+                rounded_rect(cr, x - i * 0.6, y - i * 0.35 + 6, wd + i * 1.2, ht + i * 0.9,
+                             RADIUS + i * 0.6)
+                cr.set_source_rgba(0, 0, 0, a)
+                cr.fill()
+
+        cr.save()
+        rounded_rect(cr, x, y, wd, ht, RADIUS)
+        cr.clip()
+        cr.set_source_rgba(*mat["tint"])
+        cr.paint()
+        if mode != "matte":
+            # glossy light falloff from the top, like macOS materials
+            grad = cairo.LinearGradient(0, y, 0, y + ht)
+            grad.add_color_stop_rgba(0, 1, 1, 1, 0.07)
+            grad.add_color_stop_rgba(0.35, 1, 1, 1, 0.0)
+            cr.set_source(grad)
+            cr.paint()
+        cr.restore()
+
+        # hairline borders: dark outside, light inside
+        rounded_rect(cr, x - 0.5, y - 0.5, wd + 1, ht + 1, RADIUS + 0.5)
+        cr.set_source_rgba(0, 0, 0, 0.35 if self.appearance() == "dark" else 0.12)
+        cr.set_line_width(1)
+        cr.stroke()
+        rounded_rect(cr, x + 0.5, y + 0.5, wd - 1, ht - 1, RADIUS - 0.5)
+        cr.set_source_rgba(*mat["border"])
+        cr.stroke()
+        return False

@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "GlassDeck Media Bridge",
+  "short_name": "GlassDeck",
+  "version": "1.0.0",
+  "description": "Lets GlassDeck (Linux Control Center) jump straight to the tab that is playing media.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAwlMs3WX5CaUSVN4gyfPD9inqNOTvt8RRo1to9DQg1b05WHEwphVMMUJdz0xqfvYBWyQLljUk4yMKDjJq9S8qlcsTA/svFwYGROyWjECOYbuwXx3jVvqGg39HqDEPRy2AdxLlSxdtBYYc/0Hm6AXYCLEx0zd+bU4YkmfxCy1WGlBnad0WoC7PkTQGfE6GEhFgn9m/7z6G0Co+YC3CbWH+N36PdCSp4nSaHyX2D28p+A+Ac7Hwu8vKrrcTOAu1zdn4PzePAs6/D0Ao3ndKd72UiuGdH7kzT6P48pVbXg/ywd1ZV1VcoNFdRxL1lsrd2k+MM0IZLq6JEhkKoBvkQDjp3wIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "tabs",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "128": "icon128.png",
+    "48": "icon48.png"
+  }
+}

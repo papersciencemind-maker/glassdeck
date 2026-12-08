@@ -1,0 +1,119 @@
+"""GlassDeck configuration (~/.config/glassdeck/config.json)."""
+import json
+import os
+
+CONFIG_DIR = os.path.join(
+    os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "glassdeck")
+CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
+
+# "transparent" is shelved until real blur-behind is possible (see experimental/).
+# Set GLASSDECK_EXPERIMENTAL=1 to bring it back for testing.
+EXPERIMENTAL = os.environ.get("GLASSDECK_EXPERIMENTAL") == "1"
+MODES = ("matte", "transparent") if EXPERIMENTAL else ("matte",)
+APPEARANCES = ("auto", "dark", "light")
+TRIGGERS = ("dwell", "hotcorner", "off")
+
+# Edit Controls: movable modules (in this default order) …
+SECTIONS = ("display", "sound", "microphone", "media", "actions")
+# … and single controls that can be hidden
+ITEMS = ("airplane", "focus", "dark_mode", "night_light",
+         "keyboard", "caffeine", "screenshot", "lock", "battery")
+LABELS = {
+    "display": "Display", "sound": "Sound", "microphone": "Microphone",
+    "media": "Now Playing", "actions": "Quick actions",
+    "airplane": "Airplane Mode", "focus": "Focus", "dark_mode": "Dark Mode",
+    "night_light": "Night Light", "keyboard": "Keyboard Brightness",
+    "caffeine": "Keep Awake", "screenshot": "Screenshot", "lock": "Lock Screen",
+    "battery": "Battery",
+}
+
+DEFAULTS = {
+    # Visual material of the panel: matte (transparent is experimental)
+    "mode": "matte",
+    # auto follows the system colour scheme (org.x.apps.portal color-scheme)
+    "appearance": "auto",
+    # hotcorner : open instantly when the pointer hits the top-right corner
+    # dwell     : rest the pointer in the corner for `dwell_seconds` first
+    # off       : only via tray icon / `glassdeck --toggle`
+    "trigger": "hotcorner",
+    "dwell_seconds": 2.0,
+    "corner_size": 4,            # px, size of the sensitive corner square
+    "show_dwell_indicator": True,
+    "ignore_fullscreen": True,   # corner does nothing over full-screen apps
+    "show_tray_icon": True,
+    "accent": "#0a84ff",         # macOS system blue
+    "modules": list(SECTIONS),   # order of the movable modules
+    "hidden": [],                # section / item ids that are switched off
+    "config_version": 2,
+}
+
+
+class Config:
+    def __init__(self):
+        self.data = dict(DEFAULTS)
+        self._listeners = []
+        self.load()
+
+    def load(self):
+        try:
+            with open(CONFIG_PATH, encoding="utf-8") as fh:
+                stored = json.load(fh)
+            self.data["config_version"] = 1     # files written before v2 lack it
+            for key, value in stored.items():
+                if key in DEFAULTS:
+                    self.data[key] = value
+        except (OSError, ValueError):
+            pass
+        self._sanitize()
+
+    def _sanitize(self):
+        d = self.data
+        if d["mode"] == "mate":          # accept the alternative spelling
+            d["mode"] = "matte"
+        if d["mode"] == "translucent":   # removed in v2
+            d["mode"] = "matte"
+        if d.get("config_version", 1) < 2:
+            # v2: the corner opens instantly by default
+            d["trigger"] = "hotcorner"
+            d["config_version"] = 2
+        order = [m for m in d.get("modules") or [] if m in SECTIONS]
+        order = list(dict.fromkeys(order))                  # drop duplicates
+        d["modules"] = order + [m for m in SECTIONS if m not in order]
+        d["hidden"] = [h for h in dict.fromkeys(d.get("hidden") or [])
+                       if h in SECTIONS or h in ITEMS]
+        if d["mode"] not in MODES:
+            d["mode"] = DEFAULTS["mode"]
+        if d["appearance"] not in APPEARANCES:
+            d["appearance"] = DEFAULTS["appearance"]
+        if d["trigger"] not in TRIGGERS:
+            d["trigger"] = DEFAULTS["trigger"]
+        try:
+            d["dwell_seconds"] = min(10.0, max(0.2, float(d["dwell_seconds"])))
+        except (TypeError, ValueError):
+            d["dwell_seconds"] = DEFAULTS["dwell_seconds"]
+        try:
+            d["corner_size"] = min(64, max(1, int(d["corner_size"])))
+        except (TypeError, ValueError):
+            d["corner_size"] = DEFAULTS["corner_size"]
+
+    def save(self):
+        os.makedirs(CONFIG_DIR, exist_ok=True)
+        tmp = CONFIG_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(self.data, fh, indent=2)
+        os.replace(tmp, CONFIG_PATH)
+
+    def __getitem__(self, key):
+        return self.data[key]
+
+    def set(self, key, value):
+        if self.data.get(key) == value:
+            return
+        self.data[key] = value
+        self._sanitize()
+        self.save()
+        for cb in list(self._listeners):
+            cb(key, self.data[key])
+
+    def connect(self, callback):
+        self._listeners.append(callback)
