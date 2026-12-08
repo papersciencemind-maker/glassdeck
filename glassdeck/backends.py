@@ -1013,7 +1013,7 @@ class ScreenLock:
         self.bus.signal_subscribe(self.NAME, self.NAME, "ActiveChanged", self.PATH,
                                   None, Gio.DBusSignalFlags.NONE, self._signal)
         self.bus.call(self.NAME, self.PATH, self.NAME, "GetActive", None,
-                      GLib.VariantType.new("(b)"), Gio.DBusCallFlags.NONE, 1000,
+                      GLib.VariantType.new("(b)"), Gio.DBusCallFlags.NO_AUTO_START, 1000,
                       None, self._got)
 
     def _set(self, active):

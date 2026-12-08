@@ -213,6 +213,62 @@ class GlassDeckApp(Gtk.Application):
         self.hot = HotCorner(self)
         self._sync_tray()
         self.config.connect(self._config_changed)
+        self._watch_for_upgrade()
+
+    # ------------------------------------------------------- self-upgrade
+    def _watch_for_upgrade(self):
+        """An apt upgrade replaces the files but leaves this process running the
+        old code. Every 30 s, check whether our own version file changed and
+        restart into the new version (one stat() call: costs nothing)."""
+        self._upgrade_id = 0
+        self._init_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                       "__init__.py")
+        self._init_mtime = self._mtime()
+        GLib.timeout_add_seconds(30, self._check_upgrade)
+
+    def _mtime(self):
+        try:
+            return os.stat(self._init_path).st_mtime_ns
+        except OSError:
+            return None
+
+    def _check_upgrade(self):
+        m = self._mtime()
+        if m is not None and m != self._init_mtime and not self._upgrade_id:
+            self._init_mtime = m
+            # dpkg may still be writing other files: give it a few seconds
+            self._upgrade_id = GLib.timeout_add(3000, self._maybe_restart)
+        return True
+
+    @staticmethod
+    def _installed_version():
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "__init__.py")
+        try:
+            with open(path) as f:
+                for line in f:
+                    if line.startswith("__version__"):
+                        return line.split("=", 1)[1].strip().strip("\"'")
+        except OSError:
+            pass
+        return None
+
+    def _maybe_restart(self):
+        self._upgrade_id = 0
+        new = self._installed_version()
+        if not new or new == __version__:
+            return False
+        if self.panel is not None and self.panel.visible_now:
+            # don't yank the panel away while it's in use; try again later
+            self._upgrade_id = GLib.timeout_add(5000, self._maybe_restart)
+            return False
+        launcher = os.path.abspath(sys.argv[0])
+        try:
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os.execv(sys.executable, [sys.executable, launcher])
+        except OSError:
+            pass
+        return False
 
     def _lock_changed(self, active):
         # the lock screen takes over input: never leave the panel open under it

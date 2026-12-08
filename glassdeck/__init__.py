@@ -1,2 +1,2 @@
 """GlassDeck – a macOS-style Control Center for Linux Mint (Cinnamon)."""
-__version__ = "1.7.2"
+__version__ = "1.7.3"
