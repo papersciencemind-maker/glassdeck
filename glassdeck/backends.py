@@ -894,6 +894,85 @@ class Battery:
 
 
 # ----------------------------------------------------------------- Actions
+class Screenshot:
+    """Cinnamon's built-in screenshot service (org.gnome.Shell.Screenshot).
+
+    gnome-screenshot on Mint 22 can exit without saving anything, so GlassDeck
+    talks to the compositor directly."""
+    NAME = "org.gnome.Shell.Screenshot"
+    PATH = "/org/gnome/Shell/Screenshot"
+
+    @classmethod
+    def _bus(cls):
+        try:
+            return Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        except GLib.Error:
+            return None
+
+    @classmethod
+    def available(cls):
+        bus = cls._bus()
+        if bus is None:
+            return False
+        try:
+            r = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                              "org.freedesktop.DBus", "NameHasOwner",
+                              GLib.Variant("(s)", (cls.NAME,)), GLib.VariantType.new("(b)"),
+                              Gio.DBusCallFlags.NONE, 1000, None)
+            return r.unpack()[0]
+        except GLib.Error:
+            return False
+
+    @staticmethod
+    def new_path():
+        folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) \
+            or os.path.expanduser("~")
+        os.makedirs(folder, exist_ok=True)
+        name = time.strftime("Screenshot from %Y-%m-%d %H-%M-%S")
+        path = os.path.join(folder, name + ".png")
+        n = 2
+        while os.path.exists(path):
+            path = os.path.join(folder, "%s (%d).png" % (name, n))
+            n += 1
+        return path
+
+    @classmethod
+    def capture(cls, kind, done):
+        """kind: 'screen' | 'window' | 'area'. Calls done(path or None)."""
+        bus = cls._bus()
+        if bus is None:
+            return done(None)
+        path = cls.new_path()
+
+        def call(method, args, sig, cb):
+            bus.call(cls.NAME, cls.PATH, cls.NAME, method, args, GLib.VariantType.new(sig),
+                     Gio.DBusCallFlags.NONE, GLib.MAXINT, None, cb)
+
+        def saved(b, res):
+            try:
+                ok, used = b.call_finish(res).unpack()
+            except GLib.Error:
+                ok, used = False, None
+            done(used if ok and used and os.path.exists(used) else None)
+
+        if kind == "screen":
+            call("Screenshot", GLib.Variant("(bbs)", (False, True, path)), "(bs)", saved)
+        elif kind == "window":
+            call("ScreenshotWindow", GLib.Variant("(bbbs)", (True, False, True, path)),
+                 "(bs)", saved)
+        else:
+            def selected(b, res):
+                try:
+                    x, y, w, h = b.call_finish(res).unpack()
+                except GLib.Error:          # Esc / cancelled
+                    return done(None)
+                if w < 2 or h < 2:
+                    return done(None)
+                call("ScreenshotArea", GLib.Variant("(iiiibs)", (x, y, w, h, True, path)),
+                     "(bs)", saved)
+            call("SelectArea", None, "(iiii)", selected)
+
+
 def screenshot():
     if have("gnome-screenshot"):
         return spawn(["gnome-screenshot", "-i"])

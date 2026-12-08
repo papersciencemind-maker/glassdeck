@@ -194,7 +194,7 @@ class GlassDeckApp(Gtk.Application):
         self.add_main_option("mode", ord("m"), GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
                              "Material: matte (transparent needs GLASSDECK_EXPERIMENTAL=1)", "MODE")
         self.add_main_option("page", ord("p"), GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
-                             "Open a page: wifi | bluetooth | sound | mic | settings | edit", "PAGE")
+                             "Open a page: wifi | bluetooth | sound | mic | settings | edit | shot", "PAGE")
         self.add_main_option("trigger", 0, GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
                              "Corner trigger: hotcorner (instant) | dwell | off", "TRIGGER")
 
@@ -256,7 +256,7 @@ class GlassDeckApp(Gtk.Application):
             self.panel.hide_panel()
         elif opts.get("settings") or opts.get("page"):
             page = "settings" if opts.get("settings") else opts["page"]
-            if page not in ("main", "wifi", "bluetooth", "sound", "mic", "settings", "edit"):
+            if page not in ("main", "wifi", "bluetooth", "sound", "mic", "settings", "edit", "shot"):
                 cmdline.printerr_literal("Unknown page %r\n" % page)
                 return 2
             self.panel.show_panel()

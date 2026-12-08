@@ -161,6 +161,7 @@ class Panel(Gtk.Window):
         self.stack.add_named(self._build_mic(), "mic")
         self.stack.add_named(self._build_settings(), "settings")
         self.stack.add_named(self._build_edit(), "edit")
+        self.stack.add_named(self._build_shot(), "shot")
         self._apply_layout()
 
         self.apply_style()
@@ -532,6 +533,42 @@ class Panel(Gtk.Window):
         self.mic_page = self._page("Microphone", None,
                                    ("Sound Settings…", lambda: be.open_settings("sound")))
         return self.mic_page
+
+    def _build_shot(self):
+        pics = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) \
+            or os.path.expanduser("~")
+        page = self._page("Screenshot", None,
+                          ("Open Pictures Folder", lambda: be.spawn(["xdg-open", pics])))
+        for icons, text, kind in (
+                (("video-display-symbolic", "computer-symbolic"), "Entire Screen", "screen"),
+                (("focus-windows-symbolic", "window-new-symbolic", "view-restore-symbolic"),
+                 "Window", "window"),
+                (("edit-select-all-symbolic", "image-crop-symbolic", "zoom-fit-best-symbolic"),
+                 "Selection", "area")):
+            page.list.pack_start(w.ListRow(icons, text, lambda k=kind: self._take_shot(k)),
+                                 False, False, 0)
+        note = w.label("Saved to Pictures and copied to the clipboard.", "subtitle")
+        note.set_margin_start(8)
+        page.list.pack_start(note, False, False, 4)
+        return page
+
+    def _take_shot(self, kind):
+        self.hide_panel()
+        # let the panel fade out first so it isn't in the picture
+        GLib.timeout_add(350, lambda: (be.Screenshot.capture(kind, self._shot_done), False)[1])
+
+    def _shot_done(self, path):
+        if not path:
+            return
+        try:
+            pix = GdkPixbuf.Pixbuf.new_from_file(path)
+            clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+            clip.set_image(pix)
+            clip.store()
+        except GLib.Error:
+            pass
+        be.spawn(["notify-send", "-a", "GlassDeck", "-i", path, "Screenshot saved",
+                  os.path.basename(path) + " · copied to the clipboard"])
 
     def _build_settings(self):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
@@ -1034,6 +1071,9 @@ class Panel(Gtk.Window):
         tile.set_tooltip_text("Keep Awake: on" if on else "Keep Awake (Caffeine)")
 
     def _screenshot(self, *_):
+        if be.Screenshot.available():
+            self.open_page("shot")
+            return
         self.hide_panel()
         GLib.timeout_add(350, lambda: (be.screenshot(), False)[1])
 
