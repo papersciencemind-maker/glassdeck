@@ -4,6 +4,11 @@
 
 为 **Linux Mint（Cinnamon、X11）** 打造的 macOS 风格控制中心。使用 Python + GTK3 编写，运行无需 root 权限。
 
+<p align="center">
+  <img src="docs/images/panel-main.png" width="280" alt="GlassDeck panel">
+  <img src="docs/images/color-filters.gif" width="520" alt="Color Filters: choosing Red–Green correction">
+</p>
+
 ## 安装
 
 从[最新版本](https://github.com/papersciencemind-maker/glassdeck/releases/latest)下载 `.deb` 并安装：
@@ -106,7 +111,11 @@ glassdeck --quit
 - **Red–Green**（红绿）：两种，*Deuteranomaly*（绿色弱，最常见）和 *Protanomaly*（红色弱）。
 - **Blue–Yellow**（蓝黄）：*Tritanomaly*（蓝色弱）。
 
+<img src="docs/images/panel-filters.png" width="300" alt="The Color Filters page">
+
 #### Grayscale
+
+<img src="docs/images/grayscale.gif" width="640" alt="Turning on Grayscale from the panel">
 
 Grayscale 会把整个屏幕变成黑白。吸引目光的是颜色：红色的通知角标、鲜艳的图标、五彩的缩略图。去掉颜色，屏幕安静下来，文字就浮现出来。
 
@@ -118,6 +127,8 @@ Grayscale 会把整个屏幕变成黑白。吸引目光的是颜色：红色的�
 #### 色盲校正
 
 大约每 12 名男性和每 200 名女性中就有 1 人会把某些颜色看成相似的：多为红和绿，少数为蓝和黄。校正滤镜会把这些颜色拉开，让它们在图表、地图、状态灯、代码高亮和游戏中更容易区分。选择适合你眼睛的类型，再调节强度，直到容易混淆的颜色看起来明显不同。
+
+![Before and after: a red–green chart as seen with red–green color blindness, without and with the filter](docs/images/colorblind-before-after.png)
 
 它不能恢复正常的色觉，也会让其他颜色略有偏移。这是新功能，特别欢迎色盲用户反馈（见 [欢迎反馈](#8-欢迎反馈)）。
 

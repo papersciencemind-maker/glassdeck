@@ -4,6 +4,11 @@
 
 **Linux Mint(Cinnamon, X11)** 용 macOS 스타일 제어 센터입니다. Python + GTK3로 작성되었으며, 실행에 root 권한이 필요 없습니다.
 
+<p align="center">
+  <img src="docs/images/panel-main.png" width="280" alt="GlassDeck panel">
+  <img src="docs/images/color-filters.gif" width="520" alt="Color Filters: choosing Red–Green correction">
+</p>
+
 ## 설치
 
 [최신 릴리스](https://github.com/papersciencemind-maker/glassdeck/releases/latest)에서 `.deb` 파일을 내려받아 설치합니다.
@@ -106,7 +111,11 @@ glassdeck --quit
 - **Red–Green**(적록): 두 가지, *Deuteranomaly*(녹색약, 가장 흔함)와 *Protanomaly*(적색약).
 - **Blue–Yellow**(청황): *Tritanomaly*(청색약).
 
+<img src="docs/images/panel-filters.png" width="300" alt="The Color Filters page">
+
 #### Grayscale
+
+<img src="docs/images/grayscale.gif" width="640" alt="Turning on Grayscale from the panel">
 
 Grayscale은 화면 전체를 흑백으로 바꿉니다. 눈길을 끄는 것은 색입니다. 빨간 알림 배지, 화려한 아이콘, 알록달록한 썸네일. 색을 빼면 화면이 조용해지고 글자가 앞으로 나옵니다.
 
@@ -118,6 +127,8 @@ Grayscale은 화면 전체를 흑백으로 바꿉니다. 눈길을 끄는 것은
 #### 색각 보정
 
 남성 약 12명 중 1명, 여성 약 200명 중 1명은 일부 색을 비슷하게 봅니다. 주로 빨강과 초록, 드물게 파랑과 노랑입니다. 보정 필터는 이런 색들을 서로 떨어뜨려 차트, 지도, 상태 표시등, 색으로 구분된 코드, 게임에서 더 쉽게 구별하게 해 줍니다. 자신의 눈에 맞는 종류를 고르고, 헷갈리던 색이 확실히 다르게 보일 때까지 강도를 조절하세요.
+
+![Before and after: a red–green chart as seen with red–green color blindness, without and with the filter](docs/images/colorblind-before-after.png)
 
 정상 색각을 되돌려 주지는 않으며, 다른 색도 조금 달라집니다. 새 기능이라 색각 이상이 있는 분들의 의견을 특히 환영합니다([피드백 환영](#8-피드백-환영) 참고).
 

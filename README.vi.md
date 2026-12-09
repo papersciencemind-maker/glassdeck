@@ -4,6 +4,11 @@
 
 Control Center kiểu macOS cho **Linux Mint (Cinnamon, X11)**. Viết bằng Python + GTK3, chạy không cần quyền root.
 
+<p align="center">
+  <img src="docs/images/panel-main.png" width="280" alt="GlassDeck panel">
+  <img src="docs/images/color-filters.gif" width="520" alt="Color Filters: choosing Red–Green correction">
+</p>
+
 ## Cài nhanh
 
 Tải file `.deb` ở [bản phát hành mới nhất](https://github.com/papersciencemind-maker/glassdeck/releases/latest) rồi cài:
@@ -106,7 +111,11 @@ Giống *Trợ năng › Bộ lọc màu* trên điện thoại. **Nhấp** vào
 - **Red–Green** (đỏ–lục): hai loại, *Deuteranomaly* (yếu màu lục, phổ biến nhất) và *Protanomaly* (yếu màu đỏ).
 - **Blue–Yellow** (lam–vàng): *Tritanomaly* (yếu màu lam).
 
+<img src="docs/images/panel-filters.png" width="300" alt="The Color Filters page">
+
 #### Grayscale
+
+<img src="docs/images/grayscale.gif" width="640" alt="Turning on Grayscale from the panel">
 
 Grayscale chuyển cả màn hình sang đen trắng. Màu sắc là thứ kéo mắt ta đi: chấm đỏ thông báo, icon rực rỡ, ảnh thu nhỏ sặc sỡ. Bỏ màu đi, màn hình lắng xuống và chữ nghĩa nổi lên.
 
@@ -118,6 +127,8 @@ Grayscale chuyển cả màn hình sang đen trắng. Màu sắc là thứ kéo 
 #### Chỉnh màu cho người mù màu
 
 Khoảng 1/12 nam giới và 1/200 nữ giới nhìn một số màu thành giống nhau: thường là đỏ và lục, hiếm hơn là lam và vàng. Bộ lọc chỉnh màu đẩy các màu đó xa nhau ra để dễ phân biệt hơn: trong biểu đồ, bản đồ, đèn trạng thái, code tô màu, game. Hãy chọn loại hợp với mắt bạn rồi chỉnh cường độ đến khi các màu dễ nhầm trông khác hẳn nhau.
+
+![Before and after: a red–green chart as seen with red–green color blindness, without and with the filter](docs/images/colorblind-before-after.png)
 
 Bộ lọc không trả lại khả năng nhìn màu bình thường, và cũng làm lệch các màu khác một chút. Đây là tính năng mới nên rất mong phản hồi từ người mù màu (xem [Cần góp ý](#8-cần-góp-ý)).
 

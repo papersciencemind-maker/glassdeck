@@ -4,6 +4,11 @@
 
 A macOS-style Control Center for **Linux Mint (Cinnamon, X11)**. Written in Python + GTK3; no root needed to run it.
 
+<p align="center">
+  <img src="docs/images/panel-main.png" width="280" alt="GlassDeck panel">
+  <img src="docs/images/color-filters.gif" width="520" alt="Color Filters: choosing Red–Green correction">
+</p>
+
 ## Install
 
 Download the `.deb` from the [latest release](https://github.com/papersciencemind-maker/glassdeck/releases/latest) and install it:
@@ -106,7 +111,11 @@ Like *Accessibility › Color Filters* on a phone. **Click** the **Color Filters
 - **Red–Green**: two kinds, *Deuteranomaly* (green weak, the most common) and *Protanomaly* (red weak).
 - **Blue–Yellow**: *Tritanomaly* (blue weak).
 
+<img src="docs/images/panel-filters.png" width="300" alt="The Color Filters page">
+
 #### Grayscale
+
+<img src="docs/images/grayscale.gif" width="640" alt="Turning on Grayscale from the panel">
 
 Grayscale turns the whole screen black and white. Color is what pulls the eye: red badges, bright icons, colorful thumbnails. Without it, the screen gets quieter and the words come forward.
 
@@ -118,6 +127,8 @@ Grayscale turns the whole screen black and white. Color is what pulls the eye: r
 #### Color-blindness correction
 
 About 1 in 12 men and 1 in 200 women see some colors as alike: often red and green, more rarely blue and yellow. The correction filters move those colors apart so they are easier to tell: in charts, maps, status lights, highlighted code, games. Pick the kind that matches your eyes and set the intensity until confusable colors look clearly different.
+
+![Before and after: a red–green chart as seen with red–green color blindness, without and with the filter](docs/images/colorblind-before-after.png)
 
 It does not give back normal color vision, and it shifts other colors a little too. It is new, so feedback from color-blind users is especially welcome (see [Feedback wanted](#8-feedback-wanted)).
 
