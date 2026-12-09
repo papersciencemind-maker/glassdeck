@@ -183,6 +183,7 @@ class GlassDeckApp(Gtk.Application):
             ("toggle", "t", "Show or hide the panel"),
             ("show", "s", "Show the panel"),
             ("hide", 0, "Hide the panel"),
+            ("grayscale", "g", "Turn the black-and-white screen on or off"),
             ("settings", 0, "Open GlassDeck settings"),
             ("quit", "q", "Quit the running GlassDeck"),
             ("version", "v", "Print version"),
@@ -304,6 +305,8 @@ class GlassDeckApp(Gtk.Application):
                 cmdline.printerr_literal("Unknown trigger %r\n" % opts["trigger"])
                 return 2
             self.config.set("trigger", opts["trigger"])
+        if opts.get("grayscale"):
+            self.panel._toggle_gray()
         if opts.get("toggle"):
             self.panel.toggle()
         elif opts.get("show"):

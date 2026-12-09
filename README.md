@@ -9,7 +9,7 @@ A macOS-style Control Center for **Linux Mint (Cinnamon, X11)**. Written in Pyth
 Download the `.deb` from the [latest release](https://github.com/papersciencemind-maker/glassdeck/releases/latest) and install it:
 
 ```bash
-sudo apt install ./glassdeck_1.8.0_all.deb
+sudo apt install ./glassdeck_1.9.0_all.deb
 ```
 
 Then move the pointer into the top-right corner of the screen, or click the GlassDeck icon in the panel.
@@ -33,6 +33,7 @@ Summary based on macOS Ventura/Sonoma/Sequoia:
 | "Edit Controls": choose which modules show and their order | **Edit Controls…**: show/hide each tile, reorder modules |
 | Hot corner doesn't fire over full-screen video or games | Same (can be turned off in settings) |
 | Now Playing: artwork, title, playback buttons | Read over MPRIS (Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox…). Click it to jump to the playing app |
+| Accessibility shortcut: Color Filters › Grayscale | **Grayscale** tile: black-and-white screen, like the phone setting. Done by Cinnamon's compositor (a small Cinnamon extension GlassDeck installs and enables the first time you use it), so the color profile / calibration and Night Light are not touched. Stays on across logins. Also `glassdeck --grayscale` for a keyboard shortcut |
 | Extra modules: keyboard brightness, battery… | Keyboard brightness, Keep Awake (Caffeine), Screenshot, Lock Screen, battery % |
 | Click outside or press Esc to close; fades and slides in | Same |
 
@@ -48,10 +49,10 @@ From the release `.deb` (system-wide), see [Install](#install) above. To build t
 
 ```bash
 ./packaging/build-deb.sh                      # writes dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.8.0_all.deb
+sudo apt install ./dist/glassdeck_1.9.0_all.deb
 ```
 
-The package installs to `/usr/lib/glassdeck`, provides `/usr/bin/glassdeck`, and starts at login via `/etc/xdg/autostart`. Remove it with `sudo apt remove glassdeck`.
+The package installs to `/usr/lib/glassdeck`, provides `/usr/bin/glassdeck`, and starts at login via `/etc/xdg/autostart`. Remove it with `sudo apt remove glassdeck`. If Grayscale is on, turn it off first (or disable *GlassDeck Grayscale* in *System Settings › Extensions*): the screen would otherwise stay black and white.
 
 Or install for your user only, without a package:
 
@@ -78,6 +79,7 @@ Other commands:
 ```
 glassdeck                    run in the background (daemon)
 glassdeck --toggle | --show | --hide
+glassdeck --grayscale          turn black-and-white on/off
 glassdeck --page wifi|bluetooth|sound|mic|settings|edit
 glassdeck --mode matte
 glassdeck --trigger hotcorner|dwell|off   (hotcorner = instant)
@@ -92,7 +94,7 @@ Settings live in the panel under **Edit GlassDeck…**:
 - show/hide the panel icon
 - start at login
 - ignore the corner while a full-screen app is active
-- **Edit Controls…**: show/hide each tile (Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Screenshot, Lock Screen, Battery) and reorder the modules (Display, Sound, Microphone, Now Playing, Quick actions). Includes a Reset button.
+- **Edit Controls…**: show/hide each tile (Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Grayscale, Screenshot, Lock Screen, Battery) and reorder the modules (Display, Sound, Microphone, Now Playing, Quick actions). Includes a Reset button.
 
 While the panel is open, everything updates live from system events: volume keys, plugging in headphones, Bluetooth connecting, the track changing… There's no periodic polling. When the panel closes, the watchers (`pactl subscribe`, `nmcli monitor`, `rfkill event`) stop too.
 

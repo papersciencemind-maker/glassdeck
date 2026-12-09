@@ -2,6 +2,17 @@
 # Removes GlassDeck (your config in ~/.config/glassdeck is kept unless --purge).
 set -u
 "$HOME/.local/bin/glassdeck" --quit >/dev/null 2>&1 || true
+# Grayscale: turn it off and remove the small Cinnamon extension it uses
+if [[ -d "$HOME/.local/share/cinnamon/extensions/grayscale@glassdeck" ]]; then
+  echo 0 > "$HOME/.config/glassdeck/grayscale" 2>/dev/null || true
+  python3 - <<'PY' 2>/dev/null || true
+from gi.repository import Gio
+s = Gio.Settings.new("org.cinnamon")
+s.set_strv("enabled-extensions", [u for u in s.get_strv("enabled-extensions") if u != "grayscale@glassdeck"])
+Gio.Settings.sync()
+PY
+  rm -rf "$HOME/.local/share/cinnamon/extensions/grayscale@glassdeck"
+fi
 rm -rf "$HOME/.local/share/glassdeck"
 rm -f "$HOME/.local/bin/glassdeck" \
       "$HOME/.local/share/applications/glassdeck.desktop" \

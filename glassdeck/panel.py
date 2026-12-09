@@ -144,6 +144,9 @@ class Panel(Gtk.Window):
         outer.set_margin_bottom(MARGIN + 10)
         outer.set_margin_start(MARGIN + 10)
         outer.set_margin_end(MARGIN + 10)
+        # icons GlassDeck ships itself (e.g. Grayscale)
+        Gtk.IconTheme.get_default().append_search_path(
+            os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons"))
         self.bt_scanning, self.bt_scan_id, self.bt_reload_id = False, 0, 0
         self.bt_pairing, self.bt_msg = None, None
         self.stack = Gtk.Stack()
@@ -305,6 +308,9 @@ class Panel(Gtk.Window):
                                       "weather-clear-symbolic"),
                                      "Keep Awake (Caffeine)", self._toggle_caffeine)
         grid.pack_start(self.caf_tile, True, True, 0)
+        self.gray_tile = w.ActionTile(("glassdeck-grayscale-symbolic", "preferences-color-symbolic"),
+                                      "Grayscale", self._toggle_gray)
+        grid.pack_start(self.gray_tile, True, True, 0)
         shot = w.ActionTile(("applets-screenshooter-symbolic", "camera-photo-symbolic"),
                             "Screenshot", self._screenshot)
         grid.pack_start(shot, True, True, 0)
@@ -340,11 +346,13 @@ class Panel(Gtk.Window):
         self.items = {"airplane": self.air_row, "focus": self.focus_tile,
                       "dark_mode": self.dark_tile, "night_light": self.night_tile,
                       "keyboard": self.kbd_tile, "caffeine": self.caf_tile,
+                      "grayscale": self.gray_tile,
                       "screenshot": self.shot_tile, "lock": self.lock_tile,
                       "battery": self.batt_box}
         # what this machine can do at all (independent of Edit Controls)
         self.avail = {"airplane": be.Airplane.available,
                       "night_light": be.NightLight.available,
+                      "grayscale": be.Grayscale.available,
                       "keyboard": be.Brightness.keyboard_available(),
                       "display": be.Brightness.screen_available(),
                       "sound": be.Sound.available,
@@ -378,7 +386,8 @@ class Panel(Gtk.Window):
         for mid, wdg in self.sections.items():
             vis = on(mid)
             if mid == "actions":
-                vis = vis and any(on(x) for x in ("keyboard", "caffeine", "screenshot", "lock"))
+                vis = vis and any(on(x) for x in ("keyboard", "caffeine", "grayscale",
+                                                   "screenshot", "lock"))
             elif mid == "media":
                 vis = vis and self.player_bus is not None
             self._show(wdg, vis)
@@ -1152,6 +1161,18 @@ class Panel(Gtk.Window):
         be.NightLight.set_enabled(on)
         self._update_night()
 
+    def _toggle_gray(self, *_):
+        try:
+            be.Grayscale.set_enabled(not be.Grayscale.enabled())
+        except (OSError, GLib.Error):
+            pass
+        self._update_gray()
+
+    def _update_gray(self):
+        on = be.Grayscale.enabled()
+        w.set_class(self.gray_tile, "on", on)
+        self.gray_tile.set_tooltip_text("Grayscale: on" if on else "Grayscale")
+
     def _toggle_kbd(self, tile):
         cur = be.Brightness.keyboard_get() or 0
         be.Brightness.keyboard_set(0 if cur > 0 else 100)
@@ -1309,6 +1330,7 @@ class Panel(Gtk.Window):
         k = be.Brightness.keyboard_get()
         w.set_class(self.kbd_tile, "on", bool(k))
         w.set_class(self.caf_tile, "on", self.app.caffeine_on())
+        self._update_gray()
         bat = self.battery.get()
         if bat is None:
             self.batt_label.set_text("")

@@ -91,6 +91,10 @@ class GSetting:
         if self.settings:
             self.settings.set_string(self.key, value)
 
+    def set_strv(self, value):
+        if self.settings:
+            self.settings.set_strv(self.key, value)
+
 
 # ------------------------------------------------------------------- Wi-Fi
 class WiFi:
@@ -1150,6 +1154,67 @@ class ScreenLock:
 
     def _signal(self, _bus, _sender, _path, _iface, _sig, params):
         self._set(params.unpack()[0])
+
+
+class Grayscale:
+    """Black-and-white screen, like the phone setting.
+
+    Done in the compositor by a tiny Cinnamon extension shipped with GlassDeck
+    (Clutter.DesaturateEffect on the stage). Nothing touches the gamma ramps,
+    so the colour profile (colord / ICC calibration) and Night Light keep
+    working exactly as before. GlassDeck tells the extension what to do through
+    ~/.config/glassdeck/grayscale ("1" / "0"), which also makes it stick
+    across logins."""
+    UUID = "grayscale@glassdeck"
+    SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cinnamon-extension", UUID)
+    DEST = os.path.join(GLib.get_user_data_dir(), "cinnamon", "extensions", UUID)
+    STATE = os.path.join(GLib.get_user_config_dir(), "glassdeck", "grayscale")
+    _ext = GSetting("org.cinnamon", "enabled-extensions")
+    available = _ext.available and os.path.isdir(SRC) and \
+        "cinnamon" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
+
+    @classmethod
+    def enabled(cls):
+        try:
+            with open(cls.STATE) as f:
+                return f.read().strip() == "1"
+        except OSError:
+            return False
+
+    @classmethod
+    def _install_extension(cls):
+        """Copy (or update) the extension into ~/.local/share/cinnamon/extensions."""
+        os.makedirs(cls.DEST, exist_ok=True)
+        for name in os.listdir(cls.SRC):
+            src, dst = os.path.join(cls.SRC, name), os.path.join(cls.DEST, name)
+            with open(src, "rb") as f:
+                data = f.read()
+            try:
+                with open(dst, "rb") as f:
+                    if f.read() == data:
+                        continue
+            except OSError:
+                pass
+            with open(dst, "wb") as f:
+                f.write(data)
+
+    @classmethod
+    def _enable_extension(cls):
+        current = cls._ext.get() or []
+        if cls.UUID not in current:
+            cls._ext.set_strv(list(current) + [cls.UUID])
+
+    @classmethod
+    def set_enabled(cls, on):
+        if on:
+            cls._install_extension()
+        os.makedirs(os.path.dirname(cls.STATE), exist_ok=True)
+        tmp = cls.STATE + ".tmp"
+        with open(tmp, "w") as f:
+            f.write("1\n" if on else "0\n")
+        os.replace(tmp, cls.STATE)
+        if on:
+            cls._enable_extension()     # loads it; it reads the state file at once
 
 
 class CinnamonHotCorner:

@@ -8,7 +8,8 @@ def icon_name(*names):
     """Return the first icon name the current theme knows."""
     theme = Gtk.IconTheme.get_default()
     for n in names:
-        if theme.has_icon(n):
+        # has_icon() ignores loose icons from append_search_path(); lookup finds them
+        if theme.has_icon(n) or theme.lookup_icon(n, 16, 0) is not None:
             return n
     return names[-1]
 

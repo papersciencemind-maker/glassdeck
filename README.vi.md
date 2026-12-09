@@ -9,7 +9,7 @@ Control Center kiểu macOS cho **Linux Mint (Cinnamon, X11)**. Viết bằng Py
 Tải file `.deb` ở [bản phát hành mới nhất](https://github.com/papersciencemind-maker/glassdeck/releases/latest) rồi cài:
 
 ```bash
-sudo apt install ./glassdeck_1.8.0_all.deb
+sudo apt install ./glassdeck_1.9.0_all.deb
 ```
 
 Sau đó đưa chuột vào góc trên bên phải màn hình, hoặc bấm icon GlassDeck trên panel.
@@ -33,6 +33,7 @@ Tóm tắt từ macOS Ventura/Sonoma/Sequoia:
 | "Edit Controls": chọn module nào hiện và thứ tự | **Edit Controls…**: bật/tắt từng ô, đổi thứ tự các module |
 | Hot corner không bật khi đang xem video/chơi game toàn màn hình | Giống vậy (tắt được trong cài đặt) |
 | Now Playing: ảnh bìa, tên bài, các nút phát nhạc | Đọc qua MPRIS (Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox…) |
+| Trợ năng: Color Filters › Grayscale | Ô **Grayscale**: màn hình đen trắng như trên điện thoại. Làm bằng compositor của Cinnamon (một extension Cinnamon nhỏ, GlassDeck tự cài và bật lần đầu dùng), nên không đụng tới profile màu / calibration và Night Light. Giữ nguyên sau khi đăng nhập lại. Có lệnh `glassdeck --grayscale` để gán phím tắt |
 | Các module phụ: độ sáng bàn phím, pin… | Đèn bàn phím, Keep Awake (Caffeine), Chụp màn hình, Khóa màn hình, % pin |
 | Bấm ra ngoài hoặc nhấn Esc để đóng. Có hiệu ứng mờ dần và trượt nhẹ | Giống vậy |
 
@@ -52,10 +53,10 @@ Hoặc cài bằng gói .deb (cho toàn hệ thống):
 
 ```bash
 ./packaging/build-deb.sh                      # tạo dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.8.0_all.deb
+sudo apt install ./dist/glassdeck_1.9.0_all.deb
 ```
 
-Gói .deb cài vào `/usr/lib/glassdeck`, lệnh `/usr/bin/glassdeck`, và tự mở khi đăng nhập qua `/etc/xdg/autostart`. Gỡ bằng `sudo apt remove glassdeck`.
+Gói .deb cài vào `/usr/lib/glassdeck`, lệnh `/usr/bin/glassdeck`, và tự mở khi đăng nhập qua `/etc/xdg/autostart`. Gỡ bằng `sudo apt remove glassdeck`. Nếu đang bật Grayscale, hãy tắt trước (hoặc tắt *GlassDeck Grayscale* trong *System Settings › Extensions*), nếu không màn hình sẽ vẫn đen trắng.
 
 Với `./install.sh`, script sẽ chép GlassDeck vào `~/.local/share/glassdeck`, tạo lệnh `~/.local/bin/glassdeck`, thêm vào menu ứng dụng, bật **mở khi đăng nhập** và khởi động luôn. Nếu không muốn tự mở khi đăng nhập, dùng `./install.sh --no-autostart`. Gỡ cài đặt bằng `./uninstall.sh` (thêm `--purge` để xóa luôn cấu hình).
 
@@ -76,6 +77,7 @@ Các lệnh khác:
 ```
 glassdeck                    chạy nền (daemon)
 glassdeck --toggle | --show | --hide
+glassdeck --grayscale          bật/tắt màn hình đen trắng
 glassdeck --page wifi|bluetooth|sound|mic|settings|edit
 glassdeck --mode matte                 (chấp nhận cả "mate")
 glassdeck --trigger hotcorner|dwell|off   (hotcorner = mở ngay)
