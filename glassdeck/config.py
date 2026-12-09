@@ -23,7 +23,7 @@ LABELS = {
     "media": "Now Playing", "actions": "Quick actions",
     "airplane": "Airplane Mode", "focus": "Focus", "dark_mode": "Dark Mode",
     "night_light": "Night Light", "keyboard": "Keyboard Brightness",
-    "caffeine": "Keep Awake", "grayscale": "Grayscale", "screenshot": "Screenshot", "lock": "Lock Screen",
+    "caffeine": "Keep Awake", "grayscale": "Color Filters", "screenshot": "Screenshot", "lock": "Lock Screen",
     "battery": "Battery",
 }
 

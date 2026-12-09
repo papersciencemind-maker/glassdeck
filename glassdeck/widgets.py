@@ -307,7 +307,8 @@ class Segmented(Gtk.Box):
 class ListRow(Gtk.Button):
     """Row in a detail page (network, device, output)."""
 
-    def __init__(self, icons, text, on_click, active=False, trailing=None, dim=False):
+    def __init__(self, icons, text, on_click, active=False, trailing=None, dim=False,
+                 subtitle=None):
         super().__init__()
         self.set_relief(Gtk.ReliefStyle.NONE)
         add_class(self, "flat-row")
@@ -316,7 +317,14 @@ class ListRow(Gtk.Button):
         circle.set_active(active)
         box.pack_start(circle, False, False, 0)
         lb = label(text, "title" if active else None)
-        box.pack_start(lb, True, True, 0)
+        if subtitle:
+            texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            texts.set_valign(Gtk.Align.CENTER)
+            texts.pack_start(lb, False, False, 0)
+            texts.pack_start(label(subtitle, "subtitle"), False, False, 0)
+            box.pack_start(texts, True, True, 0)
+        else:
+            box.pack_start(lb, True, True, 0)
         if trailing:
             box.pack_end(image(trailing, 12), False, False, 0)
         if dim:

@@ -9,7 +9,7 @@
 [최신 릴리스](https://github.com/papersciencemind-maker/glassdeck/releases/latest)에서 `.deb` 파일을 내려받아 설치합니다.
 
 ```bash
-sudo apt install ./glassdeck_1.9.2_all.deb
+sudo apt install ./glassdeck_1.10.0_all.deb
 ```
 
 그런 다음 마우스 포인터를 화면 오른쪽 위 모서리로 옮기거나, 패널의 GlassDeck 아이콘을 클릭하면 열립니다.
@@ -33,7 +33,7 @@ macOS Ventura / Sonoma / Sequoia를 기준으로 한 비교입니다.
 | "제어 항목 편집": 표시할 모듈과 순서 선택 | **Edit Controls…**: 타일별 표시/숨김, 모듈 순서 변경 |
 | 전체 화면 동영상·게임 중에는 핫 코너가 반응하지 않음 | 같습니다(설정에서 끌 수 있음) |
 | 지금 재생 중: 앨범 아트, 제목, 재생 버튼 | MPRIS로 읽습니다(Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox 등). 클릭하면 재생 중인 앱으로 이동 |
-| 손쉬운 사용: 색상 필터 › 회색조 | **Grayscale** 타일: 글쓰기와 읽기를 위한, 종이처럼 차분한 흑백 화면. [Grayscale](#grayscale) 참고 |
+| 손쉬운 사용: 색상 필터(회색조, 색각 보정) | **Color Filters** 타일: 글쓰기와 읽기를 위한 종이 같은 흑백 화면, 또는 적록·청황 색각 이상을 위한 색 보정. [Color Filters](#color-filters) 참고 |
 | 기타 모듈: 키보드 밝기, 배터리 등 | 키보드 백라이트, Keep Awake(잠자기 방지), 스크린샷, 화면 잠금, 배터리 잔량 |
 | 바깥을 클릭하거나 Esc로 닫기, 페이드·슬라이드 애니메이션 | 같습니다 |
 
@@ -49,10 +49,10 @@ macOS Ventura / Sonoma / Sequoia를 기준으로 한 비교입니다.
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb 생성
-sudo apt install ./dist/glassdeck_1.9.2_all.deb
+sudo apt install ./dist/glassdeck_1.10.0_all.deb
 ```
 
-패키지는 `/usr/lib/glassdeck`에 설치되고 `/usr/bin/glassdeck` 명령을 제공하며, `/etc/xdg/autostart`를 통해 로그인할 때 실행됩니다. 제거는 `sudo apt remove glassdeck`. Grayscale이 켜져 있다면 먼저 끄세요(또는 *시스템 설정 › 확장* 에서 *GlassDeck Grayscale* 을 끄세요). 그렇지 않으면 화면이 흑백으로 남습니다.
+패키지는 `/usr/lib/glassdeck`에 설치되고 `/usr/bin/glassdeck` 명령을 제공하며, `/etc/xdg/autostart`를 통해 로그인할 때 실행됩니다. 제거는 `sudo apt remove glassdeck`. 색상 필터가 켜져 있다면 먼저 끄세요(또는 *시스템 설정 › 확장* 에서 *GlassDeck Color Filters* 를 끄세요). 그렇지 않으면 필터가 그대로 남습니다.
 
 패키지 없이 내 사용자 계정에만 설치할 수도 있습니다.
 
@@ -79,7 +79,7 @@ GlassDeck를 `~/.local/share/glassdeck`에 복사하고, `~/.local/bin/glassdeck
 ```
 glassdeck                    백그라운드 실행(데몬)
 glassdeck --toggle | --show | --hide
-glassdeck --grayscale          흑백 화면 켜기/끄기
+glassdeck --grayscale          색상 필터 켜기/끄기
 glassdeck --page wifi|bluetooth|sound|mic|settings|edit
 glassdeck --mode matte
 glassdeck --trigger hotcorner|dwell|off   (hotcorner = 바로 열기)
@@ -94,22 +94,36 @@ glassdeck --quit
 - 패널 아이콘 표시/숨김
 - 로그인 시 실행
 - 전체 화면 앱 사용 중에는 모서리 무시
-- **Edit Controls…**: 각 타일(Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Grayscale, Screenshot, Lock Screen, Battery) 표시/숨김과 모듈(Display, Sound, Microphone, Now Playing, Quick actions) 순서 변경. 초기화 버튼 포함.
+- **Edit Controls…**: 각 타일(Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Color Filters, Screenshot, Lock Screen, Battery) 표시/숨김과 모듈(Display, Sound, Microphone, Now Playing, Quick actions) 순서 변경. 초기화 버튼 포함.
 
 패널이 열려 있는 동안에는 시스템 이벤트에 따라 모든 것이 바로 갱신됩니다. 음량 키, 헤드폰 연결, Bluetooth 연결, 곡 변경 등. 주기적으로 확인(폴링)하지 않습니다. 패널을 닫으면 감시 프로세스(`pactl subscribe`, `nmcli monitor`, `rfkill event`)도 멈춥니다.
 
-### Grayscale
+### Color Filters
 
-**Grayscale** 타일은 휴대폰 설정처럼 화면 전체를 흑백으로 바꿉니다. 눈길을 끄는 것은 색입니다. 빨간 알림 배지, 화려한 아이콘, 알록달록한 썸네일. 색을 빼면 화면이 조용해지고 글자가 앞으로 나옵니다.
+휴대폰의 *손쉬운 사용 › 색상 필터* 와 같습니다. **Color Filters** 타일을 **클릭**하면 필터를 켜고 끄고, **오른쪽 클릭**하면 필터 종류와 강도를 고를 수 있습니다.
+
+- **Grayscale**: 흑백.
+- **Red–Green**(적록): 두 가지, *Deuteranomaly*(녹색약, 가장 흔함)와 *Protanomaly*(적색약).
+- **Blue–Yellow**(청황): *Tritanomaly*(청색약).
+
+#### Grayscale
+
+Grayscale은 화면 전체를 흑백으로 바꿉니다. 눈길을 끄는 것은 색입니다. 빨간 알림 배지, 화려한 아이콘, 알록달록한 썸네일. 색을 빼면 화면이 조용해지고 글자가 앞으로 나옵니다.
 
 - **글쓰기:** 종이처럼 소박한 화면이라 주의를 빼앗는 것이 줄어듭니다.
 - **문서와 PDF 읽기:** 종이책이나 전자잉크 단말기로 읽는 느낌에 가깝고, 오래 읽어도 눈이 덜 피로합니다.
 - **밤에 쉬기:** Night Light와 함께 쓰면 더 부드럽고 자극이 적은 화면이 됩니다.
 - **디자인 확인:** 색이 없어도 글자와 도형이 잘 보이는지(대비 / 명암) 한눈에 확인할 수 있습니다.
 
-끌 때까지 켜진 상태가 유지되며, 다시 로그인해도 그대로입니다. `glassdeck --grayscale`로 켜고 끌 수 있으니 *키보드 › 단축키 › 사용자 지정*에서 키를 지정해 두세요.
+#### 색각 보정
 
-효과는 Cinnamon 컴포지터가 그립니다(처음 사용할 때 GlassDeck가 작은 Cinnamon 확장을 설치하고 켭니다). 색상 프로파일 / 캘리브레이션과 Night Light는 건드리지 않습니다. 마우스 포인터는 컬러로 남으며, 일부 전체 화면 게임이나 동영상은 컬러로 보일 수 있습니다.
+남성 약 12명 중 1명, 여성 약 200명 중 1명은 일부 색을 비슷하게 봅니다. 주로 빨강과 초록, 드물게 파랑과 노랑입니다. 보정 필터는 이런 색들을 서로 떨어뜨려 차트, 지도, 상태 표시등, 색으로 구분된 코드, 게임에서 더 쉽게 구별하게 해 줍니다. 자신의 눈에 맞는 종류를 고르고, 헷갈리던 색이 확실히 다르게 보일 때까지 강도를 조절하세요.
+
+정상 색각을 되돌려 주지는 않으며, 다른 색도 조금 달라집니다. 새 기능이라 색각 이상이 있는 분들의 의견을 특히 환영합니다([피드백 환영](#8-피드백-환영) 참고).
+
+필터는 끌 때까지 켜진 상태가 유지되며, 다시 로그인해도 그대로입니다. `glassdeck --grayscale`로 선택한 필터를 켜고 끌 수 있으니 *키보드 › 단축키 › 사용자 지정*에서 키를 지정해 두세요.
+
+효과는 Cinnamon 컴포지터가 그립니다(처음 사용할 때 GlassDeck가 작은 Cinnamon 확장을 설치하고 켭니다). 색상 프로파일 / 캘리브레이션과 Night Light는 건드리지 않습니다. 마우스 포인터에는 필터가 적용되지 않으며, 일부 전체 화면 게임이나 동영상도 필터 없이 보일 수 있습니다.
 
 설정은 `~/.config/glassdeck/config.json`에 저장되며, `corner_size`, `accent`, `show_dwell_indicator`도 들어 있습니다.
 
@@ -180,6 +194,8 @@ experimental/          보류 중인 코드: Transparent, 스냅숏 흐림
 
 - VPN과 Ethernet 연결 / 해제(Wi‑Fi 페이지)
 - Bluetooth 기기 배터리(BlueZ `Battery1`)
+
+**특히 필요: 색각 이상이 있는 분.** Red–Green 또는 Blue–Yellow 필터로 색을 구별하기 쉬워졌나요? 어떤 종류와 강도가 맞았나요?
 
 무엇을 해 봤고 결과가 어땠는지 적어 [이슈를 등록](https://github.com/papersciencemind-maker/glassdeck/issues)해 주세요.
 

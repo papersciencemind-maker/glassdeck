@@ -9,7 +9,7 @@
 [最新リリース](https://github.com/papersciencemind-maker/glassdeck/releases/latest) から `.deb` をダウンロードしてインストールします。
 
 ```bash
-sudo apt install ./glassdeck_1.9.2_all.deb
+sudo apt install ./glassdeck_1.10.0_all.deb
 ```
 
 マウスポインタを画面の右上隅に移動するか、パネルの GlassDeck アイコンをクリックすると開きます。
@@ -33,7 +33,7 @@ macOS Ventura / Sonoma / Sequoia をもとにした比較です。
 | 「コントロールを編集」：表示するモジュールと順序を選ぶ | **Edit Controls…**：各タイルの表示／非表示、モジュールの並べ替え |
 | フルスクリーンの動画やゲーム中はホットコーナーが反応しない | 同じです（設定でオフにできます） |
 | 再生中の項目：アートワーク、曲名、再生ボタン | MPRIS 経由（Spotify、Chrome、Brave、Firefox、VLC、Rhythmbox など）。クリックで再生中のアプリへ移動 |
-| アクセシビリティ：カラーフィルタ › グレイスケール | **Grayscale** タイル：書き物や読書のための、紙のように落ち着いた白黒画面。[Grayscale](#grayscale) を参照 |
+| アクセシビリティ：カラーフィルタ（グレイスケール、色覚補正） | **Color Filters** タイル：書き物や読書のための紙のような白黒画面、または赤緑・青黄の色覚特性に合わせた色補正。[Color Filters](#color-filters) を参照 |
 | その他：キーボードの明るさ、バッテリーなど | キーボードバックライト、Keep Awake（スリープ防止）、スクリーンショット、画面ロック、バッテリー残量 |
 | 外側クリックまたは Esc で閉じる。フェードとスライドのアニメーション | 同じです |
 
@@ -49,10 +49,10 @@ macOS Ventura / Sonoma / Sequoia をもとにした比較です。
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb を作成
-sudo apt install ./dist/glassdeck_1.9.2_all.deb
+sudo apt install ./dist/glassdeck_1.10.0_all.deb
 ```
 
-パッケージは `/usr/lib/glassdeck` にインストールされ、`/usr/bin/glassdeck` コマンドを提供し、`/etc/xdg/autostart` によりログイン時に起動します。削除は `sudo apt remove glassdeck`。Grayscale がオンの場合は先にオフにしてください（または *システム設定 › エクステンション* で *GlassDeck Grayscale* を無効にします）。そうしないと画面が白黒のままになります。
+パッケージは `/usr/lib/glassdeck` にインストールされ、`/usr/bin/glassdeck` コマンドを提供し、`/etc/xdg/autostart` によりログイン時に起動します。削除は `sudo apt remove glassdeck`。カラーフィルタがオンの場合は先にオフにしてください（または *システム設定 › エクステンション* で *GlassDeck Color Filters* を無効にします）。そうしないとフィルタがかかったままになります。
 
 パッケージを使わず、自分のユーザーだけにインストールすることもできます。
 
@@ -79,7 +79,7 @@ GlassDeck を `~/.local/share/glassdeck` にコピーし、`~/.local/bin/glassde
 ```
 glassdeck                    バックグラウンドで実行（デーモン）
 glassdeck --toggle | --show | --hide
-glassdeck --grayscale          白黒表示のオン／オフ
+glassdeck --grayscale          カラーフィルタのオン／オフ
 glassdeck --page wifi|bluetooth|sound|mic|settings|edit
 glassdeck --mode matte
 glassdeck --trigger hotcorner|dwell|off   (hotcorner = すぐに開く)
@@ -94,22 +94,36 @@ glassdeck --quit
 - パネルアイコンの表示／非表示
 - ログイン時に起動
 - フルスクリーンのアプリ使用中はコーナーを無視
-- **Edit Controls…**：各タイル（Airplane Mode、Focus、Dark Mode、Night Light、Keyboard Brightness、Keep Awake、Grayscale、Screenshot、Lock Screen、Battery）の表示／非表示と、モジュール（Display、Sound、Microphone、Now Playing、Quick actions）の並べ替え。リセットボタン付き。
+- **Edit Controls…**：各タイル（Airplane Mode、Focus、Dark Mode、Night Light、Keyboard Brightness、Keep Awake、Color Filters、Screenshot、Lock Screen、Battery）の表示／非表示と、モジュール（Display、Sound、Microphone、Now Playing、Quick actions）の並べ替え。リセットボタン付き。
 
 パネルを開いている間は、システムのイベントに合わせてすべてがすぐに更新されます（音量キー、ヘッドフォンの接続、Bluetooth の接続、曲の変更など）。定期的なポーリングはしません。パネルを閉じると監視プロセス（`pactl subscribe`、`nmcli monitor`、`rfkill event`）も止まります。
 
-### Grayscale
+### Color Filters
 
-**Grayscale** タイルは、スマートフォンの設定のように画面全体を白黒にします。目を引きつけるのは色です。赤い通知バッジ、鮮やかなアイコン、カラフルなサムネイル。色をなくすと画面が静かになり、文字が前に出てきます。
+スマートフォンの *アクセシビリティ › カラーフィルタ* と同じです。**Color Filters** タイルを**クリック**するとフィルタのオン／オフ、**右クリック**するとフィルタの種類と強さを選べます。
+
+- **Grayscale**：白黒。
+- **Red–Green**（赤緑）：*Deuteranomaly*（緑が弱い、最も多いタイプ）と *Protanomaly*（赤が弱い）の 2 種類。
+- **Blue–Yellow**（青黄）：*Tritanomaly*（青が弱い）。
+
+#### Grayscale
+
+Grayscale は画面全体を白黒にします。目を引きつけるのは色です。赤い通知バッジ、鮮やかなアイコン、カラフルなサムネイル。色をなくすと画面が静かになり、文字が前に出てきます。
 
 - **書き物：** 紙のような素朴な画面で、注意を奪うものが減ります。
 - **資料や PDF を読む：** 紙の本や電子ペーパーで読む感覚に近く、長時間でも目が疲れにくくなります。
 - **夜にくつろぐ：** Night Light と組み合わせると、やわらかく刺激の少ない画面になります。
 - **デザインの確認：** 色がなくても文字や形が目立つか（コントラスト／明暗）をすぐに確認できます。
 
-オフにするまで、ログインし直してもオンのままです。`glassdeck --grayscale` でオン／オフできるので、*キーボード › ショートカット › カスタム* でキーを割り当てられます。
+#### 色覚補正
 
-効果は Cinnamon のコンポジタが描画します（初回使用時に GlassDeck が小さな Cinnamon エクステンションをインストールして有効にします）。カラープロファイル／キャリブレーションと Night Light には一切触れません。マウスポインタはカラーのままで、一部のフルスクリーンのゲームや動画はカラーで表示されることがあります。
+男性の約 12 人に 1 人、女性の約 200 人に 1 人は、一部の色が似て見えます。多いのは赤と緑、まれに青と黄です。補正フィルタはそうした色を引き離し、グラフ、地図、状態ランプ、色分けされたコード、ゲームなどで見分けやすくします。自分の目に合う種類を選び、見分けにくい色がはっきり違って見えるまで強さを調整してください。
+
+通常の色覚を取り戻すものではなく、他の色も少し変わります。新しい機能なので、色覚特性のある方からのフィードバックを特に歓迎します（[フィードバック募集](#8-フィードバック募集) を参照）。
+
+フィルタはオフにするまで、ログインし直してもオンのままです。`glassdeck --grayscale` で選んだフィルタをオン／オフできるので、*キーボード › ショートカット › カスタム* でキーを割り当てられます。
+
+効果は Cinnamon のコンポジタが描画します（初回使用時に GlassDeck が小さな Cinnamon エクステンションをインストールして有効にします）。カラープロファイル／キャリブレーションと Night Light には一切触れません。マウスポインタにはフィルタがかからず、一部のフルスクリーンのゲームや動画もフィルタなしで表示されることがあります。
 
 設定は `~/.config/glassdeck/config.json` に保存され、`corner_size`、`accent`、`show_dwell_indicator` も含まれます。
 
@@ -180,6 +194,8 @@ experimental/          保留中のコード：Transparent、スナップショ�
 
 - VPN と Ethernet の接続／切断（Wi‑Fi ページ）
 - Bluetooth デバイスのバッテリー残量（BlueZ `Battery1`）
+
+**特に募集：色覚特性のある方。** Red–Green や Blue–Yellow フィルタで色が見分けやすくなりましたか？どの種類と強さが合いましたか？
 
 試した内容と結果を添えて [Issue を作成](https://github.com/papersciencemind-maker/glassdeck/issues)してください。
 

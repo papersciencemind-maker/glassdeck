@@ -9,7 +9,7 @@
 从[最新版本](https://github.com/papersciencemind-maker/glassdeck/releases/latest)下载 `.deb` 并安装：
 
 ```bash
-sudo apt install ./glassdeck_1.9.2_all.deb
+sudo apt install ./glassdeck_1.10.0_all.deb
 ```
 
 然后把鼠标指针移到屏幕右上角，或点击面板上的 GlassDeck 图标即可打开。
@@ -33,7 +33,7 @@ sudo apt install ./glassdeck_1.9.2_all.deb
 | "编辑控制"：选择显示哪些模块及顺序 | **Edit Controls…**：显示/隐藏每个方块，调整模块顺序 |
 | 全屏视频或游戏时触发角不响应 | 相同（可在设置中关闭） |
 | 正在播放：封面、标题、播放按钮 | 通过 MPRIS 读取（Spotify、Chrome、Brave、Firefox、VLC、Rhythmbox 等）。点击可跳转到正在播放的应用 |
-| 辅助功能：色彩滤镜 › 灰度 | **Grayscale** 方块：像纸一样安静的黑白屏幕，适合写作和阅读。见 [Grayscale](#grayscale) |
+| 辅助功能：色彩滤镜（灰度、色盲校正） | **Color Filters** 方块：像纸一样的黑白屏幕，适合写作和阅读；或为红绿色盲、蓝黄色盲校正颜色。见 [Color Filters](#color-filters) |
 | 其他模块：键盘亮度、电池等 | 键盘背光、Keep Awake（防止休眠）、截图、锁屏、电池电量 |
 | 点击外部或按 Esc 关闭；淡入并轻微滑动 | 相同 |
 
@@ -49,10 +49,10 @@ sudo apt install ./glassdeck_1.9.2_all.deb
 
 ```bash
 ./packaging/build-deb.sh                      # 生成 dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.9.2_all.deb
+sudo apt install ./dist/glassdeck_1.10.0_all.deb
 ```
 
-软件包安装到 `/usr/lib/glassdeck`，提供 `/usr/bin/glassdeck` 命令，并通过 `/etc/xdg/autostart` 在登录时启动。卸载：`sudo apt remove glassdeck`。如果 Grayscale 已开启，请先关闭（或在 *系统设置 › 扩展* 中停用 *GlassDeck Grayscale*），否则屏幕会一直保持黑白。
+软件包安装到 `/usr/lib/glassdeck`，提供 `/usr/bin/glassdeck` 命令，并通过 `/etc/xdg/autostart` 在登录时启动。卸载：`sudo apt remove glassdeck`。如果色彩滤镜已开启，请先关闭（或在 *系统设置 › 扩展* 中停用 *GlassDeck Color Filters*），否则屏幕会一直保持滤镜效果。
 
 也可以不用软件包，只为当前用户安装：
 
@@ -79,7 +79,7 @@ sudo apt install ./dist/glassdeck_1.9.2_all.deb
 ```
 glassdeck                    后台运行（守护进程）
 glassdeck --toggle | --show | --hide
-glassdeck --grayscale          开启/关闭黑白显示
+glassdeck --grayscale          开启/关闭色彩滤镜
 glassdeck --page wifi|bluetooth|sound|mic|settings|edit
 glassdeck --mode matte
 glassdeck --trigger hotcorner|dwell|off   (hotcorner = 立即打开)
@@ -94,22 +94,36 @@ glassdeck --quit
 - 显示/隐藏面板图标
 - 登录时启动
 - 有全屏应用时忽略角落
-- **Edit Controls…**：显示/隐藏每个方块（Airplane Mode、Focus、Dark Mode、Night Light、Keyboard Brightness、Keep Awake、Grayscale、Screenshot、Lock Screen、Battery），调整模块顺序（Display、Sound、Microphone、Now Playing、Quick actions）。带重置按钮。
+- **Edit Controls…**：显示/隐藏每个方块（Airplane Mode、Focus、Dark Mode、Night Light、Keyboard Brightness、Keep Awake、Color Filters、Screenshot、Lock Screen、Battery），调整模块顺序（Display、Sound、Microphone、Now Playing、Quick actions）。带重置按钮。
 
 面板打开时，一切都随系统事件实时更新：音量键、插入耳机、蓝牙连接、切歌等。没有定时轮询。面板关闭后，监视进程（`pactl subscribe`、`nmcli monitor`、`rfkill event`）也会停止。
 
-### Grayscale
+### Color Filters
 
-**Grayscale** 方块会像手机上的设置一样，把整个屏幕变成黑白。吸引目光的是颜色：红色的通知角标、鲜艳的图标、五彩的缩略图。去掉颜色，屏幕安静下来，文字就浮现出来。
+就像手机上的 *辅助功能 › 色彩滤镜*。**单击** **Color Filters** 方块开关滤镜；**右键单击**可以选择滤镜类型和强度：
+
+- **Grayscale**：黑白。
+- **Red–Green**（红绿）：两种，*Deuteranomaly*（绿色弱，最常见）和 *Protanomaly*（红色弱）。
+- **Blue–Yellow**（蓝黄）：*Tritanomaly*（蓝色弱）。
+
+#### Grayscale
+
+Grayscale 会把整个屏幕变成黑白。吸引目光的是颜色：红色的通知角标、鲜艳的图标、五彩的缩略图。去掉颜色，屏幕安静下来，文字就浮现出来。
 
 - **写作：** 像纸一样朴素的页面，分散注意力的东西更少。
 - **阅读文档和 PDF：** 更接近读纸质书或墨水屏，长时间阅读也不容易累眼。
 - **夜晚放松：** 与 Night Light 一起使用，屏幕更柔和、刺激更少。
 - **检查设计：** 一眼看出没有颜色时文字和形状是否依然醒目（对比度 / 明暗检查）。
 
-开启后会一直保持，直到你关闭，重新登录也不变。`glassdeck --grayscale` 可以开关它，所以可以在 *键盘 › 快捷键 › 自定义* 中为它绑定按键。
+#### 色盲校正
 
-效果由 Cinnamon 的合成器绘制（首次使用时，GlassDeck 会安装并启用一个小型 Cinnamon 扩展）。不会改动色彩配置文件 / 校色和 Night Light。鼠标指针仍是彩色的，部分全屏游戏或视频可能仍以彩色显示。
+大约每 12 名男性和每 200 名女性中就有 1 人会把某些颜色看成相似的：多为红和绿，少数为蓝和黄。校正滤镜会把这些颜色拉开，让它们在图表、地图、状态灯、代码高亮和游戏中更容易区分。选择适合你眼睛的类型，再调节强度，直到容易混淆的颜色看起来明显不同。
+
+它不能恢复正常的色觉，也会让其他颜色略有偏移。这是新功能，特别欢迎色盲用户反馈（见 [欢迎反馈](#8-欢迎反馈)）。
+
+滤镜开启后会一直保持，直到你关闭，重新登录也不变。`glassdeck --grayscale` 可以开关所选的滤镜，所以可以在 *键盘 › 快捷键 › 自定义* 中为它绑定按键。
+
+效果由 Cinnamon 的合成器绘制（首次使用时，GlassDeck 会安装并启用一个小型 Cinnamon 扩展）。不会改动色彩配置文件 / 校色和 Night Light。鼠标指针不受滤镜影响，部分全屏游戏或视频也可能不受滤镜影响。
 
 配置保存在 `~/.config/glassdeck/config.json`，其中还有 `corner_size`、`accent` 和 `show_dwell_indicator`。
 
@@ -180,6 +194,8 @@ experimental/          搁置中的代码：Transparent、截图模糊
 
 - 连接 / 断开 VPN 和 Ethernet（Wi‑Fi 页面）
 - 蓝牙设备电量（BlueZ `Battery1`）
+
+**特别需要：色盲用户。** Red–Green 或 Blue–Yellow 滤镜是否让你更容易区分颜色？哪种类型和强度适合你？
 
 请[提交 Issue](https://github.com/papersciencemind-maker/glassdeck/issues)，说明你尝试了什么以及结果如何。
 

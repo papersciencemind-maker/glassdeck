@@ -169,6 +169,7 @@ class Panel(Gtk.Window):
         self.stack.add_named(self._build_settings(), "settings")
         self.stack.add_named(self._build_edit(), "edit")
         self.stack.add_named(self._build_shot(), "shot")
+        self.stack.add_named(self._build_filters(), "filters")
         self._apply_layout()
 
         self.apply_style()
@@ -309,7 +310,10 @@ class Panel(Gtk.Window):
                                      "Keep Awake (Caffeine)", self._toggle_caffeine)
         grid.pack_start(self.caf_tile, True, True, 0)
         self.gray_tile = w.ActionTile(("glassdeck-grayscale-symbolic", "preferences-color-symbolic"),
-                                      "Grayscale", self._toggle_gray)
+                                      "Color Filters", self._toggle_gray)
+        # right-click: choose the filter (Grayscale, colour-blindness correction)
+        self.gray_tile.connect("button-press-event", lambda t, ev: (
+            ev.button == 3 and (self.open_page("filters"), True)[1]))
         grid.pack_start(self.gray_tile, True, True, 0)
         shot = w.ActionTile(("applets-screenshooter-symbolic", "camera-photo-symbolic"),
                             "Screenshot", self._screenshot)
@@ -352,7 +356,7 @@ class Panel(Gtk.Window):
         # what this machine can do at all (independent of Edit Controls)
         self.avail = {"airplane": be.Airplane.available,
                       "night_light": be.NightLight.available,
-                      "grayscale": be.Grayscale.available,
+                      "grayscale": be.ColorFilter.available,
                       "keyboard": be.Brightness.keyboard_available(),
                       "display": be.Brightness.screen_available(),
                       "sound": be.Sound.available,
@@ -565,6 +569,86 @@ class Panel(Gtk.Window):
         page.list.pack_start(note, False, False, 4)
         return page
 
+    def _build_filters(self):
+        page = self._page("Color Filters", self._filter_switch)
+        self.filter_rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        page.list.pack_start(self.filter_rows, False, False, 0)
+        head = Gtk.Box(spacing=6)
+        head.set_margin_start(8)
+        head.set_margin_end(8)
+        head.set_margin_top(6)
+        head.pack_start(w.label("Intensity", "title"), True, True, 0)
+        self.filter_pct = w.label("", "subtitle")
+        head.pack_end(self.filter_pct, False, False, 0)
+        page.list.pack_start(head, False, False, 0)
+        self.filter_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 10, 100, 5)
+        self.filter_scale.set_draw_value(False)
+        self.filter_scale.set_margin_start(4)
+        self.filter_scale.set_margin_end(4)
+        self.filter_scale.connect("value-changed", self._filter_strength)
+        page.list.pack_start(self.filter_scale, False, False, 0)
+        note = w.label("Correction moves colours that look alike apart so they are "
+                       "easier to tell. Display calibration is not touched.", "subtitle",
+                       ellipsize=False)
+        note.set_line_wrap(True)
+        note.set_max_width_chars(40)
+        note.set_margin_start(8)
+        note.set_margin_end(8)
+        page.list.pack_start(note, False, False, 6)
+        self.filter_page, self._filter_lock, self._filter_save = page, False, 0
+        return page
+
+    def _load_filters(self):
+        st = be.ColorFilter.state()
+        self._set_switch(self.filter_page, st["on"])
+        for c in self.filter_rows.get_children():
+            c.destroy()
+        for mode, title, sub in be.ColorFilter.MODES:
+            sel = mode == st["mode"]
+            self.filter_rows.pack_start(w.ListRow(
+                ("glassdeck-grayscale-symbolic", "preferences-color-symbolic"), title,
+                lambda m=mode: self._filter_pick(m), active=sel and st["on"],
+                trailing=("object-select-symbolic",) if sel else None, subtitle=sub),
+                False, False, 0)
+        self.filter_rows.show_all()
+        self._filter_lock = True
+        if not self.filter_scale.has_grab():
+            self.filter_scale.set_value(round(st["strength"] * 100))
+        self._filter_lock = False
+        self.filter_pct.set_text("%d%%" % round(self.filter_scale.get_value()))
+        self._fit()
+
+    def _filter_set(self, **kw):
+        try:
+            be.ColorFilter.set(**kw)
+        except (OSError, GLib.Error):
+            pass
+        self._update_gray()
+
+    def _filter_switch(self, on):
+        if getattr(self, "_lock_switch", False):
+            return
+        self._filter_set(on=on)
+        self._load_filters()
+
+    def _filter_pick(self, mode):
+        self._filter_set(on=True, mode=mode)    # picking a filter turns it on
+        self._load_filters()
+
+    def _filter_strength(self, scale):
+        self.filter_pct.set_text("%d%%" % (round(scale.get_value() / 5) * 5))
+        if self._filter_lock:
+            return
+        # write at most every 120 ms while dragging
+        if self._filter_save:
+            GLib.source_remove(self._filter_save)
+
+        def save():
+            self._filter_save = 0
+            self._filter_set(strength=round(scale.get_value() / 5) * 5 / 100.0)
+            return False
+        self._filter_save = GLib.timeout_add(120, save)
+
     def _take_shot(self, kind):
         self.hide_panel()
         # let the panel fade out first so it isn't in the picture
@@ -769,6 +853,8 @@ class Panel(Gtk.Window):
             self._fill_edit()
         elif name == "settings":
             self._sync_settings()
+        elif name == "filters":
+            self._load_filters()
         self.stack.set_visible_child_name(name)
 
     def _fit(self):
@@ -1162,16 +1248,18 @@ class Panel(Gtk.Window):
         self._update_night()
 
     def _toggle_gray(self, *_):
-        try:
-            be.Grayscale.set_enabled(not be.Grayscale.enabled())
-        except (OSError, GLib.Error):
-            pass
-        self._update_gray()
+        first = not os.path.exists(be.ColorFilter.STATE) and not os.path.exists(be.ColorFilter.LEGACY)
+        self._filter_set(on=not be.ColorFilter.enabled())
+        if first and self.visible_now:
+            self.open_page("filters")   # first time: show that there is more than grayscale
 
     def _update_gray(self):
-        on = be.Grayscale.enabled()
-        w.set_class(self.gray_tile, "on", on)
-        self.gray_tile.set_tooltip_text("Grayscale: on" if on else "Grayscale")
+        st = be.ColorFilter.state()
+        w.set_class(self.gray_tile, "on", st["on"])
+        name = be.ColorFilter.title(st["mode"])
+        self.gray_tile.set_tooltip_text(
+            ("Color Filters: %s" % name if st["on"] else "Color Filters (%s)" % name)
+            + "\nRight-click to choose a filter")
 
     def _toggle_kbd(self, tile):
         cur = be.Brightness.keyboard_get() or 0

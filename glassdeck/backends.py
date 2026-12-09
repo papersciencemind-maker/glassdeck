@@ -1156,30 +1156,109 @@ class ScreenLock:
         self._set(params.unpack()[0])
 
 
-class Grayscale:
-    """Black-and-white screen, like the phone setting.
+class ColorFilter:
+    """Colour filters, like the phone accessibility setting: Grayscale, and
+    colour correction for the three kinds of colour blindness.
 
-    Done in the compositor by a tiny Cinnamon extension shipped with GlassDeck
-    (Clutter.DesaturateEffect on the stage). Nothing touches the gamma ramps,
-    so the colour profile (colord / ICC calibration) and Night Light keep
-    working exactly as before. GlassDeck tells the extension what to do through
-    ~/.config/glassdeck/grayscale ("1" / "0"), which also makes it stick
-    across logins."""
-    UUID = "grayscale@glassdeck"
+    Done in the compositor by a tiny Cinnamon extension shipped with GlassDeck:
+    a shader on each window, panel and menu multiplies every pixel's RGB by a
+    3x3 matrix. Nothing touches the gamma ramps, so the colour profile
+    (colord / ICC calibration) and Night Light keep working exactly as before.
+    GlassDeck computes the matrix and hands it to the extension through
+    ~/.config/glassdeck/colorfilter, which also makes it stick across logins.
+
+    Colour correction ("daltonize"): simulate how the screen looks with the
+    deficiency (Machado, Oliveira & Fernandes 2009, full severity), take what
+    gets lost, and move it into the channels the person still sees well. This
+    does not restore colour vision; it makes colours that would look alike
+    look different. The strength slider scales the correction."""
+    UUID = "grayscale@glassdeck"      # kept from 1.9: renaming would orphan installs
     SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cinnamon-extension", UUID)
     DEST = os.path.join(GLib.get_user_data_dir(), "cinnamon", "extensions", UUID)
-    STATE = os.path.join(GLib.get_user_config_dir(), "glassdeck", "grayscale")
+    STATE = os.path.join(GLib.get_user_config_dir(), "glassdeck", "colorfilter")
+    LEGACY = os.path.join(GLib.get_user_config_dir(), "glassdeck", "grayscale")
     _ext = GSetting("org.cinnamon", "enabled-extensions")
     available = _ext.available and os.path.isdir(SRC) and \
         "cinnamon" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
 
+    # (mode, title, subtitle)
+    MODES = (
+        ("grayscale", "Grayscale", "Black and white"),
+        ("deutan", "Red–Green", "Deuteranomaly · most common"),
+        ("protan", "Red–Green", "Protanomaly · red weak"),
+        ("tritan", "Blue–Yellow", "Tritanomaly · blue weak"),
+    )
+    _LUMA = (0.2126, 0.7152, 0.0722)
+    _SIM = {   # Machado 2009, severity 1.0
+        "protan": ((0.152286, 1.052583, -0.204868),
+                   (0.114503, 0.786281, 0.099216),
+                   (-0.003882, -0.048116, 1.051998)),
+        "deutan": ((0.367322, 0.860646, -0.227968),
+                   (0.280085, 0.672501, 0.047413),
+                   (-0.011820, 0.042940, 0.968881)),
+        "tritan": ((1.255528, -0.076749, -0.178779),
+                   (-0.078411, 0.930809, 0.147602),
+                   (0.004733, 0.691367, 0.303900)),
+    }
+    # where the lost information goes: red-green loss -> green and blue,
+    # blue-yellow loss -> red and green
+    _SHIFT = {
+        "protan": ((0, 0, 0), (0.7, 1, 0), (0.7, 0, 1)),
+        "deutan": ((0, 0, 0), (0.7, 1, 0), (0.7, 0, 1)),
+        "tritan": ((1, 0, 0.7), (0, 1, 0.7), (0, 0, 0)),
+    }
+
     @classmethod
-    def enabled(cls):
+    def matrix(cls, mode, strength):
+        """3x3 row-major matrix applied to (r, g, b)."""
+        t = max(0.0, min(1.0, float(strength)))
+        eye = [[1.0 if i == j else 0.0 for j in range(3)] for i in range(3)]
+        if mode == "grayscale":
+            target = [list(cls._LUMA) for _ in range(3)]
+        elif mode in cls._SIM:
+            sim, shift = cls._SIM[mode], cls._SHIFT[mode]
+            lost = [[eye[i][j] - sim[i][j] for j in range(3)] for i in range(3)]
+            target = [[eye[i][j] + sum(shift[i][k] * lost[k][j] for k in range(3))
+                       for j in range(3)] for i in range(3)]
+        else:
+            return eye
+        return [[eye[i][j] + t * (target[i][j] - eye[i][j]) for j in range(3)] for i in range(3)]
+
+    @classmethod
+    def state(cls):
+        """-> dict(on, mode, strength)"""
+        st = {"on": False, "mode": "grayscale", "strength": 1.0}
         try:
             with open(cls.STATE) as f:
-                return f.read().strip() == "1"
+                for line in f:
+                    key, _, val = line.strip().partition("=")
+                    if key == "on":
+                        st["on"] = val == "1"
+                    elif key == "mode" and val in [m[0] for m in cls.MODES]:
+                        st["mode"] = val
+                    elif key == "strength":
+                        try:
+                            st["strength"] = max(0.1, min(1.0, float(val)))
+                        except ValueError:
+                            pass
         except OSError:
-            return False
+            try:    # GlassDeck 1.9: grayscale only
+                with open(cls.LEGACY) as f:
+                    st["on"] = f.read().strip() == "1"
+            except OSError:
+                pass
+        return st
+
+    @classmethod
+    def enabled(cls):
+        return cls.state()["on"]
+
+    @classmethod
+    def title(cls, mode):
+        for m, title, sub in cls.MODES:
+            if m == mode:
+                return title if m == "grayscale" else "%s · %s" % (title, sub.split(" ·")[0])
+        return mode
 
     @classmethod
     def _install_extension(cls):
@@ -1225,16 +1304,38 @@ class Grayscale:
             cls._ext.set_strv(list(current) + [cls.UUID])
 
     @classmethod
-    def set_enabled(cls, on):
-        if on:
+    def set(cls, on=None, mode=None, strength=None):
+        st = cls.state()
+        if on is not None:
+            st["on"] = bool(on)
+        if mode is not None:
+            st["mode"] = mode
+        if strength is not None:
+            st["strength"] = max(0.1, min(1.0, float(strength)))
+        if st["on"]:
             cls._install_extension()
+        m = cls.matrix(st["mode"], st["strength"])
         os.makedirs(os.path.dirname(cls.STATE), exist_ok=True)
         tmp = cls.STATE + ".tmp"
         with open(tmp, "w") as f:
-            f.write("1\n" if on else "0\n")
+            f.write("on=%d\nmode=%s\nstrength=%.2f\nmatrix=%s\n" % (
+                st["on"], st["mode"], st["strength"],
+                " ".join("%.6f" % v for row in m for v in row)))
         os.replace(tmp, cls.STATE)
-        if on:
+        try:
+            os.remove(cls.LEGACY)
+        except OSError:
+            pass
+        if st["on"]:
             cls._enable_extension()     # loads it; it reads the state file at once
+        return st
+
+    @classmethod
+    def set_enabled(cls, on):
+        cls.set(on=on)
+
+
+Grayscale = ColorFilter     # name used by GlassDeck 1.9
 
 
 class CinnamonHotCorner:

@@ -9,7 +9,7 @@ Control Center kiểu macOS cho **Linux Mint (Cinnamon, X11)**. Viết bằng Py
 Tải file `.deb` ở [bản phát hành mới nhất](https://github.com/papersciencemind-maker/glassdeck/releases/latest) rồi cài:
 
 ```bash
-sudo apt install ./glassdeck_1.9.2_all.deb
+sudo apt install ./glassdeck_1.10.0_all.deb
 ```
 
 Sau đó đưa chuột vào góc trên bên phải màn hình, hoặc bấm icon GlassDeck trên panel.
@@ -33,7 +33,7 @@ Tóm tắt từ macOS Ventura/Sonoma/Sequoia:
 | "Edit Controls": chọn module nào hiện và thứ tự | **Edit Controls…**: ẩn/hiện từng ô, đổi thứ tự các module |
 | Hot corner không bật khi đang xem video/chơi game toàn màn hình | Giống vậy (tắt được trong cài đặt) |
 | Now Playing: ảnh bìa, tên bài, nút phát nhạc | Đọc qua MPRIS (Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox…). Bấm vào để nhảy tới app đang phát |
-| Phím tắt trợ năng: Color Filters › Grayscale | Ô **Grayscale**: màn hình đen trắng, êm dịu như trang giấy, để viết và đọc. Xem [Grayscale](#grayscale) |
+| Phím tắt trợ năng: Bộ lọc màu (Grayscale, chỉnh màu cho người mù màu) | Ô **Color Filters**: màn hình đen trắng như trang giấy để viết và đọc, hoặc chỉnh màu cho người mù màu đỏ–lục và lam–vàng. Xem [Color Filters](#color-filters) |
 | Các module phụ: độ sáng bàn phím, pin… | Đèn bàn phím, Keep Awake (Caffeine), Chụp màn hình, Khoá màn hình, % pin |
 | Bấm ra ngoài hoặc nhấn Esc để đóng; hiệu ứng mờ dần và trượt nhẹ | Giống vậy |
 
@@ -49,10 +49,10 @@ Cài từ file `.deb` của bản phát hành (cho toàn hệ thống): xem mụ
 
 ```bash
 ./packaging/build-deb.sh                      # tạo dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.9.2_all.deb
+sudo apt install ./dist/glassdeck_1.10.0_all.deb
 ```
 
-Gói cài vào `/usr/lib/glassdeck`, có lệnh `/usr/bin/glassdeck`, và tự mở khi đăng nhập qua `/etc/xdg/autostart`. Gỡ bằng `sudo apt remove glassdeck`. Nếu đang bật Grayscale, hãy tắt trước (hoặc tắt *GlassDeck Grayscale* trong *System Settings › Extensions*), nếu không màn hình sẽ vẫn đen trắng.
+Gói cài vào `/usr/lib/glassdeck`, có lệnh `/usr/bin/glassdeck`, và tự mở khi đăng nhập qua `/etc/xdg/autostart`. Gỡ bằng `sudo apt remove glassdeck`. Nếu đang bật bộ lọc màu, hãy tắt trước (hoặc tắt *GlassDeck Color Filters* trong *System Settings › Extensions*), nếu không màn hình sẽ vẫn bị lọc màu.
 
 Hoặc cài riêng cho tài khoản của bạn, không cần gói:
 
@@ -79,7 +79,7 @@ Các lệnh khác:
 ```
 glassdeck                    chạy nền (daemon)
 glassdeck --toggle | --show | --hide
-glassdeck --grayscale          bật/tắt màn hình đen trắng
+glassdeck --grayscale          bật/tắt bộ lọc màu
 glassdeck --page wifi|bluetooth|sound|mic|settings|edit
 glassdeck --mode matte
 glassdeck --trigger hotcorner|dwell|off   (hotcorner = mở ngay)
@@ -94,22 +94,36 @@ Cài đặt nằm trong panel, mục **Edit GlassDeck…**:
 - hiện/ẩn icon trên panel
 - mở khi đăng nhập
 - bỏ qua góc khi đang có app toàn màn hình
-- **Edit Controls…**: ẩn/hiện từng ô (Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Grayscale, Screenshot, Lock Screen, Battery) và đổi thứ tự các module (Display, Sound, Microphone, Now Playing, Quick actions). Có nút Reset.
+- **Edit Controls…**: ẩn/hiện từng ô (Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Color Filters, Screenshot, Lock Screen, Battery) và đổi thứ tự các module (Display, Sound, Microphone, Now Playing, Quick actions). Có nút Reset.
 
 Khi panel mở, mọi thứ cập nhật ngay theo sự kiện của hệ thống: bấm phím âm lượng, cắm tai nghe, kết nối Bluetooth, đổi bài… Không có đọc lại định kỳ. Khi panel đóng, các tiến trình theo dõi (`pactl subscribe`, `nmcli monitor`, `rfkill event`) cũng dừng.
 
-### Grayscale
+### Color Filters
 
-Ô **Grayscale** chuyển cả màn hình sang đen trắng, giống cài đặt trên điện thoại. Màu sắc là thứ kéo mắt ta đi: chấm đỏ thông báo, icon rực rỡ, ảnh thu nhỏ sặc sỡ. Bỏ màu đi, màn hình lắng xuống và chữ nghĩa nổi lên.
+Giống *Trợ năng › Bộ lọc màu* trên điện thoại. **Nhấp** vào ô **Color Filters** để bật/tắt bộ lọc; **nhấp chuột phải** để chọn loại bộ lọc và cường độ:
+
+- **Grayscale**: đen trắng.
+- **Red–Green** (đỏ–lục): hai loại, *Deuteranomaly* (yếu màu lục, phổ biến nhất) và *Protanomaly* (yếu màu đỏ).
+- **Blue–Yellow** (lam–vàng): *Tritanomaly* (yếu màu lam).
+
+#### Grayscale
+
+Grayscale chuyển cả màn hình sang đen trắng. Màu sắc là thứ kéo mắt ta đi: chấm đỏ thông báo, icon rực rỡ, ảnh thu nhỏ sặc sỡ. Bỏ màu đi, màn hình lắng xuống và chữ nghĩa nổi lên.
 
 - **Viết lách:** trang viết mộc như giấy, ít thứ tranh giành sự chú ý.
 - **Đọc tài liệu, PDF:** gần với đọc sách giấy hay máy đọc e-ink, đỡ mỏi mắt khi đọc lâu.
 - **Thư giãn buổi tối:** kết hợp với Night Light cho màn hình dịu và ít kích thích hơn.
 - **Kiểm tra thiết kế:** nhìn nhanh xem chữ và hình còn nổi bật khi không có màu hay không (kiểm tra độ tương phản / sáng tối).
 
-Chế độ này giữ nguyên cho tới khi bạn tắt, kể cả sau khi đăng nhập lại. `glassdeck --grayscale` bật/tắt nó, nên bạn có thể gán phím tắt trong *Keyboard › Shortcuts › Custom*.
+#### Chỉnh màu cho người mù màu
 
-Hiệu ứng do compositor của Cinnamon vẽ (một extension Cinnamon nhỏ, GlassDeck tự cài và bật lần đầu bạn dùng). Profile màu / calibration và Night Light không bị đụng tới. Con trỏ chuột vẫn có màu, và một số game hay video toàn màn hình có thể vẫn hiện màu.
+Khoảng 1/12 nam giới và 1/200 nữ giới nhìn một số màu thành giống nhau: thường là đỏ và lục, hiếm hơn là lam và vàng. Bộ lọc chỉnh màu đẩy các màu đó xa nhau ra để dễ phân biệt hơn: trong biểu đồ, bản đồ, đèn trạng thái, code tô màu, game. Hãy chọn loại hợp với mắt bạn rồi chỉnh cường độ đến khi các màu dễ nhầm trông khác hẳn nhau.
+
+Bộ lọc không trả lại khả năng nhìn màu bình thường, và cũng làm lệch các màu khác một chút. Đây là tính năng mới nên rất mong phản hồi từ người mù màu (xem [Cần góp ý](#8-cần-góp-ý)).
+
+Bộ lọc giữ nguyên cho tới khi bạn tắt, kể cả sau khi đăng nhập lại. `glassdeck --grayscale` bật/tắt bộ lọc đã chọn, nên bạn có thể gán phím tắt trong *Keyboard › Shortcuts › Custom*.
+
+Hiệu ứng do compositor của Cinnamon vẽ (một extension Cinnamon nhỏ, GlassDeck tự cài và bật lần đầu bạn dùng). Profile màu / calibration và Night Light không bị đụng tới. Con trỏ chuột không bị lọc, và một số game hay video toàn màn hình có thể không bị lọc.
 
 Cấu hình lưu ở `~/.config/glassdeck/config.json`; file này còn có `corner_size`, `accent` và `show_dwell_indicator`.
 
@@ -180,6 +194,8 @@ experimental/          mã đang tạm cất: Transparent, blur bằng ảnh ch�
 
 - Kết nối / ngắt VPN và Ethernet (trang Wi‑Fi)
 - % pin thiết bị Bluetooth (BlueZ `Battery1`)
+
+**Đặc biệt cần: người mù màu.** Bộ lọc Red–Green hay Blue–Yellow có giúp bạn phân biệt màu dễ hơn không? Loại nào và cường độ bao nhiêu hợp với bạn?
 
 Hãy [mở issue](https://github.com/papersciencemind-maker/glassdeck/issues) kể bạn đã thử gì và kết quả ra sao.
 

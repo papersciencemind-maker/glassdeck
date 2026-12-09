@@ -2,9 +2,9 @@
 # Removes GlassDeck (your config in ~/.config/glassdeck is kept unless --purge).
 set -u
 "$HOME/.local/bin/glassdeck" --quit >/dev/null 2>&1 || true
-# Grayscale: turn it off and remove the small Cinnamon extension it uses
+# Color Filters: turn them off and remove the small Cinnamon extension they use
 if [[ -d "$HOME/.local/share/cinnamon/extensions/grayscale@glassdeck" ]]; then
-  echo 0 > "$HOME/.config/glassdeck/grayscale" 2>/dev/null || true
+  rm -f "$HOME/.config/glassdeck/colorfilter" "$HOME/.config/glassdeck/grayscale"
   python3 - <<'PY' 2>/dev/null || true
 from gi.repository import Gio
 s = Gio.Settings.new("org.cinnamon")

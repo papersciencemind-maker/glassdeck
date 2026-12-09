@@ -11,7 +11,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 
 from . import __version__
 from .config import EXPERIMENTAL, Config, MODES, TRIGGERS
-from .backends import Grayscale, ScreenLock, X11Windows
+from .backends import ColorFilter, ScreenLock, X11Windows
 from .bridge import Bridge, sync_user_extension, USER_EXT_DIR
 from .panel import Panel
 
@@ -183,7 +183,7 @@ class GlassDeckApp(Gtk.Application):
             ("toggle", "t", "Show or hide the panel"),
             ("show", "s", "Show the panel"),
             ("hide", 0, "Hide the panel"),
-            ("grayscale", "g", "Turn the black-and-white screen on or off"),
+            ("grayscale", "g", "Turn the colour filter (Grayscale unless you chose another) on or off"),
             ("settings", 0, "Open GlassDeck settings"),
             ("quit", "q", "Quit the running GlassDeck"),
             ("version", "v", "Print version"),
@@ -195,7 +195,7 @@ class GlassDeckApp(Gtk.Application):
         self.add_main_option("mode", ord("m"), GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
                              "Material: matte (transparent needs GLASSDECK_EXPERIMENTAL=1)", "MODE")
         self.add_main_option("page", ord("p"), GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
-                             "Open a page: wifi | bluetooth | sound | mic | settings | edit | shot", "PAGE")
+                             "Open a page: wifi | bluetooth | sound | mic | settings | edit | shot | filters", "PAGE")
         self.add_main_option("trigger", 0, GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
                              "Corner trigger: hotcorner (instant) | dwell | off", "TRIGGER")
 
@@ -215,7 +215,7 @@ class GlassDeckApp(Gtk.Application):
         self._sync_tray()
         self.config.connect(self._config_changed)
         self._watch_for_upgrade()
-        Grayscale.sync_extension()
+        ColorFilter.sync_extension()
 
     # ------------------------------------------------------- self-upgrade
     def _watch_for_upgrade(self):
@@ -316,7 +316,7 @@ class GlassDeckApp(Gtk.Application):
             self.panel.hide_panel()
         elif opts.get("settings") or opts.get("page"):
             page = "settings" if opts.get("settings") else opts["page"]
-            if page not in ("main", "wifi", "bluetooth", "sound", "mic", "settings", "edit", "shot"):
+            if page not in ("main", "wifi", "bluetooth", "sound", "mic", "settings", "edit", "shot", "filters"):
                 cmdline.printerr_literal("Unknown page %r\n" % page)
                 return 2
             self.panel.show_panel()

@@ -9,7 +9,7 @@ A macOS-style Control Center for **Linux Mint (Cinnamon, X11)**. Written in Pyth
 Download the `.deb` from the [latest release](https://github.com/papersciencemind-maker/glassdeck/releases/latest) and install it:
 
 ```bash
-sudo apt install ./glassdeck_1.9.2_all.deb
+sudo apt install ./glassdeck_1.10.0_all.deb
 ```
 
 Then move the pointer into the top-right corner of the screen, or click the GlassDeck icon in the panel.
@@ -33,7 +33,7 @@ Summary based on macOS Ventura/Sonoma/Sequoia:
 | "Edit Controls": choose which modules show and their order | **Edit Controls…**: show/hide each tile, reorder modules |
 | Hot corner doesn't fire over full-screen video or games | Same (can be turned off in settings) |
 | Now Playing: artwork, title, playback buttons | Read over MPRIS (Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox…). Click it to jump to the playing app |
-| Accessibility shortcut: Color Filters › Grayscale | **Grayscale** tile: a calm, paper-like black-and-white screen for writing and reading. See [Grayscale](#grayscale) |
+| Accessibility shortcut: Color Filters (Grayscale, color-blindness correction) | **Color Filters** tile: a paper-like black-and-white screen for writing and reading, or correction for red–green and blue–yellow color blindness. See [Color Filters](#color-filters) |
 | Extra modules: keyboard brightness, battery… | Keyboard brightness, Keep Awake (Caffeine), Screenshot, Lock Screen, battery % |
 | Click outside or press Esc to close; fades and slides in | Same |
 
@@ -49,10 +49,10 @@ From the release `.deb` (system-wide), see [Install](#install) above. To build t
 
 ```bash
 ./packaging/build-deb.sh                      # writes dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.9.2_all.deb
+sudo apt install ./dist/glassdeck_1.10.0_all.deb
 ```
 
-The package installs to `/usr/lib/glassdeck`, provides `/usr/bin/glassdeck`, and starts at login via `/etc/xdg/autostart`. Remove it with `sudo apt remove glassdeck`. If Grayscale is on, turn it off first (or disable *GlassDeck Grayscale* in *System Settings › Extensions*): the screen would otherwise stay black and white.
+The package installs to `/usr/lib/glassdeck`, provides `/usr/bin/glassdeck`, and starts at login via `/etc/xdg/autostart`. Remove it with `sudo apt remove glassdeck`. If a Color Filter is on, turn it off first (or disable *GlassDeck Color Filters* in *System Settings › Extensions*): the screen would otherwise stay filtered.
 
 Or install for your user only, without a package:
 
@@ -79,7 +79,7 @@ Other commands:
 ```
 glassdeck                    run in the background (daemon)
 glassdeck --toggle | --show | --hide
-glassdeck --grayscale          turn black-and-white on/off
+glassdeck --grayscale          turn the color filter on/off
 glassdeck --page wifi|bluetooth|sound|mic|settings|edit
 glassdeck --mode matte
 glassdeck --trigger hotcorner|dwell|off   (hotcorner = instant)
@@ -94,22 +94,36 @@ Settings live in the panel under **Edit GlassDeck…**:
 - show/hide the panel icon
 - start at login
 - ignore the corner while a full-screen app is active
-- **Edit Controls…**: show/hide each tile (Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Grayscale, Screenshot, Lock Screen, Battery) and reorder the modules (Display, Sound, Microphone, Now Playing, Quick actions). Includes a Reset button.
+- **Edit Controls…**: show/hide each tile (Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Color Filters, Screenshot, Lock Screen, Battery) and reorder the modules (Display, Sound, Microphone, Now Playing, Quick actions). Includes a Reset button.
 
 While the panel is open, everything updates live from system events: volume keys, plugging in headphones, Bluetooth connecting, the track changing… There's no periodic polling. When the panel closes, the watchers (`pactl subscribe`, `nmcli monitor`, `rfkill event`) stop too.
 
-### Grayscale
+### Color Filters
 
-The **Grayscale** tile turns the whole screen black and white, like the setting on your phone. Color is what pulls the eye: red badges, bright icons, colorful thumbnails. Without it, the screen gets quieter and the words come forward.
+Like *Accessibility › Color Filters* on a phone. **Click** the **Color Filters** tile to turn the filter on or off; **right-click** it to choose the filter and its intensity:
+
+- **Grayscale**: black and white.
+- **Red–Green**: two kinds, *Deuteranomaly* (green weak, the most common) and *Protanomaly* (red weak).
+- **Blue–Yellow**: *Tritanomaly* (blue weak).
+
+#### Grayscale
+
+Grayscale turns the whole screen black and white. Color is what pulls the eye: red badges, bright icons, colorful thumbnails. Without it, the screen gets quieter and the words come forward.
 
 - **Writing:** a plain, paper-like page with fewer things competing for attention.
 - **Reading documents and PDFs:** closer to reading on paper or an e-ink reader, and easier on the eyes in long sessions.
 - **Winding down at night:** combine it with Night Light for a softer, less stimulating screen.
 - **Checking a design:** see at a glance whether text and shapes still stand out without color (contrast / value check).
 
-It stays on until you turn it off, even across logins. `glassdeck --grayscale` turns it on or off, so you can give it a keyboard shortcut in *Keyboard › Shortcuts › Custom*.
+#### Color-blindness correction
 
-It's done by Cinnamon's compositor (a small Cinnamon extension GlassDeck installs and enables the first time you use it). Your color profile / calibration and Night Light are not touched. The mouse pointer stays in color, and some full-screen games or videos may show in color.
+About 1 in 12 men and 1 in 200 women see some colors as alike: often red and green, more rarely blue and yellow. The correction filters move those colors apart so they are easier to tell: in charts, maps, status lights, highlighted code, games. Pick the kind that matches your eyes and set the intensity until confusable colors look clearly different.
+
+It does not give back normal color vision, and it shifts other colors a little too. It is new, so feedback from color-blind users is especially welcome (see [Feedback wanted](#8-feedback-wanted)).
+
+The filter stays on until you turn it off, even across logins. `glassdeck --grayscale` turns the chosen filter on or off, so you can give it a keyboard shortcut in *Keyboard › Shortcuts › Custom*.
+
+It's done by Cinnamon's compositor (a small Cinnamon extension GlassDeck installs and enables the first time you use it). Your color profile / calibration and Night Light are not touched. The mouse pointer is not filtered, and some full-screen games or videos may show unfiltered.
 
 Config is stored in `~/.config/glassdeck/config.json`, which also has `corner_size`, `accent` and `show_dwell_indicator`.
 
@@ -180,6 +194,8 @@ experimental/          shelved code: Transparent, snapshot blur
 
 - Connecting / disconnecting VPN and Ethernet (Wi‑Fi page)
 - Bluetooth device battery (BlueZ `Battery1`)
+
+**Especially wanted: color-blind users.** Do the Red–Green or Blue–Yellow filters help you tell colors apart? Which kind and intensity work for you?
 
 Please [open an issue](https://github.com/papersciencemind-maker/glassdeck/issues) with what you tried and what happened.
 
