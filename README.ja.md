@@ -1,0 +1,188 @@
+# GlassDeck
+
+[English](README.md) · [Tiếng Việt](README.vi.md) · **日本語** · [简体中文](README.zh-CN.md) · [한국어](README.ko.md)
+
+**Linux Mint（Cinnamon、X11）** 向けの macOS 風コントロールセンターです。Python + GTK3 で書かれており、実行に root 権限は不要です。
+
+## インストール
+
+[最新リリース](https://github.com/papersciencemind-maker/glassdeck/releases/latest) から `.deb` をダウンロードしてインストールします。
+
+```bash
+sudo apt install ./glassdeck_1.9.1_all.deb
+```
+
+マウスポインタを画面の右上隅に移動するか、パネルの GlassDeck アイコンをクリックすると開きます。
+
+## 1. macOS のコントロールセンターとの対応
+
+macOS Ventura / Sonoma / Sequoia をもとにした比較です。
+
+| macOS | GlassDeck |
+|---|---|
+| メニューバー右のアイコンから開き、パネルが**右上**に表示される | ポインタを右上隅に移動すると**すぐに開きます**（ホットコーナー）。パネルのアイコンをクリックするか、`glassdeck --toggle` でも開けます |
+| 角の丸いパネルと「Vibrancy」素材 | **Matte** 素材（Transparent は保留中。`experimental/` を参照） |
+| 角の丸いモジュールを 4 列のグリッドに配置 | 同じレイアウト |
+| 接続タイル：Wi‑Fi、Bluetooth、AirDrop。アイコンでオン／オフ、ラベルで詳細リスト | Wi‑Fi、Bluetooth、**機内モード**（Linux に AirDrop はありません）。ラベルをクリックするとネットワーク／デバイスの一覧が開きます |
+| 集中モード（おやすみモード）、ステージマネージャ、画面ミラーリング | Focus（Cinnamon の通知を止める）、**ダークモード**、**Night Light** |
+| アイコン入りの太い「ディスプレイ」「サウンド」スライダー | 同じです。さらに**マイク**スライダーがあります。アイコンでミュート、`›` で出力／入力デバイスを選択 |
+| Wi‑Fi ページに VPN と有線ネットワークも表示 | Wi‑Fi ページに **Ethernet** と **VPN**（オン／オフ）があり、存在するときだけ表示されます。VPN 接続中は Wi‑Fi 行に「· VPN」と表示 |
+| アプリごとの音量 | サウンドページ（`›`）の **Applications** に、再生中のアプリごとの音量スライダー。アイコンでそのアプリをミュート |
+| Bluetooth モジュールで近くのデバイスに接続 | Bluetooth ページの **Scan for Devices** で、近くのデバイスが *Other Devices* に表示されます（30 秒で自動停止）。クリックでペアリングと接続。PIN の入力画面は blueman が表示します |
+| AirPods / Bluetooth デバイスのバッテリー残量 | BlueZ から読み取ったバッテリー残量を Bluetooth 行とデバイス一覧に表示 |
+| 「コントロールを編集」：表示するモジュールと順序を選ぶ | **Edit Controls…**：各タイルの表示／非表示、モジュールの並べ替え |
+| フルスクリーンの動画やゲーム中はホットコーナーが反応しない | 同じです（設定でオフにできます） |
+| 再生中の項目：アートワーク、曲名、再生ボタン | MPRIS 経由（Spotify、Chrome、Brave、Firefox、VLC、Rhythmbox など）。クリックで再生中のアプリへ移動 |
+| アクセシビリティ：カラーフィルタ › グレイスケール | **Grayscale** タイル：書き物や読書のための、紙のように落ち着いた白黒画面。[Grayscale](#grayscale) を参照 |
+| その他：キーボードの明るさ、バッテリーなど | キーボードバックライト、Keep Awake（スリープ防止）、スクリーンショット、画面ロック、バッテリー残量 |
+| 外側クリックまたは Esc で閉じる。フェードとスライドのアニメーション | 同じです |
+
+## 2. 外観
+
+現在は **Matte** のみです。不透明な背景で、もっとも読みやすい素材です。外観は **ライト／ダーク／自動**（システムに合わせる）から選べます。
+
+**Transparent** は、Cinnamon がウィンドウ背後のリアルタイムぼかしにまだ対応していないため保留中です。コードは残してあり、`GLASSDECK_EXPERIMENTAL=1` で有効にできます。[experimental/README.md](experimental/README.md)（英語）を参照してください。
+
+## 3. インストール方法
+
+リリースの `.deb`（システム全体）は上の「インストール」を参照してください。`.deb` を自分でビルドする場合：
+
+```bash
+./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb を作成
+sudo apt install ./dist/glassdeck_1.9.1_all.deb
+```
+
+パッケージは `/usr/lib/glassdeck` にインストールされ、`/usr/bin/glassdeck` コマンドを提供し、`/etc/xdg/autostart` によりログイン時に起動します。削除は `sudo apt remove glassdeck`。Grayscale がオンの場合は先にオフにしてください（または *システム設定 › エクステンション* で *GlassDeck Grayscale* を無効にします）。そうしないと画面が白黒のままになります。
+
+パッケージを使わず、自分のユーザーだけにインストールすることもできます。
+
+```bash
+./install.sh
+```
+
+GlassDeck を `~/.local/share/glassdeck` にコピーし、`~/.local/bin/glassdeck` を作成、アプリメニューに追加し、**ログイン時の起動**を有効にして起動します。ログイン時に起動しない場合は `./install.sh --no-autostart`。アンインストールは `./uninstall.sh`（`--purge` で設定も削除）。
+
+必要なライブラリ（Linux Mint にはプリインストール済み）：`python3-gi`、`gir1.2-gtk-3.0`、`python3-gi-cairo`、`gir1.2-xapp-1.0`、`python3-xlib`。使用するシステムツール：`nmcli`、`bluetoothctl`、`rfkill`、`pactl`、`gnome-screenshot`。ツールがない場合、対応するコントロールは非表示になります。
+
+> ⚠️ **ホットコーナーの競合：** Cinnamon が右上隅に動作（例：Scale）を割り当てていると、GlassDeck より先に実行されます。**Edit GlassDeck…**（専用ボタンあり）または *システム設定 › ホットコーナー* でオフにしてください。
+
+## 4. 使い方
+
+パネルを開く方法：
+
+- 右上隅にポインタを当てると、すぐに開きます。誤って開くのを防ぐには、Edit GlassDeck… で *Hold* を選ぶと、N 秒間ポインタを置いたときだけ開きます（小さな進行リングが表示されます）。
+- Cinnamon パネルの GlassDeck アイコンをクリック。
+- `glassdeck --toggle` を実行。*キーボード › ショートカット › カスタム* でキーに割り当てられます。
+
+その他のコマンド：
+
+```
+glassdeck                    バックグラウンドで実行（デーモン）
+glassdeck --toggle | --show | --hide
+glassdeck --grayscale          白黒表示のオン／オフ
+glassdeck --page wifi|bluetooth|sound|mic|settings|edit
+glassdeck --mode matte
+glassdeck --trigger hotcorner|dwell|off   (hotcorner = すぐに開く)
+glassdeck --quit
+```
+
+設定はパネルの **Edit GlassDeck…** にあります。
+
+- 素材、外観
+- コーナーの動作（*Instant* = すぐに開く、*Hold* = N 秒置く、*Off* = オフ）
+- 置いておく時間
+- パネルアイコンの表示／非表示
+- ログイン時に起動
+- フルスクリーンのアプリ使用中はコーナーを無視
+- **Edit Controls…**：各タイル（Airplane Mode、Focus、Dark Mode、Night Light、Keyboard Brightness、Keep Awake、Grayscale、Screenshot、Lock Screen、Battery）の表示／非表示と、モジュール（Display、Sound、Microphone、Now Playing、Quick actions）の並べ替え。リセットボタン付き。
+
+パネルを開いている間は、システムのイベントに合わせてすべてがすぐに更新されます（音量キー、ヘッドフォンの接続、Bluetooth の接続、曲の変更など）。定期的なポーリングはしません。パネルを閉じると監視プロセス（`pactl subscribe`、`nmcli monitor`、`rfkill event`）も止まります。
+
+### Grayscale
+
+**Grayscale** タイルは、スマートフォンの設定のように画面全体を白黒にします。目を引きつけるのは色です。赤い通知バッジ、鮮やかなアイコン、カラフルなサムネイル。色をなくすと画面が静かになり、文字が前に出てきます。
+
+- **書き物：** 紙のような素朴な画面で、注意を奪うものが減ります。
+- **資料や PDF を読む：** 紙の本や電子ペーパーで読む感覚に近く、長時間でも目が疲れにくくなります。
+- **夜にくつろぐ：** Night Light と組み合わせると、やわらかく刺激の少ない画面になります。
+- **デザインの確認：** 色がなくても文字や形が目立つか（コントラスト／明暗）をすぐに確認できます。
+
+オフにするまで、ログインし直してもオンのままです。`glassdeck --grayscale` でオン／オフできるので、*キーボード › ショートカット › カスタム* でキーを割り当てられます。
+
+効果は Cinnamon のコンポジタが描画します（初回使用時に GlassDeck が小さな Cinnamon エクステンションをインストールして有効にします）。カラープロファイル／キャリブレーションと Night Light には一切触れません。マウスポインタはカラーのままで、一部のフルスクリーンのゲームや動画はカラーで表示されることがあります。
+
+設定は `~/.config/glassdeck/config.json` に保存され、`corner_size`、`accent`、`show_dwell_indicator` も含まれます。
+
+リソース使用量：メモリ約 60〜75 MB、アイドル時の CPU はほぼ 0%。
+
+## 5. ブラウザ拡張機能：再生中のタブへ移動
+
+> **現在は非表示です。** 既定では、Now Playing をクリックするとブラウザのウィンドウが前面に出るだけです。以下の機能を試すには、GlassDeck を `GLASSDECK_EXPERIMENTAL=1` で起動してください。
+
+Now Playing をクリックすると再生中のアプリが前面に出ます。ブラウザの場合、**GlassDeck Media Bridge** 拡張機能があれば、正しいタブ（例：再生中の YouTube タブ）に切り替えられます。Chrome、Brave などの Chromium 系ブラウザで動作します。
+
+**仕組み：**
+
+- GlassDeck が `127.0.0.1:47819` で WebSocket サーバーを起動します。
+- 拡張機能がそこに接続します。正しい拡張機能 ID 以外からの接続は拒否されるため、Web ページからは利用できません。
+- Now Playing をクリックすると、GlassDeck が曲名を拡張機能に送り、拡張機能がそのタブを探して切り替え、GlassDeck がブラウザのウィンドウを前面に出します。
+- 通常の「ネイティブメッセージング」が使えない Flatpak 版 Brave でも、ネットワークアクセスがあるので動作します。
+
+**拡張機能のインストール**（ブラウザごとに 1 回）。GlassDeck は拡張機能を `~/.local/share/glassdeck-browser-extension` にコピーします。その後：
+
+1. `chrome://extensions`（または `brave://extensions`）を開きます。
+2. **デベロッパーモード**をオンにします。
+3. **パッケージ化されていない拡張機能を読み込む**をクリックし、そのフォルダを選びます。ファイル選択画面で `Ctrl+L` を押してパスを貼り付けます。
+
+**Flatpak 版 Brave** の場合は、先にそのフォルダへの読み取りを許可してから Brave を再起動します。
+
+```bash
+flatpak override --user --filesystem=~/.local/share/glassdeck-browser-extension:ro com.brave.Browser
+```
+
+接続は `glassdeck --extension`、または **Edit GlassDeck…** の *Browser tab switching* で確認できます。
+
+## 6. パネルの Wi‑Fi・サウンド・Bluetooth アプレットの置き換え
+
+GlassDeck は Wi‑Fi とサウンドのアプレットの役割をこなせるので、この 2 つは Cinnamon パネルから削除できます。バッテリー残量を常に見られるよう、バッテリーアプレットは残しておくと便利です。
+
+Bluetooth については **blueman を削除しないでください**。ペアリングの画面（PIN）とファイル受信を担当しています。すぐに終了するだけの空のスクリプト `~/.local/bin/blueman-tray` でアイコンだけを隠します。blueman のトレイアイコンを置き換えるだけで、バックグラウンドのサービスは動き続けます（`PATH` の先頭に `~/.local/bin` がある必要があります）。
+
+削除する前に、元に戻せるようパネルの設定をバックアップしておいてください（`gsettings get org.cinnamon enabled-applets`）。
+
+## 7. コード構成
+
+```
+bin/glassdeck          ランチャー
+glassdeck/app.py       Gtk.Application（単一インスタンス）、CLI、ホットコーナー監視、トレイ、caffeine、自動起動
+glassdeck/panel.py     パネルウィンドウ：cairo による描画、Wi‑Fi/Bluetooth/Sound/Settings ページ、グラブと終了処理
+glassdeck/widgets.py   macOS 風のコントロール（タイル、丸ボタン、スライダー、セグメント）
+glassdeck/style.py     素材 × 外観ごとに生成する CSS
+glassdeck/live.py      イベントによるライブ更新（pactl、nmcli、rfkill、D-Bus、gsettings）
+glassdeck/backends.py  システム連携：nmcli、bluetoothctl、rfkill、pactl、gsettings、Cinnamon と UPower の D-Bus、MPRIS
+glassdeck/bridge.py    ブラウザ拡張機能用の WebSocket サーバー
+browser-extension/     「GlassDeck Media Bridge」拡張機能（Chrome/Brave、MV3）
+experimental/          保留中のコード：Transparent、スナップショットぼかし
+```
+
+**制限事項：**
+
+- X11 のみ対応です。Cinnamon は既定で X11 を使います。Wayland では画面全体のポインタ位置を読み取れません。
+
+## 8. フィードバック募集
+
+**作者の環境では動作確認済み。さらに報告を歓迎します。** 他のハードウェアでの報告がとても役立ちます。
+
+- Bluetooth デバイスの接続／切断、*Other Devices* からの新しいデバイスのペアリング
+- パスワード付きの新しい Wi‑Fi ネットワークへの接続
+
+**未テスト。** 実装済みですが、実機ではまだ試していません。
+
+- VPN と Ethernet の接続／切断（Wi‑Fi ページ）
+- Bluetooth デバイスのバッテリー残量（BlueZ `Battery1`）
+
+試した内容と結果を添えて [Issue を作成](https://github.com/papersciencemind-maker/glassdeck/issues)してください。
+
+## 9. ライセンス
+
+MIT — [LICENSE](LICENSE) を参照してください。

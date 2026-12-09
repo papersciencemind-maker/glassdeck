@@ -1,6 +1,6 @@
 # GlassDeck
 
-**English** · [Tiếng Việt](README.vi.md)
+**English** · [Tiếng Việt](README.vi.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [한국어](README.ko.md)
 
 A macOS-style Control Center for **Linux Mint (Cinnamon, X11)**. Written in Python + GTK3; no root needed to run it.
 
@@ -33,7 +33,7 @@ Summary based on macOS Ventura/Sonoma/Sequoia:
 | "Edit Controls": choose which modules show and their order | **Edit Controls…**: show/hide each tile, reorder modules |
 | Hot corner doesn't fire over full-screen video or games | Same (can be turned off in settings) |
 | Now Playing: artwork, title, playback buttons | Read over MPRIS (Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox…). Click it to jump to the playing app |
-| Accessibility shortcut: Color Filters › Grayscale | **Grayscale** tile: black-and-white screen, like the phone setting. Done by Cinnamon's compositor (a small Cinnamon extension GlassDeck installs and enables the first time you use it), so the color profile / calibration and Night Light are not touched. Stays on across logins. Also `glassdeck --grayscale` for a keyboard shortcut |
+| Accessibility shortcut: Color Filters › Grayscale | **Grayscale** tile: a calm, paper-like black-and-white screen for writing and reading. See [Grayscale](#grayscale) |
 | Extra modules: keyboard brightness, battery… | Keyboard brightness, Keep Awake (Caffeine), Screenshot, Lock Screen, battery % |
 | Click outside or press Esc to close; fades and slides in | Same |
 
@@ -98,6 +98,19 @@ Settings live in the panel under **Edit GlassDeck…**:
 
 While the panel is open, everything updates live from system events: volume keys, plugging in headphones, Bluetooth connecting, the track changing… There's no periodic polling. When the panel closes, the watchers (`pactl subscribe`, `nmcli monitor`, `rfkill event`) stop too.
 
+### Grayscale
+
+The **Grayscale** tile turns the whole screen black and white, like the setting on your phone. Color is what pulls the eye: red badges, bright icons, colorful thumbnails. Without it, the screen gets quieter and the words come forward.
+
+- **Writing:** a plain, paper-like page with fewer things competing for attention.
+- **Reading documents and PDFs:** closer to reading on paper or an e-ink reader, and easier on the eyes in long sessions.
+- **Winding down at night:** combine it with Night Light for a softer, less stimulating screen.
+- **Checking a design:** see at a glance whether text and shapes still stand out without color (contrast / value check).
+
+It stays on until you turn it off, even across logins. `glassdeck --grayscale` turns it on or off, so you can give it a keyboard shortcut in *Keyboard › Shortcuts › Custom*.
+
+It's done by Cinnamon's compositor (a small Cinnamon extension GlassDeck installs and enables the first time you use it). Your color profile / calibration and Night Light are not touched. The mouse pointer stays in color, and some full-screen games or videos may show in color.
+
 Config is stored in `~/.config/glassdeck/config.json`, which also has `corner_size`, `accent` and `show_dwell_indicator`.
 
 Resource use: about 60–75 MB RAM, and close to 0% CPU while idle.
@@ -156,15 +169,19 @@ experimental/          shelved code: Transparent, snapshot blur
 
 - X11 only. Cinnamon uses X11 by default; on Wayland the global pointer position can't be read.
 
-## 8. Not tested yet — help wanted
+## 8. Feedback wanted
 
-These features are written but haven't been tried on real hardware. If you try them, please open an issue with the result:
+**Tested by the author, more reports welcome.** These work on the author's machine; reports from other hardware help a lot:
+
+- Connecting / disconnecting a Bluetooth device, and pairing a new one from *Other Devices*
+- Joining a new Wi‑Fi network with a password
+
+**Not tested yet.** Written, but not tried on real hardware:
 
 - Connecting / disconnecting VPN and Ethernet (Wi‑Fi page)
 - Bluetooth device battery (BlueZ `Battery1`)
-- Connecting a Bluetooth device from GlassDeck
-- Pairing a new Bluetooth device from *Other Devices*
-- Joining a new Wi‑Fi network with a password
+
+Please [open an issue](https://github.com/papersciencemind-maker/glassdeck/issues) with what you tried and what happened.
 
 ## 9. License
 
