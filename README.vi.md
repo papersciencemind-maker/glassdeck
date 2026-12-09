@@ -9,7 +9,7 @@ Control Center kiểu macOS cho **Linux Mint (Cinnamon, X11)**. Viết bằng Py
 Tải file `.deb` ở [bản phát hành mới nhất](https://github.com/papersciencemind-maker/glassdeck/releases/latest) rồi cài:
 
 ```bash
-sudo apt install ./glassdeck_1.9.0_all.deb
+sudo apt install ./glassdeck_1.9.1_all.deb
 ```
 
 Sau đó đưa chuột vào góc trên bên phải màn hình, hoặc bấm icon GlassDeck trên panel.
@@ -53,7 +53,7 @@ Hoặc cài bằng gói .deb (cho toàn hệ thống):
 
 ```bash
 ./packaging/build-deb.sh                      # tạo dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.9.0_all.deb
+sudo apt install ./dist/glassdeck_1.9.1_all.deb
 ```
 
 Gói .deb cài vào `/usr/lib/glassdeck`, lệnh `/usr/bin/glassdeck`, và tự mở khi đăng nhập qua `/etc/xdg/autostart`. Gỡ bằng `sudo apt remove glassdeck`. Nếu đang bật Grayscale, hãy tắt trước (hoặc tắt *GlassDeck Grayscale* trong *System Settings › Extensions*), nếu không màn hình sẽ vẫn đen trắng.

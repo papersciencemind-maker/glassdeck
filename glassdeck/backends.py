@@ -1183,8 +1183,10 @@ class Grayscale:
 
     @classmethod
     def _install_extension(cls):
-        """Copy (or update) the extension into ~/.local/share/cinnamon/extensions."""
+        """Copy (or update) the extension into ~/.local/share/cinnamon/extensions.
+        -> True if any file changed."""
         os.makedirs(cls.DEST, exist_ok=True)
+        changed = False
         for name in os.listdir(cls.SRC):
             src, dst = os.path.join(cls.SRC, name), os.path.join(cls.DEST, name)
             with open(src, "rb") as f:
@@ -1197,6 +1199,24 @@ class Grayscale:
                 pass
             with open(dst, "wb") as f:
                 f.write(data)
+            changed = True
+        return changed
+
+    @classmethod
+    def sync_extension(cls):
+        """At start-up: after a GlassDeck upgrade, refresh an already-installed
+        extension and make Cinnamon load the new code."""
+        if not cls.available or not os.path.isdir(cls.DEST):
+            return
+        try:
+            changed = cls._install_extension()
+        except OSError:
+            return
+        current = cls._ext.get() or []
+        if changed and cls.UUID in current:
+            # Cinnamon reloads an extension when it leaves and re-enters the list
+            cls._ext.set_strv([u for u in current if u != cls.UUID])
+            GLib.timeout_add(800, lambda: (cls._enable_extension(), False)[1])
 
     @classmethod
     def _enable_extension(cls):

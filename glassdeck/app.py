@@ -11,7 +11,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 
 from . import __version__
 from .config import EXPERIMENTAL, Config, MODES, TRIGGERS
-from .backends import ScreenLock, X11Windows
+from .backends import Grayscale, ScreenLock, X11Windows
 from .bridge import Bridge, sync_user_extension, USER_EXT_DIR
 from .panel import Panel
 
@@ -215,6 +215,7 @@ class GlassDeckApp(Gtk.Application):
         self._sync_tray()
         self.config.connect(self._config_changed)
         self._watch_for_upgrade()
+        Grayscale.sync_extension()
 
     # ------------------------------------------------------- self-upgrade
     def _watch_for_upgrade(self):
