@@ -328,6 +328,125 @@ class Bluetooth:
                 "phone": ("phone-symbolic",),
                 }.get(kind, ()) + ("bluetooth-active-symbolic", "bluetooth-symbolic")
 
+    # ---- discovery (scan for new devices) and pairing
+    _BLUEZ = "org.bluez"
+
+    @staticmethod
+    def _system():
+        try:
+            return Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        except GLib.Error:
+            return None
+
+    @staticmethod
+    def _adapter(objs=None):
+        objs = objs if objs is not None else (Bluetooth._objects() or {})
+        for path, ifs in sorted(objs.items()):
+            if "org.bluez.Adapter1" in ifs:
+                return path
+        return None
+
+    @staticmethod
+    def discovered(objs=None):
+        """Nearby devices that aren't paired yet (named ones only, closest first)."""
+        objs = objs if objs is not None else Bluetooth._objects()
+        out = []
+        for path, ifs in (objs or {}).items():
+            dev = ifs.get("org.bluez.Device1")
+            if not dev or dev.get("Paired") or not dev.get("Name"):
+                continue
+            out.append({"mac": dev.get("Address", ""), "name": dev.get("Alias") or dev["Name"],
+                        "connected": False, "icon": dev.get("Icon") or "", "battery": None,
+                        "rssi": dev.get("RSSI"), "path": path})
+        return sorted(out, key=lambda d: (d["rssi"] is None, -(d["rssi"] or 0),
+                                          d["name"].lower()))
+
+    @staticmethod
+    def set_discovery(on):
+        """Start/stop scanning. BlueZ ties the scan to this process's bus
+        connection, so it also stops by itself if GlassDeck exits."""
+        bus, adapter = Bluetooth._system(), Bluetooth._adapter()
+        if bus is None or adapter is None:
+            return False
+
+        def call(method):
+            try:
+                bus.call_sync(Bluetooth._BLUEZ, adapter, "org.bluez.Adapter1", method,
+                              None, None, Gio.DBusCallFlags.NONE, 5000, None)
+                return None
+            except GLib.Error as e:
+                return str(e)
+
+        def discovering():
+            try:
+                r = bus.call_sync(Bluetooth._BLUEZ, adapter, "org.freedesktop.DBus.Properties",
+                                  "Get", GLib.Variant("(ss)", ("org.bluez.Adapter1",
+                                                               "Discovering")),
+                                  None, Gio.DBusCallFlags.NONE, 2000, None)
+                return bool(r.unpack()[0])
+            except GLib.Error:
+                return False
+
+        if not on:
+            call("StopDiscovery")       # "not scanning" errors don't matter
+            return True
+        # BlueZ can accept StartDiscovery while a previous scan is still winding
+        # down and then end up not scanning: confirm, and retry once.
+        for attempt in range(2):
+            err = call("StartDiscovery")
+            if err and "InProgress" not in err:
+                return False
+            for _ in range(15):
+                if discovering():
+                    return True
+                time.sleep(0.2)
+            call("StopDiscovery")
+            time.sleep(0.5)
+        return False
+
+    @staticmethod
+    def pair(path):
+        """Pair, trust and connect a discovered device. -> (ok, message).
+        PIN / passkey prompts are shown by the system agent (blueman)."""
+        bus = Bluetooth._system()
+        if bus is None or not path:
+            return False, "Bluetooth is unavailable."
+
+        def call(iface, method, args=None, timeout=10000):
+            bus.call_sync(Bluetooth._BLUEZ, path, iface, method, args, None,
+                          Gio.DBusCallFlags.NONE, timeout, None)
+        try:
+            call("org.bluez.Device1", "Pair", timeout=60000)
+        except GLib.Error as e:
+            if "AlreadyExists" not in str(e):
+                return False, Bluetooth._why(e)
+        try:
+            call("org.freedesktop.DBus.Properties", "Set",
+                 GLib.Variant("(ssv)", ("org.bluez.Device1", "Trusted",
+                                        GLib.Variant("b", True))))
+        except GLib.Error:
+            pass
+        try:
+            call("org.bluez.Device1", "Connect", timeout=20000)
+        except GLib.Error as e:
+            # paired is what matters; some devices (phones) don't take connections
+            return True, "Paired. " + Bluetooth._why(e)
+        return True, ""
+
+    @staticmethod
+    def _why(err):
+        msg = str(err)
+        for key, text in (("AuthenticationCanceled", "Pairing was cancelled."),
+                          ("AuthenticationFailed", "Wrong PIN or the device refused."),
+                          ("AuthenticationTimeout", "The device didn't answer in time."),
+                          ("AuthenticationRejected", "The device refused to pair."),
+                          ("ConnectionAttemptFailed", "Couldn't reach the device."),
+                          ("Timeout", "The device didn't answer in time."),
+                          ("InProgress", "Already in progress.")):
+            if key in msg:
+                return text
+        return "Couldn't pair with the device."
+
     @staticmethod
     def set_connected(mac, connect):
         rc, out = run(["bluetoothctl", "connect" if connect else "disconnect", mac],

@@ -9,7 +9,7 @@ Control Center kiểu macOS cho **Linux Mint (Cinnamon, X11)**. Viết bằng Py
 Tải file `.deb` ở [bản phát hành mới nhất](https://github.com/papersciencemind-maker/glassdeck/releases/latest) rồi cài:
 
 ```bash
-sudo apt install ./glassdeck_1.7.3_all.deb
+sudo apt install ./glassdeck_1.8.0_all.deb
 ```
 
 Sau đó đưa chuột vào góc trên bên phải màn hình, hoặc bấm icon GlassDeck trên panel.
@@ -28,6 +28,7 @@ Tóm tắt từ macOS Ventura/Sonoma/Sequoia:
 | Thanh trượt Display và Sound dày, có icon nằm trong thanh | Giống vậy, thêm thanh **Microphone**. Bấm icon để tắt tiếng, bấm `›` để chọn loa hoặc mic |
 | Trang Wi‑Fi có thêm VPN, mạng dây | Trang Wi‑Fi có mục **Ethernet** và **VPN** (bật/tắt), chỉ hiện khi máy có. Dòng Wi‑Fi ghi thêm "· VPN" khi VPN đang bật |
 | Chỉnh âm lượng từng app | Trang Sound (bấm `›`) có mục **Applications**: thanh âm lượng riêng cho từng app đang phát, bấm icon để tắt tiếng app đó |
+| Liệt kê thiết bị Bluetooth ở gần để kết nối | Nút **Scan for Devices** trong trang Bluetooth liệt kê thiết bị ở gần trong mục *Other Devices* (tự dừng sau 30 giây). Bấm vào để ghép đôi và kết nối; hộp nhập PIN do blueman hiện |
 | Hiện % pin của AirPods/thiết bị Bluetooth | % pin thiết bị Bluetooth đọc từ BlueZ, hiện ở dòng Bluetooth và trong danh sách thiết bị |
 | "Edit Controls": chọn module nào hiện và thứ tự | **Edit Controls…**: bật/tắt từng ô, đổi thứ tự các module |
 | Hot corner không bật khi đang xem video/chơi game toàn màn hình | Giống vậy (tắt được trong cài đặt) |
@@ -51,7 +52,7 @@ Hoặc cài bằng gói .deb (cho toàn hệ thống):
 
 ```bash
 ./packaging/build-deb.sh                      # tạo dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.7.3_all.deb
+sudo apt install ./dist/glassdeck_1.8.0_all.deb
 ```
 
 Gói .deb cài vào `/usr/lib/glassdeck`, lệnh `/usr/bin/glassdeck`, và tự mở khi đăng nhập qua `/etc/xdg/autostart`. Gỡ bằng `sudo apt remove glassdeck`.
@@ -160,6 +161,7 @@ Các tính năng sau đã viết xong nhưng chưa thử được trên thiết 
 - Kết nối / ngắt VPN và Ethernet (trang Wi‑Fi)
 - Pin của thiết bị Bluetooth (BlueZ `Battery1`)
 - Kết nối thiết bị Bluetooth từ GlassDeck
+- Ghép đôi thiết bị Bluetooth mới từ mục *Other Devices*
 - Kết nối Wi‑Fi mới có mật khẩu
 
 ## 9. Giấy phép

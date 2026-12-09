@@ -144,6 +144,8 @@ class Panel(Gtk.Window):
         outer.set_margin_bottom(MARGIN + 10)
         outer.set_margin_start(MARGIN + 10)
         outer.set_margin_end(MARGIN + 10)
+        self.bt_scanning, self.bt_scan_id, self.bt_reload_id = False, 0, 0
+        self.bt_pairing, self.bt_msg = None, None
         self.stack = Gtk.Stack()
         self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
         self.stack.set_transition_duration(180)
@@ -151,6 +153,8 @@ class Panel(Gtk.Window):
         self.stack.set_interpolate_size(True)
         self.stack.set_size_request(PANEL_WIDTH - 20, -1)
         self.stack.connect("notify::visible-child", lambda *a: self._fit())
+        self.stack.connect("notify::visible-child", lambda *a: (
+            self.stack.get_visible_child_name() != "bluetooth" and self._set_scan(False)))
         outer.pack_start(self.stack, True, True, 0)
         self.add(outer)
 
@@ -947,14 +951,102 @@ class Panel(Gtk.Window):
             if not on:
                 self._fill(page, [], "Bluetooth is off.")
                 return
+            devs, found = devs
             rows = []
             for d in devs:
                 rows.append(w.ListRow(be.Bluetooth.icon_for(d), be.Bluetooth.describe(d),
                                       lambda d=d: self._bt_pick(d), active=d["connected"]))
-            self._fill(page, rows, None if rows else "No paired devices.")
+            if not rows:
+                rows.append(self._note("No paired devices."))
+            # nearby devices (only while scanning: the list goes stale otherwise)
+            if self.bt_scanning or self.bt_pairing:
+                rows.append(self._section("Other Devices"))
+                for d in found:
+                    pairing = self.bt_pairing == d["path"]
+                    rows.append(w.ListRow(be.Bluetooth.icon_for(d),
+                                          d["name"] + (" · Pairing…" if pairing else ""),
+                                          lambda d=d: self._bt_pair(d), dim=pairing))
+                if not found:
+                    rows.append(self._note("Searching…"))
+            rows.append(self._scan_button())
+            msg, self.bt_msg = self.bt_msg, None
+            self._fill(page, rows, msg)
 
-        be.in_thread(lambda: (be.Bluetooth.enabled(),
-                              be.Bluetooth.devices() if be.Bluetooth.enabled() else []), done)
+        def gather():
+            on = be.Bluetooth.enabled()
+            if not on:
+                return False, ([], [])
+            objs = be.Bluetooth._objects()
+            if objs is None:
+                return True, (be.Bluetooth.devices(), [])
+            return True, (be.Bluetooth.parse_devices(objs), be.Bluetooth.discovered(objs))
+
+        be.in_thread(gather, done)
+
+    def _note(self, text):
+        lb = w.label(text, "subtitle")
+        lb.set_margin_start(8)
+        lb.set_margin_top(4)
+        lb.set_margin_bottom(4)
+        return lb
+
+    def _scan_button(self):
+        b = Gtk.Button()
+        b.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(b, "flat-row")
+        box = Gtk.Box(spacing=8)
+        if self.bt_scanning:
+            sp = Gtk.Spinner()
+            sp.start()
+            box.pack_start(sp, False, False, 0)
+            box.pack_start(w.label("Stop Scanning"), False, False, 0)
+        else:
+            box.pack_start(w.image(("view-refresh-symbolic",), 14), False, False, 0)
+            box.pack_start(w.label("Scan for Devices"), False, False, 0)
+        b.add(box)
+        b.set_margin_top(4)
+        b.connect("clicked", lambda *_: self._set_scan(not self.bt_scanning))
+        return b
+
+    SCAN_SECONDS = 30
+
+    def _set_scan(self, on):
+        if self.bt_scan_id:
+            GLib.source_remove(self.bt_scan_id)
+            self.bt_scan_id = 0
+        if on == self.bt_scanning:
+            return
+        self.bt_scanning = on
+        if on:
+            # stop by itself after a while, like Bluetooth settings does
+            self.bt_scan_id = GLib.timeout_add_seconds(
+                self.SCAN_SECONDS, lambda: (setattr(self, "bt_scan_id", 0),
+                                            self._set_scan(False), False)[2])
+
+        def done(ok):
+            if on and ok is not True:
+                self.bt_scanning = False
+                self.bt_msg = "Couldn't start scanning."
+            if self.stack.get_visible_child_name() == "bluetooth":
+                self._load_bt(quiet=True)
+        be.in_thread(be.Bluetooth.set_discovery, done, on)
+
+    def _bt_pair(self, dev):
+        if self.bt_pairing:
+            return
+        self.bt_pairing = dev["path"]
+        self._set_scan(False)          # scanning slows pairing down
+        self._load_bt(quiet=True)
+
+        def done(res):
+            ok, msg = (False, "Couldn't pair with the device.") \
+                if isinstance(res, Exception) else res
+            self.bt_pairing = None
+            self.bt_msg = (msg or None) if ok else "%s: %s" % (dev["name"], msg)
+            if self.stack.get_visible_child_name() == "bluetooth":
+                self._load_bt(quiet=True)
+            self.refresh({"bt"})
+        be.in_thread(be.Bluetooth.pair, done, dev["path"])
 
     def _bt_pick(self, dev):
         self._fill(self.bt_page, [], ("Disconnecting from %s…" if dev["connected"]
@@ -1167,7 +1259,13 @@ class Panel(Gtk.Window):
         elif page == "mic" and "mic" in parts:
             self._load_inputs()
         elif page == "bluetooth" and "bt" in parts:
-            self._load_bt(quiet=True)
+            if self.bt_scanning:
+                # discovery sends a stream of RSSI updates: redraw at most every 1.5 s
+                if not self.bt_reload_id:
+                    self.bt_reload_id = GLib.timeout_add(1500, lambda: (
+                        setattr(self, "bt_reload_id", 0), self._load_bt(quiet=True), False)[2])
+            else:
+                self._load_bt(quiet=True)
         elif page == "wifi" and "wifi" in parts and not self.wifi_pw_for:
             self._load_wifi(quiet=True)        # VPN / Ethernet / active network
 
@@ -1325,6 +1423,7 @@ class Panel(Gtk.Window):
         if not self.visible_now:
             return
         self.visible_now = False
+        self._set_scan(False)
         self.live.stop()
         if self.refresh_id:
             GLib.source_remove(self.refresh_id)

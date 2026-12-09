@@ -9,7 +9,7 @@ A macOS-style Control Center for **Linux Mint (Cinnamon, X11)**. Written in Pyth
 Download the `.deb` from the [latest release](https://github.com/papersciencemind-maker/glassdeck/releases/latest) and install it:
 
 ```bash
-sudo apt install ./glassdeck_1.7.3_all.deb
+sudo apt install ./glassdeck_1.8.0_all.deb
 ```
 
 Then move the pointer into the top-right corner of the screen, or click the GlassDeck icon in the panel.
@@ -28,6 +28,7 @@ Summary based on macOS Ventura/Sonoma/Sequoia:
 | Thick Display and Sound sliders with the icon inside | Same, plus a **Microphone** slider. Click the icon to mute, `›` to pick the output or input device |
 | Wi‑Fi page also lists VPN and wired networks | The Wi‑Fi page has **Ethernet** and **VPN** sections (on/off), shown only when present. The Wi‑Fi row adds "· VPN" while a VPN is up |
 | Per-app volume | The Sound page (`›`) has an **Applications** section: a volume slider for each app playing audio; click its icon to mute that app |
+| Bluetooth module lists nearby devices to connect | **Scan for Devices** on the Bluetooth page lists nearby devices under *Other Devices* (stops after 30 s). Click one to pair and connect; PIN prompts come from blueman |
 | Battery % of AirPods / Bluetooth devices | Bluetooth device battery read from BlueZ, shown on the Bluetooth row and in the device list |
 | "Edit Controls": choose which modules show and their order | **Edit Controls…**: show/hide each tile, reorder modules |
 | Hot corner doesn't fire over full-screen video or games | Same (can be turned off in settings) |
@@ -47,7 +48,7 @@ From the release `.deb` (system-wide), see [Install](#install) above. To build t
 
 ```bash
 ./packaging/build-deb.sh                      # writes dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.7.3_all.deb
+sudo apt install ./dist/glassdeck_1.8.0_all.deb
 ```
 
 The package installs to `/usr/lib/glassdeck`, provides `/usr/bin/glassdeck`, and starts at login via `/etc/xdg/autostart`. Remove it with `sudo apt remove glassdeck`.
@@ -160,6 +161,7 @@ These features are written but haven't been tried on real hardware. If you try t
 - Connecting / disconnecting VPN and Ethernet (Wi‑Fi page)
 - Bluetooth device battery (BlueZ `Battery1`)
 - Connecting a Bluetooth device from GlassDeck
+- Pairing a new Bluetooth device from *Other Devices*
 - Joining a new Wi‑Fi network with a password
 
 ## 9. License
