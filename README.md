@@ -9,7 +9,7 @@ A macOS-style Control Center for **Linux Mint (Cinnamon, X11)**. Written in Pyth
 Download the `.deb` from the [latest release](https://github.com/papersciencemind-maker/glassdeck/releases/latest) and install it:
 
 ```bash
-sudo apt install ./glassdeck_1.9.1_all.deb
+sudo apt install ./glassdeck_1.9.2_all.deb
 ```
 
 Then move the pointer into the top-right corner of the screen, or click the GlassDeck icon in the panel.
@@ -49,7 +49,7 @@ From the release `.deb` (system-wide), see [Install](#install) above. To build t
 
 ```bash
 ./packaging/build-deb.sh                      # writes dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.9.1_all.deb
+sudo apt install ./dist/glassdeck_1.9.2_all.deb
 ```
 
 The package installs to `/usr/lib/glassdeck`, provides `/usr/bin/glassdeck`, and starts at login via `/etc/xdg/autostart`. Remove it with `sudo apt remove glassdeck`. If Grayscale is on, turn it off first (or disable *GlassDeck Grayscale* in *System Settings › Extensions*): the screen would otherwise stay black and white.

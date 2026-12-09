@@ -2,7 +2,7 @@
 //
 // GlassDeck writes "1" or "0" to ~/.config/glassdeck/grayscale; this extension
 // watches that file. It is a compositor effect (Clutter.DesaturateEffect on
-// Cinnamon's window and panel groups), so the display's gamma ramps, colour
+// each window, panel and pop-up), so the display's gamma ramps, colour
 // profile (colord / ICC) and Night Light are left alone.
 const Clutter = imports.gi.Clutter;
 const Gio = imports.gi.Gio;
@@ -24,28 +24,62 @@ function wanted() {
     }
 }
 
-// Not on global.stage itself: an offscreen effect on the stage can stop the
-// screen from repainting (it looks frozen and clicks seem to do nothing).
-// Instead: the group with windows + panels, and the group with pop-ups
-// (menus, tooltips) - the same approach GNOME's desaturate extensions take.
-function targets() {
-    let out = [Main.uiGroup];
-    if (global.top_window_group)
-        out.push(global.top_window_group);
-    return out;
+// Where the effect goes matters for speed. On one big group (the whole
+// 2560x1600 screen) every change anywhere - a panel sliding in, a cursor
+// blinking - repaints the entire screen through an offscreen buffer, which
+// makes animations stutter. So the effect goes on each window and each
+// Cinnamon panel / pop-up separately: only what actually changed is redrawn,
+// and moving or fading a window reuses its cached grey copy.
+// (Never on global.stage: that can stop the screen repainting altogether.)
+const Meta = imports.gi.Meta;
+let watched = [];   // [group, signal id]
+
+function isGroup(actor) {
+    return actor instanceof Meta.WindowGroup;
+}
+
+function addTo(actor) {
+    if (isGroup(actor)) {
+        cover(actor);
+    } else if (actor.get_effect(EFFECT) === null) {
+        actor.add_effect_with_name(EFFECT, new Clutter.DesaturateEffect({ factor: 1.0 }));
+    }
+}
+
+function cover(group) {
+    if (watched.some(w => w[0] === group))
+        return;
+    let id = group.connect("actor-added", (g, child) => addTo(child));
+    watched.push([group, id]);
+    for (let child of group.get_children())
+        addTo(child);
+}
+
+function strip(actor) {
+    if (actor.get_effect(EFFECT) !== null)
+        actor.remove_effect_by_name(EFFECT);
+    if (isGroup(actor) || actor === Main.uiGroup)
+        for (let child of actor.get_children())
+            strip(child);
 }
 
 function setOn(on) {
-    for (let actor of targets()) {
-        let has = actor.get_effect(EFFECT) !== null;
-        if (on && !has)
-            actor.add_effect_with_name(EFFECT, new Clutter.DesaturateEffect({ factor: 1.0 }));
-        else if (!on && has)
+    for (let [group, id] of watched)
+        group.disconnect(id);
+    watched = [];
+    // older versions put one effect on the stage (1.9.0) or on the big groups (1.9.1)
+    for (let actor of [global.stage, Main.uiGroup, global.top_window_group])
+        if (actor && actor.get_effect(EFFECT) !== null)
             actor.remove_effect_by_name(EFFECT);
+    if (on) {
+        cover(Main.uiGroup);
+        if (global.top_window_group)
+            cover(global.top_window_group);
+    } else {
+        strip(Main.uiGroup);
+        if (global.top_window_group)
+            strip(global.top_window_group);
     }
-    // clean up after 1.9.0, which put the effect on the stage
-    if (global.stage.get_effect(EFFECT) !== null)
-        global.stage.remove_effect_by_name(EFFECT);
 }
 
 function apply() {
