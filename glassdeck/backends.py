@@ -1384,3 +1384,166 @@ class CinnamonHotCorner:
                 parts[1] = "false"
                 layout[1] = ":".join(parts)
                 cls._gs.settings.set_strv(cls._gs.key, layout)
+
+
+class Updates:
+    """Asks GitHub, at most once a day, whether a newer GlassDeck release
+    exists. The request carries no personal data (User-Agent "GlassDeck/x.y.z"),
+    but GitHub does see the computer's IP address, so it can be switched off
+    in Settings (config key "check_updates"). Nothing is downloaded or
+    installed automatically."""
+    REPO = "papersciencemind-maker/glassdeck"
+    API = "https://api.github.com/repos/%s/releases/latest" % REPO
+    PAGE = "https://github.com/%s/releases/latest" % REPO
+    STATE = os.path.join(GLib.get_user_cache_dir(), "glassdeck", "update.json")
+    INTERVAL = 24 * 3600        # between successful checks
+    RETRY = 6 * 3600            # after a failed one (offline, rate limit…)
+
+    @staticmethod
+    def parse(version):
+        """'v1.10.2' -> (1, 10, 2); None if it isn't a plain version."""
+        parts = str(version or "").strip().lstrip("vV").split(".")
+        try:
+            return tuple(int(p) for p in parts)
+        except ValueError:
+            return None
+
+    @classmethod
+    def is_newer(cls, latest, current):
+        a, b = cls.parse(latest), cls.parse(current)
+        return a is not None and b is not None and a > b
+
+    @classmethod
+    def state(cls):
+        try:
+            with open(cls.STATE, encoding="utf-8") as f:
+                data = json.load(f)
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    @classmethod
+    def _save(cls, data):
+        try:
+            os.makedirs(os.path.dirname(cls.STATE), exist_ok=True)
+            tmp = cls.STATE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            os.replace(tmp, cls.STATE)
+        except OSError:
+            pass
+
+    @classmethod
+    def fetch(cls, current):
+        """-> {"version", "url", "deb"} of the latest release. Raises on error."""
+        import urllib.request
+        url = os.environ.get("GLASSDECK_UPDATE_URL") or cls.API   # override for testing
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "GlassDeck/%s" % current,
+            "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read(512 * 1024).decode("utf-8"))
+        version = str(data.get("tag_name", "")).lstrip("vV")
+        if cls.parse(version) is None:
+            raise ValueError("no version in the release")
+        asset = next((a for a in data.get("assets", [])
+                      if str(a.get("name", "")).endswith("_all.deb")), {})
+        digest = str(asset.get("digest") or "")
+        return {"version": version, "url": data.get("html_url") or cls.PAGE,
+                "deb": asset.get("browser_download_url"),
+                "sha256": digest[7:] if digest.startswith("sha256:") else None}
+
+    @classmethod
+    def check(cls, current, force=False):
+        """-> the latest release info if it is newer than `current`, else None.
+        Uses the cached answer unless it is due (or force=True)."""
+        st = cls.state()
+        now = time.time()
+        due = now - st.get("checked", 0) >= cls.INTERVAL and \
+            now - st.get("tried", 0) >= cls.RETRY
+        if force or due:
+            st["tried"] = now
+            try:
+                st["latest"] = cls.fetch(current)
+                st["checked"] = now
+            except Exception:
+                cls._save(st)
+                if force:
+                    raise
+                latest = st.get("latest")
+                return latest if latest and cls.is_newer(latest.get("version"), current) else None
+            cls._save(st)
+        latest = st.get("latest")
+        if latest and cls.is_newer(latest.get("version"), current):
+            return latest
+        return None
+
+    @classmethod
+    def cached(cls, current):
+        """The last answer, without asking GitHub (for start-up)."""
+        latest = cls.state().get("latest")
+        if latest and cls.is_newer(latest.get("version"), current):
+            return latest
+        return None
+
+    @classmethod
+    def dismiss(cls, version):
+        """The X on the panel's update bar: hide it until the next version."""
+        st = cls.state()
+        st["dismissed"] = version
+        cls._save(st)
+
+    @classmethod
+    def dismissed(cls, version):
+        return cls.state().get("dismissed") == version
+
+    @classmethod
+    def install(cls, info, current):
+        """Download the release's .deb, check it, and install it with
+        `pkexec apt-get install` (Mint asks for the password in its own
+        dialog). -> (ok, message). Runs in a thread."""
+        import hashlib
+        import urllib.request
+        url = info.get("deb")
+        if not url:
+            return False, "This release has no .deb file."
+        folder = os.path.dirname(cls.STATE)
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, "glassdeck_%s_all.deb" % info["version"])
+        req = urllib.request.Request(url, headers={"User-Agent": "GlassDeck/%s" % current})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                data = resp.read(32 * 1024 * 1024 + 1)
+        except Exception:
+            return False, "Couldn't download the update."
+        if len(data) > 32 * 1024 * 1024:
+            return False, "The download is unexpectedly large."
+        if info.get("sha256") and hashlib.sha256(data).hexdigest() != info["sha256"]:
+            return False, "The download is damaged (checksum mismatch)."
+        with open(path, "wb") as f:
+            f.write(data)
+        # make sure it really is GlassDeck, and the version we expect
+        rc, out = run(["dpkg-deb", "-f", path, "Package", "Version"])
+        fields = dict(l.split(": ", 1) for l in out.splitlines() if ": " in l)
+        if rc != 0 or fields.get("Package") != "glassdeck" or \
+                fields.get("Version") != info["version"]:
+            os.remove(path)
+            return False, "The download isn't a GlassDeck %s package." % info["version"]
+        if not have("pkexec"):
+            return False, "pkexec is missing: install %s by hand." % path
+        try:
+            r = subprocess.run(["pkexec", "apt-get", "install", "-y", path],
+                               capture_output=True, text=True, timeout=600)
+            if r.returncode in (126, 127):
+                return False, "Update cancelled."
+            if r.returncode != 0:
+                last = (r.stderr or r.stdout or "").strip().splitlines()
+                return False, "Install failed: " + (last[-1][:120] if last else "unknown error")
+            return True, "GlassDeck %s installed." % info["version"]
+        except (OSError, subprocess.SubprocessError):
+            return False, "Couldn't start the installer."
+        finally:
+            try:
+                os.remove(path)
+            except OSError:
+                pass

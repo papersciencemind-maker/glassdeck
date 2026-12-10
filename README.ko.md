@@ -14,7 +14,7 @@
 [최신 릴리스](https://github.com/papersciencemind-maker/glassdeck/releases/latest)에서 `.deb` 파일을 내려받아 설치합니다.
 
 ```bash
-sudo apt install ./glassdeck_1.10.1_all.deb
+sudo apt install ./glassdeck_1.11.0_all.deb
 ```
 
 그런 다음 마우스 포인터를 화면 오른쪽 위 모서리로 옮기거나, 패널의 GlassDeck 아이콘을 클릭하면 열립니다.
@@ -54,10 +54,12 @@ macOS Ventura / Sonoma / Sequoia를 기준으로 한 비교입니다.
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb 생성
-sudo apt install ./dist/glassdeck_1.10.1_all.deb
+sudo apt install ./dist/glassdeck_1.11.0_all.deb
 ```
 
 패키지는 `/usr/lib/glassdeck`에 설치되고 `/usr/bin/glassdeck` 명령을 제공하며, `/etc/xdg/autostart`를 통해 로그인할 때 실행됩니다. 제거는 `sudo apt remove glassdeck`. 색상 필터가 켜져 있다면 먼저 끄세요(또는 *시스템 설정 › 확장* 에서 *GlassDeck Color Filters* 를 끄세요). 그렇지 않으면 필터가 그대로 남습니다.
+
+**업데이트:** 직접 설치한 `.deb`는 업데이트 관리자가 알지 못하므로, GlassDeck가 하루에 한 번 GitHub를 확인합니다. 새 버전이 나오면 패널 맨 아래에 **Update available** 막대가 나타납니다. 누르면 GlassDeck가 새 `.deb`를 내려받아 확인하고(GitHub의 SHA-256, 패키지 이름과 버전), 비밀번호를 물은 뒤 설치하고 새 버전으로 다시 시작합니다. **×**를 누르면 다음 버전까지 막대를 숨깁니다. *Edit GlassDeck… › Updates*에 **Check Now** 버튼과 매일 확인을 끄는 스위치가 있습니다. 확인할 때 개인 정보는 보내지 않지만 GitHub에는 IP 주소가 보입니다. (1.11 이전 버전은 확인하지 않으므로 한 번은 직접 업데이트해 주세요.)
 
 패키지 없이 내 사용자 계정에만 설치할 수도 있습니다.
 

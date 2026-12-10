@@ -44,6 +44,7 @@ DEFAULTS = {
     "accent": "#0a84ff",         # macOS system blue
     "modules": list(SECTIONS),   # order of the movable modules
     "hidden": [],                # section / item ids that are switched off
+    "check_updates": True,       # ask GitHub once a day for a newer release
     "config_version": 2,
 }
 

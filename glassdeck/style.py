@@ -114,6 +114,7 @@ window.glassdeck, window.glassdeck-indicator { background: transparent; }
 }
 .glassdeck switch image { color: transparent; -gtk-icon-shadow: none; }
 .glassdeck switch:checked { background-color: %(accent)s; }
+.glassdeck label.accent { color: %(accent)s; font-weight: bold; }
 .glassdeck switch slider {
     background-color: #ffffff; border: none; border-radius: 999px;
     min-width: 18px; min-height: 18px; margin: 1px; box-shadow: 0 1px 2px rgba(0,0,0,0.3);

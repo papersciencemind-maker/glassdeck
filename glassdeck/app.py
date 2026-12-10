@@ -11,7 +11,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 
 from . import __version__
 from .config import EXPERIMENTAL, Config, MODES, TRIGGERS
-from .backends import ColorFilter, ScreenLock, X11Windows
+from .backends import ColorFilter, ScreenLock, Updates, X11Windows, in_thread, spawn
 from .bridge import Bridge, sync_user_extension, USER_EXT_DIR
 from .panel import Panel
 
@@ -215,7 +215,66 @@ class GlassDeckApp(Gtk.Application):
         self._sync_tray()
         self.config.connect(self._config_changed)
         self._watch_for_upgrade()
+        self._watch_for_updates()
         ColorFilter.sync_extension()
+
+    # ------------------------------------------------------- update check
+    def _watch_for_updates(self):
+        """A .deb installed by hand gets no updates from the Update Manager,
+        so look for a newer release ourselves: shortly after login, then
+        hourly (Updates.check only really asks GitHub once a day)."""
+        self.update_info = Updates.cached(__version__)  # known from an earlier check
+        self.update_error = False
+        self.update_installing = False
+        self._update_busy = False
+        self.panel.sync_update()
+        GLib.timeout_add_seconds(90, lambda: (self.check_updates(), False)[1])
+        GLib.timeout_add_seconds(3600, lambda: (self.check_updates(), True)[1])
+
+    def check_updates(self, force=False):
+        """force=True: the Check Now button (asks GitHub right away, no
+        notification - the answer is shown in Settings)."""
+        if self._update_busy or not (force or self.config["check_updates"]):
+            return
+        self._update_busy = True
+        self.update_error = False
+
+        def work():
+            return Updates.check(__version__, force=force)
+
+        def got(res):
+            self._update_busy = False
+            if isinstance(res, Exception):
+                self.update_error = True
+            else:
+                self.update_info = res
+            self.panel.sync_update()
+        in_thread(work, got)
+
+    def start_update(self):
+        """The update bar / Update Now: download the new .deb and install it
+        (Mint asks for the password). The upgrade watcher then restarts us."""
+        info = self.update_info
+        if not info or self.update_installing:
+            return
+        self.update_installing = True
+        self.panel.hide_panel()     # the password dialog needs the keyboard
+        self.panel.sync_update()
+        notify = lambda title, body: spawn(["notify-send", "-a", "GlassDeck", "-i", "glassdeck",
+                                            title, body])
+        notify("Updating GlassDeck", "Downloading %s…" % info["version"])
+
+        def done(res):
+            self.update_installing = False
+            ok, msg = (False, "Update failed.") if isinstance(res, Exception) else res
+            if ok:
+                self.update_info = None
+                notify("GlassDeck updated", msg + " Restarting…")
+                self._check_upgrade()       # restart into the new version now
+            else:
+                notify("GlassDeck update", msg)
+            self.panel.sync_update()
+        in_thread(Updates.install, done, info, __version__)
 
     # ------------------------------------------------------- self-upgrade
     def _watch_for_upgrade(self):

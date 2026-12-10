@@ -14,7 +14,7 @@
 从[最新版本](https://github.com/papersciencemind-maker/glassdeck/releases/latest)下载 `.deb` 并安装：
 
 ```bash
-sudo apt install ./glassdeck_1.10.1_all.deb
+sudo apt install ./glassdeck_1.11.0_all.deb
 ```
 
 然后把鼠标指针移到屏幕右上角，或点击面板上的 GlassDeck 图标即可打开。
@@ -54,10 +54,12 @@ sudo apt install ./glassdeck_1.10.1_all.deb
 
 ```bash
 ./packaging/build-deb.sh                      # 生成 dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.10.1_all.deb
+sudo apt install ./dist/glassdeck_1.11.0_all.deb
 ```
 
 软件包安装到 `/usr/lib/glassdeck`，提供 `/usr/bin/glassdeck` 命令，并通过 `/etc/xdg/autostart` 在登录时启动。卸载：`sudo apt remove glassdeck`。如果色彩滤镜已开启，请先关闭（或在 *系统设置 › 扩展* 中停用 *GlassDeck Color Filters*），否则屏幕会一直保持滤镜效果。
+
+**更新：** 手动安装的 `.deb` 不在更新管理器的管理范围内，所以 GlassDeck 每天检查一次 GitHub。有新版本时，面板底部会出现 **Update available** 横条：点击后 GlassDeck 会下载新的 `.deb`，进行校验（GitHub 的 SHA-256、包名和版本），询问密码后安装，并以新版本重启。点 **×** 可隐藏横条，直到下一个版本。*Edit GlassDeck… › Updates* 中有 **Check Now** 按钮和关闭每日检查的开关。检查时不会发送任何个人数据，但 GitHub 能看到你的 IP 地址。（1.11 之前的版本不会检查，需要手动更新一次。）
 
 也可以不用软件包，只为当前用户安装：
 

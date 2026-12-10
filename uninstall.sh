@@ -13,7 +13,7 @@ Gio.Settings.sync()
 PY
   rm -rf "$HOME/.local/share/cinnamon/extensions/grayscale@glassdeck"
 fi
-rm -rf "$HOME/.local/share/glassdeck"
+rm -rf "$HOME/.local/share/glassdeck" "$HOME/.cache/glassdeck"
 rm -f "$HOME/.local/bin/glassdeck" \
       "$HOME/.local/share/applications/glassdeck.desktop" \
       "$HOME/.config/autostart/glassdeck.desktop" \

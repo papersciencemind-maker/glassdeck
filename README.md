@@ -14,7 +14,7 @@ A macOS-style Control Center for **Linux Mint (Cinnamon, X11)**. Written in Pyth
 Download the `.deb` from the [latest release](https://github.com/papersciencemind-maker/glassdeck/releases/latest) and install it:
 
 ```bash
-sudo apt install ./glassdeck_1.10.1_all.deb
+sudo apt install ./glassdeck_1.11.0_all.deb
 ```
 
 Then move the pointer into the top-right corner of the screen, or click the GlassDeck icon in the panel.
@@ -54,10 +54,12 @@ From the release `.deb` (system-wide), see [Install](#install) above. To build t
 
 ```bash
 ./packaging/build-deb.sh                      # writes dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.10.1_all.deb
+sudo apt install ./dist/glassdeck_1.11.0_all.deb
 ```
 
 The package installs to `/usr/lib/glassdeck`, provides `/usr/bin/glassdeck`, and starts at login via `/etc/xdg/autostart`. Remove it with `sudo apt remove glassdeck`. If a Color Filter is on, turn it off first (or disable *GlassDeck Color Filters* in *System Settings › Extensions*): the screen would otherwise stay filtered.
+
+**Updates:** a `.deb` installed by hand isn't known to the Update Manager, so GlassDeck checks GitHub once a day. When a new version is out, an **Update available** bar appears at the bottom of the panel: click it and GlassDeck downloads the new `.deb`, checks it (SHA-256 from GitHub, package name and version), installs it after asking for your password, and restarts into it. The **×** hides the bar until the next version. *Edit GlassDeck… › Updates* has **Check Now** and a switch to turn the daily check off. The check sends no personal data, but GitHub does see your IP address. (Versions before 1.11 don't check, so update those by hand once.)
 
 Or install for your user only, without a package:
 

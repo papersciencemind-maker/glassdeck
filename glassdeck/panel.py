@@ -12,6 +12,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
+from . import __version__
 from . import backends as be
 from . import style
 from . import widgets as w
@@ -343,6 +344,39 @@ class Panel(Gtk.Window):
         gear.connect("clicked", lambda *_: self.open_page("settings"))
         foot.pack_end(gear, False, False, 0)
         box.pack_start(foot, False, False, 0)
+
+        # --- "Update available" bar (only when a newer release exists)
+        self.update_bar = Gtk.Box(spacing=4)
+        w.add_class(self.update_bar, "tile")
+        ub = Gtk.Button()
+        ub.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(ub, "flat-row")
+        ubox = Gtk.Box(spacing=10)
+        ubox.pack_start(w.image(("software-update-available-symbolic",
+                                 "system-software-update-symbolic"), 16), False, False, 0)
+        utexts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.update_bar_title = w.label("Update available", "title")
+        w.add_class(self.update_bar_title, "accent")
+        self.update_bar_sub = w.label("", "subtitle")
+        utexts.pack_start(self.update_bar_title, False, False, 0)
+        utexts.pack_start(self.update_bar_sub, False, False, 0)
+        ubox.pack_start(utexts, True, True, 0)
+        ub.add(ubox)
+        ub.connect("clicked", lambda *_: self.app.start_update())
+        self.update_bar_btn = ub
+        self.update_bar.pack_start(ub, True, True, 0)
+        close = Gtk.Button()
+        close.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(close, "icon-btn")
+        close.add(w.image(("window-close-symbolic",), 12))
+        close.set_tooltip_text("Hide until the next version")
+        close.set_valign(Gtk.Align.CENTER)
+        close.connect("clicked", self._dismiss_update)
+        self.update_bar.pack_end(close, False, False, 0)
+        self.update_bar.show_all()
+        self.update_bar.set_no_show_all(True)
+        self.update_bar.hide()
+        box.pack_start(self.update_bar, False, False, 0)
 
         self.sections = {"display": self.bright_tile, "sound": self.sound_tile,
                          "microphone": self.mic_tile, "media": self.np_tile,
@@ -791,6 +825,24 @@ class Panel(Gtk.Window):
         self.clash.set_no_show_all(True)
         page.pack_start(self.clash, False, False, 0)
 
+        # updates: a hand-installed .deb gets none from the Update Manager
+        section("Updates")
+        self.sw_updates = switch_row("Check for updates daily", cfg["check_updates"],
+                                     lambda st: cfg.set("check_updates", st))
+        urow = Gtk.Box(spacing=8)
+        self.update_label = w.label("", "subtitle", ellipsize=False)
+        self.update_label.set_line_wrap(True)
+        self.update_label.set_max_width_chars(28)
+        urow.pack_start(self.update_label, True, True, 0)
+        self.update_btn = Gtk.Button()
+        self.update_btn.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(self.update_btn, "pill")
+        self.update_btn_label = w.label("Check Now", xalign=0.5)
+        self.update_btn.add(self.update_btn_label)
+        self.update_btn.connect("clicked", self._update_clicked)
+        urow.pack_end(self.update_btn, False, False, 0)
+        page.pack_start(urow, False, False, 0)
+
         page.pack_start(Gtk.Separator(), False, False, 0)
         quit_btn = Gtk.Button()
         quit_btn.set_relief(Gtk.ReliefStyle.NONE)
@@ -807,10 +859,60 @@ class Panel(Gtk.Window):
             self.hide_panel()
             be.spawn(["xdg-open", folder])
 
+    def _update_clicked(self, *_):
+        if getattr(self.app, "update_info", None):
+            self.app.start_update()
+            return
+        self.app.check_updates(force=True)
+        self.sync_update()
+
+    def _dismiss_update(self, *_):
+        info = getattr(self.app, "update_info", None)
+        if info:
+            be.Updates.dismiss(info["version"])
+        self.sync_update()
+
+    def sync_update(self):
+        """Bottom bar + Settings row: is there a newer GlassDeck?"""
+        if not hasattr(self, "update_label"):
+            return
+        info = getattr(self.app, "update_info", None)
+        busy = getattr(self.app, "_update_busy", False)
+        installing = getattr(self.app, "update_installing", False)
+        bar = bool(info) and not be.Updates.dismissed(info["version"])
+        if bar:
+            self.update_bar_title.set_text("Updating…" if installing else "Update available")
+            self.update_bar_sub.set_text("GlassDeck %s · click to install" % info["version"])
+            self.update_bar_btn.set_sensitive(not installing)
+        if bar != self.update_bar.get_visible():
+            self.update_bar.set_visible(bar)
+            self._fit()
+        if info:
+            self.update_label.set_text("GlassDeck %s is available (you have %s)."
+                                       % (info["version"], __version__))
+            self.update_btn_label.set_text("Updating…" if installing else "Update Now")
+            self.update_btn.set_sensitive(not installing)
+            return
+        else:
+            if busy:
+                text = "Checking…"
+            elif getattr(self.app, "update_error", False):
+                text = "Couldn't reach GitHub. You have %s." % __version__
+            elif be.Updates.state().get("checked"):
+                text = "GlassDeck %s is up to date." % __version__
+            else:
+                text = "GlassDeck %s" % __version__
+            self.update_label.set_text(text)
+            self.update_btn_label.set_text("Check Now")
+        self.update_btn.set_sensitive(not busy)
+
     def _sync_settings(self):
         cfg = self.config
         if not hasattr(self, "seg_mode"):
             return
+        self.sync_update()
+        if self.sw_updates.get_active() != cfg["check_updates"]:
+            self.sw_updates.set_active(cfg["check_updates"])
         bridge = getattr(self.app, "bridge", None)
         names = bridge.connected_browsers() if bridge else []
         if names:

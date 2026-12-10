@@ -14,7 +14,7 @@ Control Center kiểu macOS cho **Linux Mint (Cinnamon, X11)**. Viết bằng Py
 Tải file `.deb` ở [bản phát hành mới nhất](https://github.com/papersciencemind-maker/glassdeck/releases/latest) rồi cài:
 
 ```bash
-sudo apt install ./glassdeck_1.10.1_all.deb
+sudo apt install ./glassdeck_1.11.0_all.deb
 ```
 
 Sau đó đưa chuột vào góc trên bên phải màn hình, hoặc bấm icon GlassDeck trên panel.
@@ -54,10 +54,12 @@ Cài từ file `.deb` của bản phát hành (cho toàn hệ thống): xem mụ
 
 ```bash
 ./packaging/build-deb.sh                      # tạo dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.10.1_all.deb
+sudo apt install ./dist/glassdeck_1.11.0_all.deb
 ```
 
 Gói cài vào `/usr/lib/glassdeck`, có lệnh `/usr/bin/glassdeck`, và tự mở khi đăng nhập qua `/etc/xdg/autostart`. Gỡ bằng `sudo apt remove glassdeck`. Nếu đang bật bộ lọc màu, hãy tắt trước (hoặc tắt *GlassDeck Color Filters* trong *System Settings › Extensions*), nếu không màn hình sẽ vẫn bị lọc màu.
+
+**Cập nhật:** Update Manager không biết tới file `.deb` cài tay, nên GlassDeck tự hỏi GitHub mỗi ngày một lần. Khi có bản mới, một dòng **Update available** hiện ở dưới cùng panel: bấm vào là GlassDeck tải file `.deb` mới, kiểm tra (mã SHA-256 từ GitHub, tên gói và phiên bản), cài sau khi hỏi mật khẩu, rồi tự khởi động lại vào bản mới. Nút **×** ẩn dòng này cho tới bản kế tiếp. Trong *Edit GlassDeck… › Updates* có nút **Check Now** và công tắc tắt việc kiểm tra hằng ngày. Việc kiểm tra không gửi dữ liệu cá nhân nào, nhưng GitHub sẽ thấy địa chỉ IP của bạn. (Các bản trước 1.11 chưa có tính năng này, nên cần cập nhật tay một lần.)
 
 Hoặc cài riêng cho tài khoản của bạn, không cần gói:
 
