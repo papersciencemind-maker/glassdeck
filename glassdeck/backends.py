@@ -126,9 +126,11 @@ class WiFi:
 
     @staticmethod
     def networks(rescan=True):
+        """rescan=False: what NetworkManager already knows, instantly ("auto"
+        would block ~4 s rescanning whenever the last scan is 30 s old)."""
         rc, out = run(["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY",
                        "dev", "wifi", "list", "--rescan",
-                       "yes" if rescan else "auto"], timeout=15)
+                       "yes" if rescan else "no"], timeout=15)
         known = set(WiFi.known())
         best = {}
         for line in out.splitlines():
@@ -1059,13 +1061,35 @@ class Screenshot:
             n += 1
         return path
 
+    # Cinnamon's screenshot shortcuts -> (kind, clipboard only)
+    KEYS = {"screenshot": ("screen", False), "screenshot-clip": ("screen", True),
+            "window-screenshot": ("window", False), "window-screenshot-clip": ("window", True),
+            "area-screenshot": ("area", False), "area-screenshot-clip": ("area", True)}
+
     @classmethod
-    def capture(cls, kind, done):
+    def shortcuts(cls):
+        """-> [(accelerator, kind, clip_only)] from Cinnamon's keyboard settings."""
+        out = []
+        schema = "org.cinnamon.desktop.keybindings.media-keys"
+        src = Gio.SettingsSchemaSource.get_default()
+        if src is None or src.lookup(schema, True) is None:
+            return [("Print", "screen", False), ("<Shift>Print", "area", False),
+                    ("<Alt>Print", "window", False)]
+        settings = Gio.Settings.new(schema)
+        keys = settings.props.settings_schema.list_keys()
+        for key, (kind, clip) in cls.KEYS.items():
+            if key in keys:
+                for accel in settings.get_strv(key):
+                    out.append((accel, kind, clip))
+        return out
+
+    @classmethod
+    def capture(cls, kind, done, path=None):
         """kind: 'screen' | 'window' | 'area'. Calls done(path or None)."""
         bus = cls._bus()
         if bus is None:
             return done(None)
-        path = cls.new_path()
+        path = path or cls.new_path()
 
         def call(method, args, sig, cb):
             bus.call(cls.NAME, cls.PATH, cls.NAME, method, args, GLib.VariantType.new(sig),

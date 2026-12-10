@@ -654,7 +654,7 @@ class Panel(Gtk.Window):
         # let the panel fade out first so it isn't in the picture
         GLib.timeout_add(350, lambda: (be.Screenshot.capture(kind, self._shot_done), False)[1])
 
-    def _shot_done(self, path):
+    def _shot_done(self, path, clip_only=False):
         if not path:
             return
         try:
@@ -664,6 +664,14 @@ class Panel(Gtk.Window):
             clip.store()
         except GLib.Error:
             pass
+        if clip_only:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            be.spawn(["notify-send", "-a", "GlassDeck", "-i", "camera-photo", "Screenshot copied",
+                      "Copied to the clipboard"])
+            return
         be.spawn(["notify-send", "-a", "GlassDeck", "-i", path, "Screenshot saved",
                   os.path.basename(path) + " · copied to the clipboard"])
 
@@ -893,7 +901,15 @@ class Panel(Gtk.Window):
         """Show the cached scan at once, optionally follow with a fresh scan."""
         page = self.wifi_page
         if not quiet:
-            self._fill(page, [], "Searching…")
+            # show the network we're on straight away; the list follows
+            wi = getattr(self, "_last_wifi", None) or {}
+            if wi.get("enabled") and wi.get("ssid"):
+                net = {"ssid": wi["ssid"], "active": True, "secure": False, "known": True}
+                self._fill(page, [w.ListRow(("network-wireless-signal-excellent-symbolic",
+                                             "network-wireless-symbolic"), wi["ssid"],
+                                            lambda n=net: self._wifi_pick(n), active=True)])
+            else:
+                self._fill(page, [], "Searching…")
 
         def done(res):
             if isinstance(res, Exception):
@@ -1035,7 +1051,15 @@ class Panel(Gtk.Window):
     def _load_bt(self, quiet=False):
         page = self.bt_page
         if not quiet:
-            self._fill(page, [], "Loading devices…")
+            # connected devices straight away; the rest follows
+            bt = getattr(self, "_last_bt", None) or {}
+            conn = [d for d in bt.get("connected", []) if isinstance(d, dict)]
+            if bt.get("enabled") and conn:
+                self._fill(page, [w.ListRow(be.Bluetooth.icon_for(d), be.Bluetooth.describe(d),
+                                            lambda d=d: self._bt_pick(d), active=True)
+                                  for d in conn])
+            else:
+                self._fill(page, [], "Loading devices…")
 
         def done(res):
             if isinstance(res, Exception):
@@ -1383,6 +1407,7 @@ class Panel(Gtk.Window):
             return
         if "wifi" in st and "wifi" not in self._busy:
             wi = st["wifi"]
+            self._last_wifi = wi
             sub = "Off" if not wi["enabled"] else (wi["ssid"] or "Not connected")
             if wi.get("eth") and not wi["ssid"]:
                 sub = "Ethernet"
@@ -1391,6 +1416,7 @@ class Panel(Gtk.Window):
             self.wifi_row.update(wi["enabled"], sub)
         if "bt" in st and "bt" not in self._busy:
             bt = st["bt"]
+            self._last_bt = bt
             sub = "Off" if not bt["enabled"] else (
                 ", ".join(be.Bluetooth.describe(d) for d in bt["connected"]) or "On")
             self.bt_row.update(bt["enabled"], sub)
@@ -1624,7 +1650,46 @@ class Panel(Gtk.Window):
             return True
         return False
 
+    def _shot_key(self, event):
+        """While the panel is open it holds the keyboard (to close on outside
+        clicks and to take Wi-Fi passwords), so Cinnamon never sees Print
+        Screen. Match the user's own screenshot shortcuts here and take the
+        picture ourselves - with the panel in it, which is usually the point."""
+        def norm(mods):
+            # X reports Super as Mod4; accelerators say <Super>
+            if mods & Gdk.ModifierType.MOD4_MASK:
+                mods |= Gdk.ModifierType.SUPER_MASK
+            return int(mods & Gtk.accelerator_get_default_mod_mask())
+        if event.keyval in (Gdk.KEY_Escape, Gdk.KEY_Return, Gdk.KEY_Tab):
+            return False
+        state = norm(event.state)
+        keyval = Gdk.keyval_to_lower(event.keyval)
+        if keyval == Gdk.KEY_Sys_Req:   # Alt+Print arrives as SysRq
+            keyval = Gdk.KEY_Print
+        for accel, kind, clip in be.Screenshot.shortcuts():
+            key, mods = Gtk.accelerator_parse(accel)
+            if key and Gdk.keyval_to_lower(key) == keyval and norm(mods) == state:
+                self._shot_from_key(kind, clip)
+                return True
+        return False
+
+    def _shot_from_key(self, kind, clip):
+        path = None
+        if clip:
+            path = os.path.join(GLib.get_user_runtime_dir() or GLib.get_tmp_dir(),
+                                "glassdeck-shot-%d.png" % os.getpid())
+        if kind == "area":
+            self._ungrab()          # the selection needs the mouse
+
+        def done(p):
+            if kind == "area" and self.visible_now:
+                self._grab()
+            self._shot_done(p, clip)
+        be.Screenshot.capture(kind, done, path)
+
     def _on_key(self, _w, event):
+        if self._shot_key(event):
+            return True
         if event.keyval == Gdk.KEY_Escape:
             if self.stack.get_visible_child_name() != "main":
                 self.open_page("main")
