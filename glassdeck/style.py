@@ -89,12 +89,16 @@ window.glassdeck, window.glassdeck-indicator { background: transparent; }
 
 /* macOS-style thick slider */
 .glassdeck scale { padding: 0; margin: 0; }
+/* GTK moves the knob's centre from end to end of the trough's content box:
+   12px padding keeps the whole knob inside the rounded track, and the fill
+   reaches back out to the track's ends under the knob */
 .glassdeck scale trough {
-    min-height: 24px; border-radius: 12px; border: none;
+    min-height: 24px; border-radius: 12px; border: none; padding: 0 12px;
     background-color: %(track)s; box-shadow: none;
 }
 .glassdeck scale highlight {
     min-height: 24px; border-radius: 12px; background-color: %(fill)s; border: none;
+    margin: 0 -12px;
 }
 .glassdeck scale slider {
     min-width: 24px; min-height: 24px; margin: 0; border-radius: 12px;
@@ -104,6 +108,8 @@ window.glassdeck, window.glassdeck-indicator { background: transparent; }
 .glassdeck scale.small-scale trough, .glassdeck scale.small-scale highlight {
     min-height: 6px; border-radius: 3px;
 }
+.glassdeck scale.small-scale trough { padding: 0 9px; }
+.glassdeck scale.small-scale highlight { margin: 0 -9px; }
 .glassdeck scale.small-scale highlight { background-color: %(accent)s; }
 .glassdeck scale.small-scale slider { min-width: 18px; min-height: 18px; margin: -6px 0; }
 .glassdeck .slider-icon { color: %(fill_icon)s; -gtk-icon-shadow: none; }
