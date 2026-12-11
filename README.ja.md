@@ -14,7 +14,7 @@
 [最新リリース](https://github.com/papersciencemind-maker/glassdeck/releases/latest) から `.deb` をダウンロードしてインストールします。
 
 ```bash
-sudo apt install ./glassdeck_1.11.0_all.deb
+sudo apt install ./glassdeck_1.12.0_all.deb
 ```
 
 マウスポインタを画面の右上隅に移動するか、パネルの GlassDeck アイコンをクリックすると開きます。
@@ -39,6 +39,7 @@ macOS Ventura / Sonoma / Sequoia をもとにした比較です。
 | フルスクリーンの動画やゲーム中はホットコーナーが反応しない | 同じです（設定でオフにできます） |
 | 再生中の項目：アートワーク、曲名、再生ボタン | MPRIS 経由（Spotify、Chrome、Brave、Firefox、VLC、Rhythmbox など）。クリックで再生中のアプリへ移動 |
 | アクセシビリティ：カラーフィルタ（グレイスケール、色覚補正） | **Color Filters** タイル：書き物や読書のための紙のような白黒画面、または赤緑・青黄の色覚特性に合わせた色補正。[Color Filters](#color-filters) を参照 |
+| 画面ミラーリング、外部ディスプレイ | **Displays** タイル（または Display の ›）：*Laptop Screen Only*、*Duplicate*、*Extend*、*Second Screen Only*。[Displays](#displays) を参照 |
 | その他：キーボードの明るさ、バッテリーなど | キーボードバックライト、Keep Awake（スリープ防止）、スクリーンショット、画面ロック、バッテリー残量 |
 | 外側クリックまたは Esc で閉じる。フェードとスライドのアニメーション | 同じです |
 
@@ -54,7 +55,7 @@ macOS Ventura / Sonoma / Sequoia をもとにした比較です。
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb を作成
-sudo apt install ./dist/glassdeck_1.11.0_all.deb
+sudo apt install ./dist/glassdeck_1.12.0_all.deb
 ```
 
 パッケージは `/usr/lib/glassdeck` にインストールされ、`/usr/bin/glassdeck` コマンドを提供し、`/etc/xdg/autostart` によりログイン時に起動します。削除は `sudo apt remove glassdeck`。カラーフィルタがオンの場合は先にオフにしてください（または *システム設定 › エクステンション* で *GlassDeck Color Filters* を無効にします）。そうしないとフィルタがかかったままになります。
@@ -101,7 +102,7 @@ glassdeck --quit
 - パネルアイコンの表示／非表示
 - ログイン時に起動
 - フルスクリーンのアプリ使用中はコーナーを無視
-- **Edit Controls…**：各タイル（Airplane Mode、Focus、Dark Mode、Night Light、Keyboard Brightness、Keep Awake、Color Filters、Screenshot、Lock Screen、Battery）の表示／非表示と、モジュール（Display、Sound、Microphone、Now Playing、Quick actions）の並べ替え。リセットボタン付き。
+- **Edit Controls…**：各タイル（Airplane Mode、Focus、Dark Mode、Night Light、Keyboard Brightness、Keep Awake、Color Filters、Displays、Screenshot、Lock Screen、Battery）の表示／非表示と、モジュール（Display、Sound、Microphone、Now Playing、Quick actions）の並べ替え。リセットボタン付き。
 
 パネルを開いている間は、システムのイベントに合わせてすべてがすぐに更新されます（音量キー、ヘッドフォンの接続、Bluetooth の接続、曲の変更など）。定期的なポーリングはしません。パネルを閉じると監視プロセス（`pactl subscribe`、`nmcli monitor`、`rfkill event`）も止まります。
 
@@ -141,6 +142,17 @@ Grayscale は画面全体を白黒にします。目を引きつけるのは色�
 設定は `~/.config/glassdeck/config.json` に保存され、`corner_size`、`accent`、`show_dwell_indicator` も含まれます。
 
 リソース使用量：メモリ約 60〜75 MB、アイドル時の CPU はほぼ 0%。
+
+### Displays
+
+外部モニターやプロジェクターをつないだときに使います（Windows の Win+P と同じ）。**Displays** タイル（または *Display* の **›**）をクリックして選びます。
+
+- **Laptop Screen Only**：ほかの画面をオフにします。
+- **Duplicate**：すべての画面に同じ内容を、共通で使える最大の解像度で表示します。プレゼン向けです。
+- **Extend**：もう一つの画面をノートパソコンの右側に広がるデスクトップとして使います。
+- **Second Screen Only**：ノートパソコンの画面をオフにします。
+
+その後 Cinnamon が *Keep these display settings?* と確認します。答えないと数秒で元に戻るので、映らないプロジェクターで操作できなくなることはありません。選択はモニターごとに記憶されます。配置や解像度の変更は、ページ下部の **Display Settings…** から行えます。
 
 ## 5. ブラウザ拡張機能：再生中のタブへ移動
 

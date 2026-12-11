@@ -1140,6 +1140,174 @@ def open_settings(panel=None):
     return False
 
 
+# ------------------------------------------------------- external displays
+class Displays:
+    """Laptop screen / Duplicate / Extend / External only, like Windows' Win+P.
+
+    Talks to Muffin's DisplayConfig (the API Cinnamon's own Display settings
+    use). A change is applied persistently, so Muffin remembers it for this
+    set of screens and Cinnamon asks "Keep these display settings?", which
+    reverts by itself if the new picture never shows up (a dead projector)."""
+    NAME = "org.cinnamon.Muffin.DisplayConfig"
+    PATH = "/org/cinnamon/Muffin/DisplayConfig"
+    MODES = (
+        ("builtin", "Laptop Screen Only", "Turn the other screens off"),
+        ("mirror", "Duplicate", "Show the same picture on every screen"),
+        ("extend", "Extend", "Spread the desktop across the screens"),
+        ("external", "Second Screen Only", "Turn the laptop screen off"),
+    )
+
+    @classmethod
+    def _call(cls, method, args=None):
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        return bus.call_sync(cls.NAME, cls.PATH, cls.NAME, method, args, None,
+                             Gio.DBusCallFlags.NONE, 5000, None).unpack()
+
+    @classmethod
+    def state(cls):
+        try:
+            return cls._call("GetCurrentState")
+        except GLib.Error:
+            return None
+
+    @staticmethod
+    def screens(state):
+        """[(spec, name, builtin, modes)] for every connected monitor."""
+        out = []
+        for spec, modes, props in state[1]:
+            builtin = bool(props.get("is-builtin"))
+            name = props.get("display-name") or spec[0]
+            out.append((tuple(spec), name, builtin, modes))
+        return out
+
+    @classmethod
+    def current(cls, state):
+        """Which of MODES the screens are in now (None: one screen only)."""
+        scr = cls.screens(state)
+        if len(scr) < 2:
+            return None
+        builtin = {s[0] for s in scr if s[2]}
+        logical = state[2]
+        shown = {tuple(m) for lm in logical for m in lm[5]}
+        if builtin and not (builtin & shown):
+            return "external"
+        if any(len(lm[5]) > 1 for lm in logical):
+            return "mirror"
+        if len(logical) > 1:
+            return "extend"
+        return "builtin" if builtin & shown else "external"
+
+    @staticmethod
+    def _best(modes, size=None):
+        """The mode to use: the preferred one, else the current, else the
+        largest; with size, the fastest mode of exactly that size."""
+        if size:
+            same = [m for m in modes if (m[1], m[2]) == size]
+            return max(same, key=lambda m: (bool(m[6].get("is-preferred")), m[3]),
+                       default=None)
+        for flag in ("is-preferred", "is-current"):
+            for m in modes:
+                if m[6].get(flag):
+                    return m
+        return max(modes, key=lambda m: (m[1] * m[2], m[3]))
+
+    @staticmethod
+    def _scale(state, modes, own=False):
+        """The scale for the chosen modes: the one in use now, or with own
+        the screens' own preferred scale (a 1080p projector shouldn't get
+        the 200% of a HiDPI laptop); 1.0 when a mode can't do it."""
+        want = state[2][0][2] if state[2] else 1.0
+        if own:
+            want = min(m[4] for m in modes) or 1.0
+        for s in (want, 1.0):
+            picks = [min(m[5], key=lambda x: abs(x - s)) for m in modes]
+            if all(abs(p - s) < 0.01 for p in picks):
+                return picks[0]
+        return 1.0
+
+    @classmethod
+    def plans(cls, state, mode):
+        """Candidate logical-monitor layouts for mode (the layout width of a
+        screen depends on Muffin's layout mode, so offer both and let Muffin's
+        verify pick)."""
+        scr = cls.screens(state)
+        inner = [s for s in scr if s[2]]
+        outer = [s for s in scr if not s[2]]
+        if not outer or not scr:
+            return []
+        if not inner:           # desktop with two monitors: the first one leads
+            inner, outer = [outer[0]], outer[1:]
+        if mode == "mirror":
+            sizes = None
+            for s in scr:
+                have = {(m[1], m[2]) for m in s[3]}
+                sizes = have if sizes is None else sizes & have
+            if not sizes:
+                return []
+            size = max(sizes, key=lambda wh: (wh[0] * wh[1], wh[0]))
+            picks = [(s, cls._best(s[3], size)) for s in scr]
+            scale = cls._scale(state, [m for _, m in picks], own=True)
+            mons = [(s[0][0], m[0], {}) for s, m in picks]
+            return [[(0, 0, scale, 0, True, mons)]]
+        if mode == "builtin":
+            use = inner[:1]
+        elif mode == "external":
+            use = outer
+        else:
+            use = inner[:1] + outer
+        picks = [(s, cls._best(s[3])) for s in use]
+        scale = cls._scale(state, [m for _, m in picks], own=mode == "external")
+        out = []
+        for divide in (True, False):
+            x, lms = 0, []
+            for i, (s, m) in enumerate(picks):
+                lms.append((x, 0, scale, 0, i == 0, [(s[0][0], m[0], {})]))
+                x += int(round(m[1] / scale)) if divide else m[1]
+            if lms not in out:
+                out.append(lms)
+        return out
+
+    @classmethod
+    def apply(cls, mode):
+        """Switch to mode. Returns None when done, else a short reason."""
+        state = cls.state()
+        if not state:
+            return "Display settings are not available."
+        plans = cls.plans(state, mode)
+        if not plans:
+            return ("Connect a second screen first." if len(cls.screens(state)) < 2
+                    else "These screens have no size in common.")
+        props = {}
+        if "layout-mode" in state[3] and state[3].get("supports-changing-layout-mode"):
+            props["layout-mode"] = GLib.Variant("u", state[3]["layout-mode"])
+        err = None
+        for lms in plans:
+            arg = GLib.Variant("(uua(iiduba(ssa{sv}))a{sv})", (state[0], 0, lms, props))
+            try:
+                cls._call("ApplyMonitorsConfig", arg)          # 0 = verify only
+            except GLib.Error as e:
+                err = e.message
+                continue
+            try:
+                cls._call("ApplyMonitorsConfig", GLib.Variant(
+                    "(uua(iiduba(ssa{sv}))a{sv})", (state[0], 2, lms, props)))
+                return None
+            except GLib.Error as e:
+                return e.message.split(":")[-1].strip() or "Couldn't change the displays."
+        return (err or "").split(":")[-1].strip() or "Couldn't change the displays."
+
+    @classmethod
+    def watch(cls, callback):
+        """callback() whenever a screen is plugged in, removed or changed."""
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            return bus.signal_subscribe(cls.NAME, cls.NAME, "MonitorsChanged", cls.PATH,
+                                        None, Gio.DBusSignalFlags.NONE,
+                                        lambda *a: callback())
+        except GLib.Error:
+            return 0
+
+
 # ----------------------------------------------- Cinnamon hot-corner clash
 class ScreenLock:
     """Tracks whether the Cinnamon lock screen / screensaver is up.

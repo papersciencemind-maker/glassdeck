@@ -14,7 +14,7 @@ A macOS-style Control Center for **Linux Mint (Cinnamon, X11)**. Written in Pyth
 Download the `.deb` from the [latest release](https://github.com/papersciencemind-maker/glassdeck/releases/latest) and install it:
 
 ```bash
-sudo apt install ./glassdeck_1.11.0_all.deb
+sudo apt install ./glassdeck_1.12.0_all.deb
 ```
 
 Then move the pointer into the top-right corner of the screen, or click the GlassDeck icon in the panel.
@@ -39,6 +39,7 @@ Summary based on macOS Ventura/Sonoma/Sequoia:
 | Hot corner doesn't fire over full-screen video or games | Same (can be turned off in settings) |
 | Now Playing: artwork, title, playback buttons | Read over MPRIS (Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox…). Click it to jump to the playing app |
 | Accessibility shortcut: Color Filters (Grayscale, color-blindness correction) | **Color Filters** tile: a paper-like black-and-white screen for writing and reading, or correction for red–green and blue–yellow color blindness. See [Color Filters](#color-filters) |
+| Display mirroring, external screens | **Displays** tile (or the › next to Display): *Laptop Screen Only*, *Duplicate*, *Extend*, *Second Screen Only*. See [Displays](#displays) |
 | Extra modules: keyboard brightness, battery… | Keyboard brightness, Keep Awake (Caffeine), Screenshot, Lock Screen, battery % |
 | Click outside or press Esc to close; fades and slides in | Same |
 
@@ -54,7 +55,7 @@ From the release `.deb` (system-wide), see [Install](#install) above. To build t
 
 ```bash
 ./packaging/build-deb.sh                      # writes dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.11.0_all.deb
+sudo apt install ./dist/glassdeck_1.12.0_all.deb
 ```
 
 The package installs to `/usr/lib/glassdeck`, provides `/usr/bin/glassdeck`, and starts at login via `/etc/xdg/autostart`. Remove it with `sudo apt remove glassdeck`. If a Color Filter is on, turn it off first (or disable *GlassDeck Color Filters* in *System Settings › Extensions*): the screen would otherwise stay filtered.
@@ -101,7 +102,7 @@ Settings live in the panel under **Edit GlassDeck…**:
 - show/hide the panel icon
 - start at login
 - ignore the corner while a full-screen app is active
-- **Edit Controls…**: show/hide each tile (Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Color Filters, Screenshot, Lock Screen, Battery) and reorder the modules (Display, Sound, Microphone, Now Playing, Quick actions). Includes a Reset button.
+- **Edit Controls…**: show/hide each tile (Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Color Filters, Displays, Screenshot, Lock Screen, Battery) and reorder the modules (Display, Sound, Microphone, Now Playing, Quick actions). Includes a Reset button.
 
 While the panel is open, everything updates live from system events: volume keys, plugging in headphones, Bluetooth connecting, the track changing… There's no periodic polling. When the panel closes, the watchers (`pactl subscribe`, `nmcli monitor`, `rfkill event`) stop too.
 
@@ -141,6 +142,17 @@ It's done by Cinnamon's compositor (a small Cinnamon extension GlassDeck install
 Config is stored in `~/.config/glassdeck/config.json`, which also has `corner_size`, `accent` and `show_dwell_indicator`.
 
 Resource use: about 60–75 MB RAM, and close to 0% CPU while idle.
+
+### Displays
+
+For an external monitor or a projector, like Windows' Win+P. Click the **Displays** tile (or the **›** next to *Display*) and pick:
+
+- **Laptop Screen Only**: the other screens are turned off.
+- **Duplicate**: the same picture everywhere, at the largest resolution all screens share. Use it for presenting.
+- **Extend**: the other screen becomes more desktop, to the right of the laptop screen.
+- **Second Screen Only**: the laptop screen is turned off.
+
+Cinnamon then asks *Keep these display settings?*. If you don't answer, it goes back by itself after a few seconds, so a projector that shows nothing can't leave you stuck. Cinnamon remembers the choice for that monitor. To place the screen elsewhere or change its resolution, use **Display Settings…** at the bottom of the page.
 
 ## 5. Browser extension: jump to the exact tab
 

@@ -14,7 +14,7 @@
 [최신 릴리스](https://github.com/papersciencemind-maker/glassdeck/releases/latest)에서 `.deb` 파일을 내려받아 설치합니다.
 
 ```bash
-sudo apt install ./glassdeck_1.11.0_all.deb
+sudo apt install ./glassdeck_1.12.0_all.deb
 ```
 
 그런 다음 마우스 포인터를 화면 오른쪽 위 모서리로 옮기거나, 패널의 GlassDeck 아이콘을 클릭하면 열립니다.
@@ -39,6 +39,7 @@ macOS Ventura / Sonoma / Sequoia를 기준으로 한 비교입니다.
 | 전체 화면 동영상·게임 중에는 핫 코너가 반응하지 않음 | 같습니다(설정에서 끌 수 있음) |
 | 지금 재생 중: 앨범 아트, 제목, 재생 버튼 | MPRIS로 읽습니다(Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox 등). 클릭하면 재생 중인 앱으로 이동 |
 | 손쉬운 사용: 색상 필터(회색조, 색각 보정) | **Color Filters** 타일: 글쓰기와 읽기를 위한 종이 같은 흑백 화면, 또는 적록·청황 색각 이상을 위한 색 보정. [Color Filters](#color-filters) 참고 |
+| 화면 미러링, 외부 디스플레이 | **Displays** 타일(또는 Display 옆의 ›): *Laptop Screen Only*, *Duplicate*, *Extend*, *Second Screen Only*. [Displays](#displays) 참고 |
 | 기타 모듈: 키보드 밝기, 배터리 등 | 키보드 백라이트, Keep Awake(잠자기 방지), 스크린샷, 화면 잠금, 배터리 잔량 |
 | 바깥을 클릭하거나 Esc로 닫기, 페이드·슬라이드 애니메이션 | 같습니다 |
 
@@ -54,7 +55,7 @@ macOS Ventura / Sonoma / Sequoia를 기준으로 한 비교입니다.
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb 생성
-sudo apt install ./dist/glassdeck_1.11.0_all.deb
+sudo apt install ./dist/glassdeck_1.12.0_all.deb
 ```
 
 패키지는 `/usr/lib/glassdeck`에 설치되고 `/usr/bin/glassdeck` 명령을 제공하며, `/etc/xdg/autostart`를 통해 로그인할 때 실행됩니다. 제거는 `sudo apt remove glassdeck`. 색상 필터가 켜져 있다면 먼저 끄세요(또는 *시스템 설정 › 확장* 에서 *GlassDeck Color Filters* 를 끄세요). 그렇지 않으면 필터가 그대로 남습니다.
@@ -101,7 +102,7 @@ glassdeck --quit
 - 패널 아이콘 표시/숨김
 - 로그인 시 실행
 - 전체 화면 앱 사용 중에는 모서리 무시
-- **Edit Controls…**: 각 타일(Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Color Filters, Screenshot, Lock Screen, Battery) 표시/숨김과 모듈(Display, Sound, Microphone, Now Playing, Quick actions) 순서 변경. 초기화 버튼 포함.
+- **Edit Controls…**: 각 타일(Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Color Filters, Displays, Screenshot, Lock Screen, Battery) 표시/숨김과 모듈(Display, Sound, Microphone, Now Playing, Quick actions) 순서 변경. 초기화 버튼 포함.
 
 패널이 열려 있는 동안에는 시스템 이벤트에 따라 모든 것이 바로 갱신됩니다. 음량 키, 헤드폰 연결, Bluetooth 연결, 곡 변경 등. 주기적으로 확인(폴링)하지 않습니다. 패널을 닫으면 감시 프로세스(`pactl subscribe`, `nmcli monitor`, `rfkill event`)도 멈춥니다.
 
@@ -141,6 +142,17 @@ Grayscale은 화면 전체를 흑백으로 바꿉니다. 눈길을 끄는 것은
 설정은 `~/.config/glassdeck/config.json`에 저장되며, `corner_size`, `accent`, `show_dwell_indicator`도 들어 있습니다.
 
 리소스 사용량: 메모리 약 60–75 MB, 유휴 시 CPU는 거의 0%.
+
+### Displays
+
+외부 모니터나 프로젝터를 연결할 때 씁니다(Windows의 Win+P와 같음). **Displays** 타일(또는 *Display* 옆의 **›**)을 누르고 고르세요.
+
+- **Laptop Screen Only**: 다른 화면을 끕니다.
+- **Duplicate**: 모든 화면에 같은 내용을, 모두 지원하는 가장 큰 해상도로 보여 줍니다. 발표할 때 좋습니다.
+- **Extend**: 다른 화면을 노트북 화면 오른쪽으로 이어지는 데스크톱으로 씁니다.
+- **Second Screen Only**: 노트북 화면을 끕니다.
+
+그러면 Cinnamon이 *Keep these display settings?* 라고 묻습니다. 답하지 않으면 몇 초 뒤 자동으로 되돌아가므로, 화면이 안 나오는 프로젝터 때문에 갇히는 일은 없습니다. Cinnamon은 모니터마다 선택을 기억합니다. 위치나 해상도를 바꾸려면 페이지 아래의 **Display Settings…**를 쓰세요.
 
 ## 5. 브라우저 확장: 재생 중인 탭으로 이동
 

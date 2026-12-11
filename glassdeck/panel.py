@@ -171,6 +171,10 @@ class Panel(Gtk.Window):
         self.stack.add_named(self._build_edit(), "edit")
         self.stack.add_named(self._build_shot(), "shot")
         self.stack.add_named(self._build_filters(), "filters")
+        self.stack.add_named(self._build_display(), "display")
+        be.Displays.watch(lambda: self.visible_now
+                          and self.stack.get_visible_child_name() == "display"
+                          and self._load_display())
         self._apply_layout()
 
         self.apply_style()
@@ -252,7 +256,7 @@ class Panel(Gtk.Window):
         # --- display + sound
         self.bright_tile = w.SliderTile("Display", ("display-brightness-symbolic",),
                                         self.set_brightness,
-                                        on_more=lambda: be.open_settings("display") and self.hide_panel())
+                                        on_more=lambda: self.open_page("display"))
         box.pack_start(self.bright_tile, False, False, 0)
         self.sound_tile = w.SliderTile("Sound", ("audio-volume-high-symbolic",),
                                        self._volume_changed, on_icon=self._toggle_mute,
@@ -316,6 +320,10 @@ class Panel(Gtk.Window):
         self.gray_tile.connect("button-press-event", lambda t, ev: (
             ev.button == 3 and (self.open_page("filters"), True)[1]))
         grid.pack_start(self.gray_tile, True, True, 0)
+        self.disp_tile = w.ActionTile(("video-display-symbolic", "preferences-desktop-display-symbolic"),
+                                      "Displays: Duplicate, Extend, Projector…",
+                                      lambda *_: self.open_page("display"))
+        grid.pack_start(self.disp_tile, True, True, 0)
         shot = w.ActionTile(("applets-screenshooter-symbolic", "camera-photo-symbolic"),
                             "Screenshot", self._screenshot)
         grid.pack_start(shot, True, True, 0)
@@ -384,13 +392,14 @@ class Panel(Gtk.Window):
         self.items = {"airplane": self.air_row, "focus": self.focus_tile,
                       "dark_mode": self.dark_tile, "night_light": self.night_tile,
                       "keyboard": self.kbd_tile, "caffeine": self.caf_tile,
-                      "grayscale": self.gray_tile,
+                      "grayscale": self.gray_tile, "displays": self.disp_tile,
                       "screenshot": self.shot_tile, "lock": self.lock_tile,
                       "battery": self.batt_box}
         # what this machine can do at all (independent of Edit Controls)
         self.avail = {"airplane": be.Airplane.available,
                       "night_light": be.NightLight.available,
                       "grayscale": be.ColorFilter.available,
+                      "displays": be.Displays.state() is not None,
                       "keyboard": be.Brightness.keyboard_available(),
                       "display": be.Brightness.screen_available(),
                       "sound": be.Sound.available,
@@ -425,7 +434,7 @@ class Panel(Gtk.Window):
             vis = on(mid)
             if mid == "actions":
                 vis = vis and any(on(x) for x in ("keyboard", "caffeine", "grayscale",
-                                                   "screenshot", "lock"))
+                                                   "displays", "screenshot", "lock"))
             elif mid == "media":
                 vis = vis and self.player_bus is not None
             self._show(wdg, vis)
@@ -682,6 +691,48 @@ class Panel(Gtk.Window):
             self._filter_set(strength=round(scale.get_value() / 5) * 5 / 100.0)
             return False
         self._filter_save = GLib.timeout_add(120, save)
+
+    def _build_display(self):
+        page = self._page("Displays", footer=("Display Settings…",
+                                               lambda: be.open_settings("display")))
+        page.status.set_line_wrap(True)
+        page.status.set_max_width_chars(40)
+        page.status.set_ellipsize(0)       # Pango.EllipsizeMode.NONE
+        self.display_page = page
+        return page
+
+    def _load_display(self):
+        state = be.Displays.state()
+        screens = be.Displays.screens(state) if state else []
+        cur = be.Displays.current(state) if state else None
+        many = len(screens) > 1
+        rows = []
+        for mode, title, sub in be.Displays.MODES:
+            sel = mode == cur
+            icon = {"builtin": "computer-symbolic", "mirror": "view-mirror-symbolic",
+                    "extend": "view-dual-symbolic", "external": "video-display-symbolic"}[mode]
+            rows.append(w.ListRow((icon, "video-display-symbolic"), title,
+                                  (lambda m=mode: self._display_pick(m)) if many else (lambda: None),
+                                  active=sel, trailing=("object-select-symbolic",) if sel else None,
+                                  subtitle=sub, dim=not many))
+        if not state:
+            status = "Display settings are not available."
+        elif not many:
+            status = "Only one screen is connected. Plug in a monitor or projector."
+        else:
+            status = "Connected: " + ", ".join(s[1] for s in screens)
+        self._fill(self.display_page, rows, status)
+
+    def _display_pick(self, mode):
+        def done(err):
+            if isinstance(err, Exception):
+                err = str(err) or "Couldn't change the displays."
+            if err:
+                be.spawn(["notify-send", "-a", "GlassDeck", "-i", "video-display",
+                          "Couldn't change the displays", err])
+        # the panel holds the keyboard; hide it so Cinnamon's
+        # "Keep these display settings?" dialog can be answered
+        self.hide_panel(then=lambda: be.in_thread(be.Displays.apply, done, mode))
 
     def _take_shot(self, kind):
         self.hide_panel()
@@ -965,6 +1016,8 @@ class Panel(Gtk.Window):
             self._sync_settings()
         elif name == "filters":
             self._load_filters()
+        elif name == "display":
+            self._load_display()
         self.stack.set_visible_child_name(name)
 
     def _fit(self):

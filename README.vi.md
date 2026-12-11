@@ -14,7 +14,7 @@ Control Center kiểu macOS cho **Linux Mint (Cinnamon, X11)**. Viết bằng Py
 Tải file `.deb` ở [bản phát hành mới nhất](https://github.com/papersciencemind-maker/glassdeck/releases/latest) rồi cài:
 
 ```bash
-sudo apt install ./glassdeck_1.11.0_all.deb
+sudo apt install ./glassdeck_1.12.0_all.deb
 ```
 
 Sau đó đưa chuột vào góc trên bên phải màn hình, hoặc bấm icon GlassDeck trên panel.
@@ -39,6 +39,7 @@ Tóm tắt từ macOS Ventura/Sonoma/Sequoia:
 | Hot corner không bật khi đang xem video/chơi game toàn màn hình | Giống vậy (tắt được trong cài đặt) |
 | Now Playing: ảnh bìa, tên bài, nút phát nhạc | Đọc qua MPRIS (Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox…). Bấm vào để nhảy tới app đang phát |
 | Phím tắt trợ năng: Bộ lọc màu (Grayscale, chỉnh màu cho người mù màu) | Ô **Color Filters**: màn hình đen trắng như trang giấy để viết và đọc, hoặc chỉnh màu cho người mù màu đỏ–lục và lam–vàng. Xem [Color Filters](#color-filters) |
+| Nhân đôi màn hình, màn hình ngoài | Ô **Displays** (hoặc dấu › cạnh Display): *Laptop Screen Only*, *Duplicate*, *Extend*, *Second Screen Only*. Xem [Displays](#displays) |
 | Các module phụ: độ sáng bàn phím, pin… | Đèn bàn phím, Keep Awake (Caffeine), Chụp màn hình, Khoá màn hình, % pin |
 | Bấm ra ngoài hoặc nhấn Esc để đóng; hiệu ứng mờ dần và trượt nhẹ | Giống vậy |
 
@@ -54,7 +55,7 @@ Cài từ file `.deb` của bản phát hành (cho toàn hệ thống): xem mụ
 
 ```bash
 ./packaging/build-deb.sh                      # tạo dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.11.0_all.deb
+sudo apt install ./dist/glassdeck_1.12.0_all.deb
 ```
 
 Gói cài vào `/usr/lib/glassdeck`, có lệnh `/usr/bin/glassdeck`, và tự mở khi đăng nhập qua `/etc/xdg/autostart`. Gỡ bằng `sudo apt remove glassdeck`. Nếu đang bật bộ lọc màu, hãy tắt trước (hoặc tắt *GlassDeck Color Filters* trong *System Settings › Extensions*), nếu không màn hình sẽ vẫn bị lọc màu.
@@ -101,7 +102,7 @@ Cài đặt nằm trong panel, mục **Edit GlassDeck…**:
 - hiện/ẩn icon trên panel
 - mở khi đăng nhập
 - bỏ qua góc khi đang có app toàn màn hình
-- **Edit Controls…**: ẩn/hiện từng ô (Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Color Filters, Screenshot, Lock Screen, Battery) và đổi thứ tự các module (Display, Sound, Microphone, Now Playing, Quick actions). Có nút Reset.
+- **Edit Controls…**: ẩn/hiện từng ô (Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Color Filters, Displays, Screenshot, Lock Screen, Battery) và đổi thứ tự các module (Display, Sound, Microphone, Now Playing, Quick actions). Có nút Reset.
 
 Khi panel mở, mọi thứ cập nhật ngay theo sự kiện của hệ thống: bấm phím âm lượng, cắm tai nghe, kết nối Bluetooth, đổi bài… Không có đọc lại định kỳ. Khi panel đóng, các tiến trình theo dõi (`pactl subscribe`, `nmcli monitor`, `rfkill event`) cũng dừng.
 
@@ -141,6 +142,17 @@ Hiệu ứng do compositor của Cinnamon vẽ (một extension Cinnamon nhỏ, 
 Cấu hình lưu ở `~/.config/glassdeck/config.json`; file này còn có `corner_size`, `accent` và `show_dwell_indicator`.
 
 Tài nguyên: khoảng 60–75 MB RAM, CPU gần 0% khi rảnh.
+
+### Displays
+
+Dùng khi cắm màn hình ngoài hoặc máy chiếu, giống Win+P trên Windows. Bấm ô **Displays** (hoặc dấu **›** cạnh *Display*) rồi chọn:
+
+- **Laptop Screen Only**: chỉ dùng màn hình laptop, tắt các màn hình kia.
+- **Duplicate**: mọi màn hình hiện cùng một nội dung, ở độ phân giải lớn nhất mà tất cả đều hỗ trợ. Dùng khi thuyết trình.
+- **Extend**: màn hình kia trở thành phần mở rộng của desktop, nằm bên phải màn hình laptop.
+- **Second Screen Only**: tắt màn hình laptop, chỉ dùng màn hình ngoài.
+
+Sau đó Cinnamon hỏi *Keep these display settings?*. Nếu không bấm gì, sau vài giây nó tự quay về cấu hình cũ, nên máy chiếu không lên hình cũng không làm bạn bị kẹt. Cinnamon nhớ lựa chọn cho từng màn hình. Muốn đổi vị trí hay độ phân giải thì vào **Display Settings…** ở cuối trang.
 
 ## 5. Extension trình duyệt: chuyển đúng tab đang phát
 
