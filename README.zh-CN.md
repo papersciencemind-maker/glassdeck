@@ -14,7 +14,7 @@
 从[最新版本](https://github.com/papersciencemind-maker/glassdeck/releases/latest)下载 `.deb` 并安装：
 
 ```bash
-sudo apt install ./glassdeck_1.12.1_all.deb
+sudo apt install ./glassdeck_1.13.0_all.deb
 ```
 
 然后把鼠标指针移到屏幕右上角，或点击面板上的 GlassDeck 图标即可打开。
@@ -37,7 +37,7 @@ sudo apt install ./glassdeck_1.12.1_all.deb
 | AirPods / 蓝牙设备电量 | 从 BlueZ 读取蓝牙设备电量，显示在蓝牙行和设备列表中 |
 | "编辑控制"：选择显示哪些模块及顺序 | **Edit Controls…**：显示/隐藏每个方块，调整模块顺序 |
 | 全屏视频或游戏时触发角不响应 | 相同（可在设置中关闭） |
-| 正在播放：封面、标题、播放按钮 | 通过 MPRIS 读取（Spotify、Chrome、Brave、Firefox、VLC、Rhythmbox 等）。点击可跳转到正在播放的应用 |
+| 正在播放：封面、标题、播放按钮 | 通过 MPRIS 读取（Spotify、Chrome、Brave、Firefox、VLC、Rhythmbox 等）。点击可跳转到正在播放的应用。带有该应用自己的音量滑块，点 **×** 可隐藏，直到再次开始播放 |
 | 辅助功能：色彩滤镜（灰度、色盲校正） | **Color Filters** 方块：像纸一样的黑白屏幕，适合写作和阅读；或为红绿色盲、蓝黄色盲校正颜色。见 [Color Filters](#color-filters) |
 | 屏幕镜像、外接显示器 | **Displays** 方块（或 Display 旁边的 ›）：*Laptop Screen Only*、*Duplicate*、*Extend*、*Second Screen Only*。见 [Displays](#displays) |
 | 其他模块：键盘亮度、电池等 | 键盘背光、Keep Awake（防止休眠）、截图、锁屏、电池电量 |
@@ -55,7 +55,7 @@ sudo apt install ./glassdeck_1.12.1_all.deb
 
 ```bash
 ./packaging/build-deb.sh                      # 生成 dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.12.1_all.deb
+sudo apt install ./dist/glassdeck_1.13.0_all.deb
 ```
 
 软件包安装到 `/usr/lib/glassdeck`，提供 `/usr/bin/glassdeck` 命令，并通过 `/etc/xdg/autostart` 在登录时启动。卸载：`sudo apt remove glassdeck`。如果色彩滤镜已开启，请先关闭（或在 *系统设置 › 扩展* 中停用 *GlassDeck Color Filters*），否则屏幕会一直保持滤镜效果。

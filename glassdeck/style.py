@@ -86,6 +86,8 @@ window.glassdeck, window.glassdeck-indicator { background: transparent; }
 .glassdeck button.icon-btn { padding: 4px; border-radius: 999px; }
 .glassdeck button:disabled { opacity: 0.3; }
 .glassdeck button.icon-btn:hover { background-color: alpha(%(fg)s, 0.10); }
+.glassdeck button.np-close { padding: 3px; margin: -6px -6px 0 -2px; opacity: 0.55; }
+.glassdeck button.np-close:hover { opacity: 1; }
 
 /* macOS-style thick slider */
 .glassdeck scale { padding: 0; margin: 0; }

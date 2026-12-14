@@ -14,7 +14,7 @@ Control Center kiểu macOS cho **Linux Mint (Cinnamon, X11)**. Viết bằng Py
 Tải file `.deb` ở [bản phát hành mới nhất](https://github.com/papersciencemind-maker/glassdeck/releases/latest) rồi cài:
 
 ```bash
-sudo apt install ./glassdeck_1.12.1_all.deb
+sudo apt install ./glassdeck_1.13.0_all.deb
 ```
 
 Sau đó đưa chuột vào góc trên bên phải màn hình, hoặc bấm icon GlassDeck trên panel.
@@ -37,7 +37,7 @@ Tóm tắt từ macOS Ventura/Sonoma/Sequoia:
 | % pin của AirPods / thiết bị Bluetooth | % pin thiết bị Bluetooth đọc từ BlueZ, hiện ở dòng Bluetooth và trong danh sách thiết bị |
 | "Edit Controls": chọn module nào hiện và thứ tự | **Edit Controls…**: ẩn/hiện từng ô, đổi thứ tự các module |
 | Hot corner không bật khi đang xem video/chơi game toàn màn hình | Giống vậy (tắt được trong cài đặt) |
-| Now Playing: ảnh bìa, tên bài, nút phát nhạc | Đọc qua MPRIS (Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox…). Bấm vào để nhảy tới app đang phát |
+| Now Playing: ảnh bìa, tên bài, nút phát nhạc | Đọc qua MPRIS (Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox…). Bấm vào để nhảy tới app đang phát. Có thanh kéo âm lượng riêng cho app đó, và nút **×** ẩn ô này cho tới khi có nhạc phát lại |
 | Phím tắt trợ năng: Bộ lọc màu (Grayscale, chỉnh màu cho người mù màu) | Ô **Color Filters**: màn hình đen trắng như trang giấy để viết và đọc, hoặc chỉnh màu cho người mù màu đỏ–lục và lam–vàng. Xem [Color Filters](#color-filters) |
 | Nhân đôi màn hình, màn hình ngoài | Ô **Displays** (hoặc dấu › cạnh Display): *Laptop Screen Only*, *Duplicate*, *Extend*, *Second Screen Only*. Xem [Displays](#displays) |
 | Các module phụ: độ sáng bàn phím, pin… | Đèn bàn phím, Keep Awake (Caffeine), Chụp màn hình, Khoá màn hình, % pin |
@@ -55,7 +55,7 @@ Cài từ file `.deb` của bản phát hành (cho toàn hệ thống): xem mụ
 
 ```bash
 ./packaging/build-deb.sh                      # tạo dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.12.1_all.deb
+sudo apt install ./dist/glassdeck_1.13.0_all.deb
 ```
 
 Gói cài vào `/usr/lib/glassdeck`, có lệnh `/usr/bin/glassdeck`, và tự mở khi đăng nhập qua `/etc/xdg/autostart`. Gỡ bằng `sudo apt remove glassdeck`. Nếu đang bật bộ lọc màu, hãy tắt trước (hoặc tắt *GlassDeck Color Filters* trong *System Settings › Extensions*), nếu không màn hình sẽ vẫn bị lọc màu.

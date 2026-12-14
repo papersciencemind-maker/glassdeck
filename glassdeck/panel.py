@@ -268,8 +268,10 @@ class Panel(Gtk.Window):
         box.pack_start(self.mic_tile, False, False, 0)
 
         # --- now playing
-        self.np_tile = Gtk.Box(spacing=6)
+        self.np_tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         w.add_class(self.np_tile, "tile")
+        np_top = Gtk.Box(spacing=6)
+        self.np_tile.pack_start(np_top, False, False, 0)
         # art + titles form one button: click = jump to the app/tab that is playing
         self.np_open = Gtk.Button()
         self.np_open.set_relief(Gtk.ReliefStyle.NONE)
@@ -286,7 +288,7 @@ class Panel(Gtk.Window):
         texts.pack_start(self.np_title, False, False, 0)
         texts.pack_start(self.np_artist, False, False, 0)
         open_box.pack_start(texts, True, True, 0)
-        self.np_tile.pack_start(self.np_open, True, True, 0)
+        np_top.pack_start(self.np_open, True, True, 0)
         ctrls = Gtk.Box(spacing=2)
         ctrls.set_valign(Gtk.Align.CENTER)
         self.np_play = None
@@ -302,7 +304,39 @@ class Panel(Gtk.Window):
             ctrls.pack_start(b, False, False, 0)
             if method == "PlayPause":
                 self.np_play = img
-        self.np_tile.pack_start(ctrls, False, False, 0)
+        np_top.pack_start(ctrls, False, False, 0)
+        # x: hide Now Playing until something starts playing again
+        close = Gtk.Button()
+        close.set_relief(Gtk.ReliefStyle.NONE)
+        close.set_valign(Gtk.Align.START)
+        w.add_class(close, "icon-btn")
+        w.add_class(close, "np-close")
+        close.add(w.image(("window-close-symbolic",), 10))
+        close.set_tooltip_text("Hide until something plays")
+        close.connect("clicked", self._dismiss_media)
+        np_top.pack_start(close, False, False, 0)
+        # the playing app's own volume (its sound streams, not the system volume)
+        self.np_vol = Gtk.Box(spacing=8)
+        self.np_mute = Gtk.Button()
+        self.np_mute.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(self.np_mute, "icon-btn")
+        self.np_mute.set_tooltip_text("Mute this app")
+        self.np_mute_img = w.image(("audio-volume-high-symbolic",), 14)
+        self.np_mute.add(self.np_mute_img)
+        self.np_mute.connect("clicked", self._media_mute)
+        self.np_vol.pack_start(self.np_mute, False, False, 0)
+        self.np_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        self.np_scale.set_draw_value(False)
+        self.np_scale.set_valign(Gtk.Align.CENTER)
+        w.add_class(self.np_scale, "small-scale")
+        self.np_scale.connect("value-changed", self._media_volume)
+        self.np_vol.pack_start(self.np_scale, True, True, 0)
+        self.np_vol.set_no_show_all(True)
+        self.np_tile.pack_start(self.np_vol, False, False, 0)
+        self.np_streams, self.np_lock = [], False
+        self.np_player_vol = False   # True: the slider drives the app's own (MPRIS) volume
+        self.np_setter = Throttle(self._set_media_volume)
+        self.np_dismissed, self.np_paused_since = None, False
         box.pack_start(self.np_tile, False, False, 0)
 
         # --- bottom modules
@@ -436,7 +470,7 @@ class Panel(Gtk.Window):
                 vis = vis and any(on(x) for x in ("keyboard", "caffeine", "grayscale",
                                                    "displays", "screenshot", "lock"))
             elif mid == "media":
-                vis = vis and self.player_bus is not None
+                vis = vis and self.player_bus is not None and self.np_dismissed is None
             self._show(wdg, vis)
         if self.visible_now:
             self._fit()
@@ -1502,6 +1536,36 @@ class Panel(Gtk.Window):
         GLib.timeout_add(150, lambda: (be.in_thread(self.media.raise_player, None,
                                                     bus, title), False)[1])
 
+    def _dismiss_media(self, *_):
+        self.np_dismissed = (self.player_bus, getattr(self, "player_title", ""))
+        self.np_paused_since = False
+        self._show(self.np_tile, False)
+        self._fit()
+
+    def _set_media_volume(self, v):
+        if self.np_player_vol:
+            self.media.set_player_volume(self.player_bus, v / 100.0)
+        else:
+            be.MediaPlayers.set_volume(self.np_streams, v)
+
+    def _media_volume(self, scale):
+        if not self.np_lock:
+            self.np_setter(int(scale.get_value()))
+            self._media_vol_icon(int(scale.get_value()), False)
+
+    def _media_mute(self, *_):
+        streams = list(self.np_streams)
+        be.in_thread(lambda: [be.Sound.app_toggle_mute(a["index"]) for a in streams],
+                     lambda r: self._refresh_media())
+
+    def _media_vol_icon(self, vol, muted):
+        name = ("audio-volume-muted-symbolic" if muted or vol == 0 else
+                "audio-volume-low-symbolic" if vol < 34 else
+                "audio-volume-medium-symbolic" if vol < 67 else "audio-volume-high-symbolic")
+        self.np_mute_img.set_from_icon_name(w.icon_name(name, "audio-volume-high-symbolic"),
+                                            Gtk.IconSize.MENU)
+        self.np_mute_img.set_pixel_size(14)
+
     def _media_cmd(self, _btn, method):
         self.media.command(self.player_bus, method)
         GLib.timeout_add(300, lambda: (self._refresh_media(), False)[1])
@@ -1617,8 +1681,26 @@ class Panel(Gtk.Window):
         self.night_tile.set_active(on)
 
     def _refresh_media(self):
-        def done(info):
-            if isinstance(info, Exception) or not info:
+        def fetch():
+            info = self.media.current()
+            return info, (self.media.streams(info["bus"]) if info else [])
+
+        def done(res):
+            info, streams = (None, []) if isinstance(res, Exception) else res
+            if info and self.np_dismissed is not None:
+                # hidden with x: back as soon as something (re)starts playing
+                key = (info["bus"], info["title"])
+                if not info["playing"]:
+                    self.np_paused_since = True
+                elif self.np_paused_since or key != self.np_dismissed:
+                    self.np_dismissed = None
+                if self.np_dismissed is not None:
+                    self.player_bus = info["bus"]
+                    if self.np_tile.get_visible():
+                        self._show(self.np_tile, False)
+                        self._fit()
+                    return
+            if not info:
                 self.player_bus = None
                 if self.np_tile.get_visible():
                     self._show(self.np_tile, False)
@@ -1633,10 +1715,27 @@ class Panel(Gtk.Window):
                 "media-playback-pause-symbolic" if info["playing"]
                 else "media-playback-start-symbolic", Gtk.IconSize.MENU)
             self._load_art(info["art"])
+            self.np_streams = streams
+            self.np_player_vol = info.get("volume") is not None
+            self.np_mute.set_sensitive(bool(streams))
+            show_vol = bool(streams) or self.np_player_vol
+            if show_vol:
+                muted = bool(streams) and all(a["muted"] for a in streams)
+                vol = (round(info["volume"] * 100) if self.np_player_vol
+                       else max(a["volume"] for a in streams))
+                if not self.np_scale.has_grab():
+                    self.np_lock = True
+                    self.np_scale.set_value(min(vol, 100))
+                    self.np_lock = False
+                self._media_vol_icon(vol, muted)
+                self.np_scale.set_opacity(0.45 if muted else 1.0)
+            if show_vol != self.np_vol.get_visible():
+                self._show(self.np_vol, show_vol)
+                self._fit()
             if not self.np_tile.get_visible() and self.module_on("media"):
                 self._show(self.np_tile, True)
                 self._fit()
-        be.in_thread(self.media.current, done)
+        be.in_thread(fetch, done)
 
     def _load_art(self, url):
         if not url:

@@ -701,7 +701,9 @@ class Sound:
                         (p.get("application.process.binary") or "").lower(),
                         "volume": max(vols) if vols else 0,
                         "muted": bool(s.get("mute")),
-                        "playing": not s.get("corked", False)})
+                        "playing": not s.get("corked", False),
+                        "pid": int(p.get("application.process.id") or 0),
+                        "binary": (p.get("application.process.binary") or "").lower()})
         return res
 
     @staticmethod
@@ -816,12 +818,35 @@ class MediaPlayers:
                     "title": meta.get("xesam:title") or "",
                     "artist": ", ".join(artist),
                     "art": meta.get("mpris:artUrl") or "",
-                    "playing": props.get("PlaybackStatus") == "Playing"}
+                    "playing": props.get("PlaybackStatus") == "Playing",
+                    # the app's own volume (VLC, Rhythmbox, Spotify…). Browsers
+                    # report a fixed 1.0 and ignore changes: they get None
+                    "volume": (float(props["Volume"]) if "Volume" in props
+                               and props.get("CanControl", True)
+                               and not self.is_browser(name) else None)}
             if not info["title"]:
                 continue
             if best is None or (info["playing"] and not best["playing"]):
                 best = info
         return best
+
+    BROWSERS = set(BUS_TO_BROWSERS) | {"firefox", "librewolf", "zen", "floorp"}
+
+    @classmethod
+    def is_browser(cls, bus):
+        return bus[len(cls.PREFIX):].split(".")[0].lower() in cls.BROWSERS
+
+    def set_player_volume(self, bus, value):
+        """MPRIS Volume (0..1): moves the app's own volume slider."""
+        if self.bus is None or not bus:
+            return
+        try:
+            self.bus.call_sync(bus, self.PATH, "org.freedesktop.DBus.Properties", "Set",
+                               GLib.Variant("(ssv)", (self.PLAYER, "Volume",
+                                                      GLib.Variant("d", value))),
+                               None, Gio.DBusCallFlags.NONE, 1000, None)
+        except GLib.Error:
+            pass
 
     def command(self, bus, method):
         if self.bus is None or not bus:
@@ -880,6 +905,43 @@ class MediaPlayers:
                 return True
         return X11Windows.activate_best(self._pid(bus), self._app_names(bus), title)
 
+    @staticmethod
+    def _ancestors(pid, depth=12):
+        out = set()
+        while pid > 1 and depth > 0 and pid not in out:
+            out.add(pid)
+            try:
+                with open("/proc/%d/stat" % pid) as f:
+                    pid = int(f.read().rsplit(")", 1)[1].split()[1])
+            except (OSError, ValueError, IndexError):
+                break
+            depth -= 1
+        return out
+
+    def streams(self, bus):
+        """The player's own sound streams (PulseAudio sink inputs).
+
+        Browsers and Spotify play from a child process of the one that owns
+        the MPRIS name, so a stream belongs to the player when the player's
+        pid is among the stream process's ancestors; Flatpak apps (other pid
+        namespace) fall back to matching the app name."""
+        if not Sound.available or not bus:
+            return []
+        apps = Sound.apps()
+        pid = self._pid(bus)
+        mine = [a for a in apps if pid and a["pid"] and pid in self._ancestors(a["pid"])]
+        if not mine:
+            names = self._app_names(bus)
+            mine = [a for a in apps
+                    if a["binary"] in names or a["name"].lower() in names
+                    or a["name"].lower().replace(" ", "-") in names]
+        return mine
+
+    @staticmethod
+    def set_volume(streams, pct):
+        for a in streams:
+            Sound.app_set(a["index"], pct)
+
     def _app_names(self, bus):
         names = set()
         # org.mpris.MediaPlayer2.chromium.instance123 -> "chromium"
@@ -891,7 +953,7 @@ class MediaPlayers:
         if ident:
             names.add(ident.lower())
         if "chromium" in names:               # Chrome registers as "chromium"
-            names.update(("google-chrome", "chrome"))
+            names.update(("google-chrome", "chrome", "google chrome"))
         return {n for n in names if n}
 
 

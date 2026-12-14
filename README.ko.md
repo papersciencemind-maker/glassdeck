@@ -14,7 +14,7 @@
 [최신 릴리스](https://github.com/papersciencemind-maker/glassdeck/releases/latest)에서 `.deb` 파일을 내려받아 설치합니다.
 
 ```bash
-sudo apt install ./glassdeck_1.12.1_all.deb
+sudo apt install ./glassdeck_1.13.0_all.deb
 ```
 
 그런 다음 마우스 포인터를 화면 오른쪽 위 모서리로 옮기거나, 패널의 GlassDeck 아이콘을 클릭하면 열립니다.
@@ -37,7 +37,7 @@ macOS Ventura / Sonoma / Sequoia를 기준으로 한 비교입니다.
 | AirPods / Bluetooth 기기 배터리 | BlueZ에서 읽은 기기 배터리를 Bluetooth 줄과 기기 목록에 표시 |
 | "제어 항목 편집": 표시할 모듈과 순서 선택 | **Edit Controls…**: 타일별 표시/숨김, 모듈 순서 변경 |
 | 전체 화면 동영상·게임 중에는 핫 코너가 반응하지 않음 | 같습니다(설정에서 끌 수 있음) |
-| 지금 재생 중: 앨범 아트, 제목, 재생 버튼 | MPRIS로 읽습니다(Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox 등). 클릭하면 재생 중인 앱으로 이동 |
+| 지금 재생 중: 앨범 아트, 제목, 재생 버튼 | MPRIS로 읽습니다(Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox 등). 클릭하면 재생 중인 앱으로 이동. 그 앱만의 볼륨 슬라이더가 있고, **×**를 누르면 다시 재생될 때까지 숨겨집니다 |
 | 손쉬운 사용: 색상 필터(회색조, 색각 보정) | **Color Filters** 타일: 글쓰기와 읽기를 위한 종이 같은 흑백 화면, 또는 적록·청황 색각 이상을 위한 색 보정. [Color Filters](#color-filters) 참고 |
 | 화면 미러링, 외부 디스플레이 | **Displays** 타일(또는 Display 옆의 ›): *Laptop Screen Only*, *Duplicate*, *Extend*, *Second Screen Only*. [Displays](#displays) 참고 |
 | 기타 모듈: 키보드 밝기, 배터리 등 | 키보드 백라이트, Keep Awake(잠자기 방지), 스크린샷, 화면 잠금, 배터리 잔량 |
@@ -55,7 +55,7 @@ macOS Ventura / Sonoma / Sequoia를 기준으로 한 비교입니다.
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb 생성
-sudo apt install ./dist/glassdeck_1.12.1_all.deb
+sudo apt install ./dist/glassdeck_1.13.0_all.deb
 ```
 
 패키지는 `/usr/lib/glassdeck`에 설치되고 `/usr/bin/glassdeck` 명령을 제공하며, `/etc/xdg/autostart`를 통해 로그인할 때 실행됩니다. 제거는 `sudo apt remove glassdeck`. 색상 필터가 켜져 있다면 먼저 끄세요(또는 *시스템 설정 › 확장* 에서 *GlassDeck Color Filters* 를 끄세요). 그렇지 않으면 필터가 그대로 남습니다.

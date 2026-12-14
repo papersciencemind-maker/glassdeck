@@ -14,7 +14,7 @@
 [最新リリース](https://github.com/papersciencemind-maker/glassdeck/releases/latest) から `.deb` をダウンロードしてインストールします。
 
 ```bash
-sudo apt install ./glassdeck_1.12.1_all.deb
+sudo apt install ./glassdeck_1.13.0_all.deb
 ```
 
 マウスポインタを画面の右上隅に移動するか、パネルの GlassDeck アイコンをクリックすると開きます。
@@ -37,7 +37,7 @@ macOS Ventura / Sonoma / Sequoia をもとにした比較です。
 | AirPods / Bluetooth デバイスのバッテリー残量 | BlueZ から読み取ったバッテリー残量を Bluetooth 行とデバイス一覧に表示 |
 | 「コントロールを編集」：表示するモジュールと順序を選ぶ | **Edit Controls…**：各タイルの表示／非表示、モジュールの並べ替え |
 | フルスクリーンの動画やゲーム中はホットコーナーが反応しない | 同じです（設定でオフにできます） |
-| 再生中の項目：アートワーク、曲名、再生ボタン | MPRIS 経由（Spotify、Chrome、Brave、Firefox、VLC、Rhythmbox など）。クリックで再生中のアプリへ移動 |
+| 再生中の項目：アートワーク、曲名、再生ボタン | MPRIS 経由（Spotify、Chrome、Brave、Firefox、VLC、Rhythmbox など）。クリックで再生中のアプリへ移動。そのアプリだけの音量スライダー付きで、**×** を押すと次に再生が始まるまで隠れます |
 | アクセシビリティ：カラーフィルタ（グレイスケール、色覚補正） | **Color Filters** タイル：書き物や読書のための紙のような白黒画面、または赤緑・青黄の色覚特性に合わせた色補正。[Color Filters](#color-filters) を参照 |
 | 画面ミラーリング、外部ディスプレイ | **Displays** タイル（または Display の ›）：*Laptop Screen Only*、*Duplicate*、*Extend*、*Second Screen Only*。[Displays](#displays) を参照 |
 | その他：キーボードの明るさ、バッテリーなど | キーボードバックライト、Keep Awake（スリープ防止）、スクリーンショット、画面ロック、バッテリー残量 |
@@ -55,7 +55,7 @@ macOS Ventura / Sonoma / Sequoia をもとにした比較です。
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb を作成
-sudo apt install ./dist/glassdeck_1.12.1_all.deb
+sudo apt install ./dist/glassdeck_1.13.0_all.deb
 ```
 
 パッケージは `/usr/lib/glassdeck` にインストールされ、`/usr/bin/glassdeck` コマンドを提供し、`/etc/xdg/autostart` によりログイン時に起動します。削除は `sudo apt remove glassdeck`。カラーフィルタがオンの場合は先にオフにしてください（または *システム設定 › エクステンション* で *GlassDeck Color Filters* を無効にします）。そうしないとフィルタがかかったままになります。

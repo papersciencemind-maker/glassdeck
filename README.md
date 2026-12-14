@@ -14,7 +14,7 @@ A macOS-style Control Center for **Linux Mint (Cinnamon, X11)**. Written in Pyth
 Download the `.deb` from the [latest release](https://github.com/papersciencemind-maker/glassdeck/releases/latest) and install it:
 
 ```bash
-sudo apt install ./glassdeck_1.12.1_all.deb
+sudo apt install ./glassdeck_1.13.0_all.deb
 ```
 
 Then move the pointer into the top-right corner of the screen, or click the GlassDeck icon in the panel.
@@ -37,7 +37,7 @@ Summary based on macOS Ventura/Sonoma/Sequoia:
 | Battery % of AirPods / Bluetooth devices | Bluetooth device battery read from BlueZ, shown on the Bluetooth row and in the device list |
 | "Edit Controls": choose which modules show and their order | **Edit Controls…**: show/hide each tile, reorder modules |
 | Hot corner doesn't fire over full-screen video or games | Same (can be turned off in settings) |
-| Now Playing: artwork, title, playback buttons | Read over MPRIS (Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox…). Click it to jump to the playing app |
+| Now Playing: artwork, title, playback buttons | Read over MPRIS (Spotify, Chrome, Brave, Firefox, VLC, Rhythmbox…). Click it to jump to the playing app. A slider sets that app's own volume, and **×** hides the tile until something plays again |
 | Accessibility shortcut: Color Filters (Grayscale, color-blindness correction) | **Color Filters** tile: a paper-like black-and-white screen for writing and reading, or correction for red–green and blue–yellow color blindness. See [Color Filters](#color-filters) |
 | Display mirroring, external screens | **Displays** tile (or the › next to Display): *Laptop Screen Only*, *Duplicate*, *Extend*, *Second Screen Only*. See [Displays](#displays) |
 | Extra modules: keyboard brightness, battery… | Keyboard brightness, Keep Awake (Caffeine), Screenshot, Lock Screen, battery % |
@@ -55,7 +55,7 @@ From the release `.deb` (system-wide), see [Install](#install) above. To build t
 
 ```bash
 ./packaging/build-deb.sh                      # writes dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.12.1_all.deb
+sudo apt install ./dist/glassdeck_1.13.0_all.deb
 ```
 
 The package installs to `/usr/lib/glassdeck`, provides `/usr/bin/glassdeck`, and starts at login via `/etc/xdg/autostart`. Remove it with `sudo apt remove glassdeck`. If a Color Filter is on, turn it off first (or disable *GlassDeck Color Filters* in *System Settings › Extensions*): the screen would otherwise stay filtered.

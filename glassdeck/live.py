@@ -138,6 +138,8 @@ class LiveUpdates:
         # Event 'change' on sink #48 / source #12 / server
         if " on sink" in line or " on server" in line:
             self.emit("sound")
+        if " on sink-input" in line:
+            self.emit("media")      # Now Playing's volume slider
         if " on source" in line or " on server" in line:
             self.emit("mic")
         if " on card" in line:
