@@ -600,6 +600,10 @@ class _CsdPower:
         return self._call("SetPercentage",
                           GLib.Variant("(u)", (int(max(0, min(100, pct))),)))
 
+    def step(self, up):
+        """One step of the hardware key (Cinnamon's own step size) -> new %."""
+        return self._call("StepUp" if up else "StepDown")
+
 
 class Brightness:
     _screen = _CsdPower("Screen")
@@ -617,6 +621,14 @@ class Brightness:
     def set(cls, pct):
         # never go fully black from a slider
         cls._screen.set(max(1, pct))
+
+    @classmethod
+    def step(cls, up):
+        return cls._screen.step(up)
+
+    @classmethod
+    def keyboard_step(cls, up):
+        return cls._keyboard.step(up)
 
     @classmethod
     def keyboard_available(cls):
@@ -654,6 +666,28 @@ class Sound:
     @staticmethod
     def toggle_mute():
         run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "toggle"])
+
+    @staticmethod
+    def step(delta):
+        """Volume key: move by delta percent (like Cinnamon: capped at 100
+        unless amplified volume is allowed, unmutes when raising)
+        -> (volume, muted)."""
+        vol, muted = Sound.get()
+        top = 100
+        try:
+            if Gio.Settings.new("org.cinnamon.desktop.sound").get_boolean(
+                    "allow-amplified-volume"):
+                top = 150
+        except (GLib.Error, TypeError):
+            pass
+        new = max(0, vol + delta)
+        if delta > 0:
+            new = min(new, max(top, vol))      # never push above the limit
+        run(["pactl", "set-sink-volume", "@DEFAULT_SINK@", "%d%%" % new])
+        if delta > 0:
+            run(["pactl", "set-sink-mute", "@DEFAULT_SINK@", "0"])
+            muted = False
+        return new, muted
 
     @staticmethod
     def outputs():

@@ -14,7 +14,7 @@
 [最新リリース](https://github.com/papersciencemind-maker/glassdeck/releases/latest) から `.deb` をダウンロードしてインストールします。
 
 ```bash
-sudo apt install ./glassdeck_1.13.0_all.deb
+sudo apt install ./glassdeck_1.13.1_all.deb
 ```
 
 マウスポインタを画面の右上隅に移動するか、パネルの GlassDeck アイコンをクリックすると開きます。
@@ -55,7 +55,7 @@ macOS Ventura / Sonoma / Sequoia をもとにした比較です。
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb を作成
-sudo apt install ./dist/glassdeck_1.13.0_all.deb
+sudo apt install ./dist/glassdeck_1.13.1_all.deb
 ```
 
 パッケージは `/usr/lib/glassdeck` にインストールされ、`/usr/bin/glassdeck` コマンドを提供し、`/etc/xdg/autostart` によりログイン時に起動します。削除は `sudo apt remove glassdeck`。カラーフィルタがオンの場合は先にオフにしてください（または *システム設定 › エクステンション* で *GlassDeck Color Filters* を無効にします）。そうしないとフィルタがかかったままになります。
@@ -104,7 +104,7 @@ glassdeck --quit
 - フルスクリーンのアプリ使用中はコーナーを無視
 - **Edit Controls…**：各タイル（Airplane Mode、Focus、Dark Mode、Night Light、Keyboard Brightness、Keep Awake、Color Filters、Displays、Screenshot、Lock Screen、Battery）の表示／非表示と、モジュール（Display、Sound、Microphone、Now Playing、Quick actions）の並べ替え。リセットボタン付き。
 
-パネルを開いている間は、システムのイベントに合わせてすべてがすぐに更新されます（音量キー、ヘッドフォンの接続、Bluetooth の接続、曲の変更など）。定期的なポーリングはしません。パネルを閉じると監視プロセス（`pactl subscribe`、`nmcli monitor`、`rfkill event`）も止まります。
+パネルを開いている間は、システムのイベントに合わせてすべてがすぐに更新されます（音量キー、ヘッドフォンの接続、Bluetooth の接続、曲の変更など）。定期的なポーリングはしません。パネルを閉じると監視プロセス（`pactl subscribe`、`nmcli monitor`、`rfkill event`）も止まります。 ボリューム、ミュート、マイクミュート、明るさのキー（Fn+F キーやボリュームノブ）はパネルを開いている間も使え、押すとスライダーがすぐ動きます。
 
 ### Color Filters
 

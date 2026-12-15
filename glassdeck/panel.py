@@ -10,7 +10,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 
 from . import __version__
 from . import backends as be
@@ -1941,8 +1941,104 @@ class Panel(Gtk.Window):
             self._shot_done(p, clip)
         be.Screenshot.capture(kind, done, path)
 
+    # Cinnamon's media-key bindings -> action. The panel holds the keyboard, so
+    # Cinnamon never sees Fn+F-keys or a volume knob while it is open: handle
+    # them here and the sliders move as you press.
+    HW_KEYS = {"volume-up": "vol+", "volume-down": "vol-", "volume-mute": "mute",
+               "volume-up-quiet": "vol+", "volume-down-quiet": "vol-",
+               "mute-quiet": "mute", "mic-mute": "micmute",
+               "screen-brightness-up": "bright+", "screen-brightness-down": "bright-",
+               "kbd-brightness-up": "kbd+", "kbd-brightness-down": "kbd-",
+               "kbd-brightness-toggle": "kbdtoggle"}
+    FALLBACK_KEYS = {"XF86AudioRaiseVolume": "vol+", "XF86AudioLowerVolume": "vol-",
+                     "XF86AudioMute": "mute", "XF86AudioMicMute": "micmute",
+                     "XF86MonBrightnessUp": "bright+", "XF86MonBrightnessDown": "bright-",
+                     "XF86KbdBrightnessUp": "kbd+", "XF86KbdBrightnessDown": "kbd-",
+                     "XF86KbdLightOnOff": "kbdtoggle"}
+
+    def _hw_key(self, event):
+        def norm(mods):
+            if mods & Gdk.ModifierType.MOD4_MASK:
+                mods |= Gdk.ModifierType.SUPER_MASK
+            return int(mods & Gtk.accelerator_get_default_mod_mask())
+        keyval, state = Gdk.keyval_to_lower(event.keyval), norm(event.state)
+        action = None
+        src = Gio.SettingsSchemaSource.get_default()
+        schema = "org.cinnamon.desktop.keybindings.media-keys"
+        if src is not None and src.lookup(schema, True) is not None:
+            settings = Gio.Settings.new(schema)
+            keys = settings.props.settings_schema.list_keys()
+            for name, act in self.HW_KEYS.items():
+                if name not in keys:
+                    continue
+                for accel in settings.get_strv(name):
+                    k, mods = Gtk.accelerator_parse(accel)
+                    if k and Gdk.keyval_to_lower(k) == keyval and norm(mods) == state:
+                        action = act
+        else:
+            for accel, act in self.FALLBACK_KEYS.items():
+                k, _m = Gtk.accelerator_parse(accel)
+                if k == keyval:
+                    action = act
+        if not action:
+            return False
+        self._hw_action(action)
+        return True
+
+    def _hw_action(self, action):
+        step = 5
+
+        def vol():
+            if not be.Sound.available:
+                return None
+            if action == "mute":
+                be.Sound.toggle_mute()
+                return be.Sound.get()
+            return be.Sound.step(step if action == "vol+" else -step)
+
+        def vol_done(res):
+            if res and not isinstance(res, Exception):
+                self.sound_tile.set_value(min(res[0], 100))
+                self._update_volume_icon(*res)
+
+        def bright():
+            return be.Brightness.step(action == "bright+")
+
+        def bright_done(res):
+            if isinstance(res, int):
+                self.bright_tile.set_value(res)
+
+        def mic():
+            be.Sound.mic_toggle_mute()
+            return be.Sound.mic_get()
+
+        def mic_done(res):
+            if res and not isinstance(res, Exception):
+                self.mic_tile.set_value(min(res[0], 100))
+                self._update_mic_icon(*res)
+
+        def kbd():
+            if action == "kbdtoggle":
+                cur = be.Brightness.keyboard_get() or 0
+                be.Brightness.keyboard_set(0 if cur > 0 else 100)
+            else:
+                be.Brightness.keyboard_step(action == "kbd+")
+            return be.Brightness.keyboard_get()
+
+        def kbd_done(res):
+            w.set_class(self.kbd_tile, "on", bool(res))
+
+        if action in ("vol+", "vol-", "mute"):
+            be.in_thread(vol, vol_done)
+        elif action in ("bright+", "bright-"):
+            be.in_thread(bright, bright_done)
+        elif action == "micmute":
+            be.in_thread(mic, mic_done)
+        else:
+            be.in_thread(kbd, kbd_done)
+
     def _on_key(self, _w, event):
-        if self._shot_key(event):
+        if self._shot_key(event) or self._hw_key(event):
             return True
         if event.keyval == Gdk.KEY_Escape:
             if self.stack.get_visible_child_name() != "main":

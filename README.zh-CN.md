@@ -14,7 +14,7 @@
 从[最新版本](https://github.com/papersciencemind-maker/glassdeck/releases/latest)下载 `.deb` 并安装：
 
 ```bash
-sudo apt install ./glassdeck_1.13.0_all.deb
+sudo apt install ./glassdeck_1.13.1_all.deb
 ```
 
 然后把鼠标指针移到屏幕右上角，或点击面板上的 GlassDeck 图标即可打开。
@@ -55,7 +55,7 @@ sudo apt install ./glassdeck_1.13.0_all.deb
 
 ```bash
 ./packaging/build-deb.sh                      # 生成 dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.13.0_all.deb
+sudo apt install ./dist/glassdeck_1.13.1_all.deb
 ```
 
 软件包安装到 `/usr/lib/glassdeck`，提供 `/usr/bin/glassdeck` 命令，并通过 `/etc/xdg/autostart` 在登录时启动。卸载：`sudo apt remove glassdeck`。如果色彩滤镜已开启，请先关闭（或在 *系统设置 › 扩展* 中停用 *GlassDeck Color Filters*），否则屏幕会一直保持滤镜效果。
@@ -104,7 +104,7 @@ glassdeck --quit
 - 有全屏应用时忽略角落
 - **Edit Controls…**：显示/隐藏每个方块（Airplane Mode、Focus、Dark Mode、Night Light、Keyboard Brightness、Keep Awake、Color Filters、Displays、Screenshot、Lock Screen、Battery），调整模块顺序（Display、Sound、Microphone、Now Playing、Quick actions）。带重置按钮。
 
-面板打开时，一切都随系统事件实时更新：音量键、插入耳机、蓝牙连接、切歌等。没有定时轮询。面板关闭后，监视进程（`pactl subscribe`、`nmcli monitor`、`rfkill event`）也会停止。
+面板打开时，一切都随系统事件实时更新：音量键、插入耳机、蓝牙连接、切歌等。没有定时轮询。面板关闭后，监视进程（`pactl subscribe`、`nmcli monitor`、`rfkill event`）也会停止。 面板打开时，音量、静音、麦克风静音和亮度按键（Fn+F 键或音量旋钮）仍然有效，滑块会随按键立即移动。
 
 ### Color Filters
 

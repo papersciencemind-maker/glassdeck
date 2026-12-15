@@ -14,7 +14,7 @@
 [최신 릴리스](https://github.com/papersciencemind-maker/glassdeck/releases/latest)에서 `.deb` 파일을 내려받아 설치합니다.
 
 ```bash
-sudo apt install ./glassdeck_1.13.0_all.deb
+sudo apt install ./glassdeck_1.13.1_all.deb
 ```
 
 그런 다음 마우스 포인터를 화면 오른쪽 위 모서리로 옮기거나, 패널의 GlassDeck 아이콘을 클릭하면 열립니다.
@@ -55,7 +55,7 @@ macOS Ventura / Sonoma / Sequoia를 기준으로 한 비교입니다.
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb 생성
-sudo apt install ./dist/glassdeck_1.13.0_all.deb
+sudo apt install ./dist/glassdeck_1.13.1_all.deb
 ```
 
 패키지는 `/usr/lib/glassdeck`에 설치되고 `/usr/bin/glassdeck` 명령을 제공하며, `/etc/xdg/autostart`를 통해 로그인할 때 실행됩니다. 제거는 `sudo apt remove glassdeck`. 색상 필터가 켜져 있다면 먼저 끄세요(또는 *시스템 설정 › 확장* 에서 *GlassDeck Color Filters* 를 끄세요). 그렇지 않으면 필터가 그대로 남습니다.
@@ -104,7 +104,7 @@ glassdeck --quit
 - 전체 화면 앱 사용 중에는 모서리 무시
 - **Edit Controls…**: 각 타일(Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Color Filters, Displays, Screenshot, Lock Screen, Battery) 표시/숨김과 모듈(Display, Sound, Microphone, Now Playing, Quick actions) 순서 변경. 초기화 버튼 포함.
 
-패널이 열려 있는 동안에는 시스템 이벤트에 따라 모든 것이 바로 갱신됩니다. 음량 키, 헤드폰 연결, Bluetooth 연결, 곡 변경 등. 주기적으로 확인(폴링)하지 않습니다. 패널을 닫으면 감시 프로세스(`pactl subscribe`, `nmcli monitor`, `rfkill event`)도 멈춥니다.
+패널이 열려 있는 동안에는 시스템 이벤트에 따라 모든 것이 바로 갱신됩니다. 음량 키, 헤드폰 연결, Bluetooth 연결, 곡 변경 등. 주기적으로 확인(폴링)하지 않습니다. 패널을 닫으면 감시 프로세스(`pactl subscribe`, `nmcli monitor`, `rfkill event`)도 멈춥니다. 패널이 열려 있어도 볼륨, 음소거, 마이크 음소거, 밝기 키(Fn+F 키나 볼륨 노브)가 동작하며, 누르는 즉시 슬라이더가 움직입니다.
 
 ### Color Filters
 
