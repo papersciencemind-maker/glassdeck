@@ -17,14 +17,14 @@ TRIGGERS = ("dwell", "hotcorner", "off")
 SECTIONS = ("display", "sound", "microphone", "media", "actions")
 # … and single controls that can be hidden
 ITEMS = ("airplane", "focus", "dark_mode", "night_light",
-         "keyboard", "caffeine", "grayscale", "displays", "screenshot", "lock", "battery")
+         "keyboard", "caffeine", "grayscale", "displays", "screenshot", "lock", "battery", "signature")
 LABELS = {
     "display": "Display", "sound": "Sound", "microphone": "Microphone",
     "media": "Now Playing", "actions": "Quick actions",
     "airplane": "Airplane Mode", "focus": "Focus", "dark_mode": "Dark Mode",
     "night_light": "Night Light", "keyboard": "Keyboard Brightness",
     "caffeine": "Keep Awake", "grayscale": "Color Filters", "displays": "Displays", "screenshot": "Screenshot", "lock": "Lock Screen",
-    "battery": "Battery",
+    "battery": "Battery", "signature": "Love note",
 }
 
 DEFAULTS = {

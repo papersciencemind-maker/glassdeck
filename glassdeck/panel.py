@@ -14,6 +14,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 
 from . import __version__
 from . import backends as be
+from . import shortcuts
 from . import style
 from . import widgets as w
 from .config import ITEMS, LABELS, MODES, SECTIONS
@@ -172,6 +173,7 @@ class Panel(Gtk.Window):
         self.stack.add_named(self._build_shot(), "shot")
         self.stack.add_named(self._build_filters(), "filters")
         self.stack.add_named(self._build_display(), "display")
+        self.stack.add_named(self._build_shortcuts(), "shortcuts")
         be.Displays.watch(lambda: self.visible_now
                           and self.stack.get_visible_child_name() == "display"
                           and self._load_display())
@@ -420,6 +422,9 @@ class Panel(Gtk.Window):
         self.update_bar.hide()
         box.pack_start(self.update_bar, False, False, 0)
 
+        self.signature = w.label("- I love you \u2764\ufe0f -", "signature", xalign=0.5)
+        box.pack_start(self.signature, False, False, 0)
+
         self.sections = {"display": self.bright_tile, "sound": self.sound_tile,
                          "microphone": self.mic_tile, "media": self.np_tile,
                          "actions": self.actions_grid}
@@ -428,7 +433,7 @@ class Panel(Gtk.Window):
                       "keyboard": self.kbd_tile, "caffeine": self.caf_tile,
                       "grayscale": self.gray_tile, "displays": self.disp_tile,
                       "screenshot": self.shot_tile, "lock": self.lock_tile,
-                      "battery": self.batt_box}
+                      "battery": self.batt_box, "signature": self.signature}
         # what this machine can do at all (independent of Edit Controls)
         self.avail = {"airplane": be.Airplane.available,
                       "night_light": be.NightLight.available,
@@ -726,6 +731,150 @@ class Panel(Gtk.Window):
             return False
         self._filter_save = GLib.timeout_add(120, save)
 
+    # ------------------------------------------------------- shortcut actions
+    def toggle_filter(self, mode):
+        st = be.ColorFilter.state()
+        self._filter_set(on=not (st["on"] and st["mode"] == mode), mode=mode)
+        if self.stack.get_visible_child_name() == "filters":
+            self._load_filters()
+
+    def do_action(self, action):
+        note = None
+        if action == "dark" and be.Appearance.available:
+            be.Appearance.set_dark(not be.Appearance.is_dark())
+        elif action == "night" and be.NightLight.available:
+            be.NightLight.set_enabled(not be.NightLight.enabled())
+        elif action == "focus" and be.Focus.available:
+            on = not be.Focus.enabled()
+            if not on:
+                be.Focus.set_enabled(False)
+            note = ("Focus " + ("on" if on else "off"),
+                    "Notifications are " + ("hidden" if on else "shown"))
+            if on:      # show the note first, or Focus would hide it
+                GLib.timeout_add(2500, lambda: (be.Focus.set_enabled(True), False)[1])
+        elif action == "awake":
+            on = self.app.toggle_caffeine()
+            note = ("Keep Awake " + ("on" if on else "off"),
+                    "The screen stays on" if on else "The screen can sleep again")
+        if note:
+            be.spawn(["notify-send", "-a", "GlassDeck", "-t", "2000", "-i", "glassdeck"] + list(note))
+        GLib.timeout_add(300, lambda: (self.refresh(), False)[1])
+
+    def _own_key(self, event):
+        """GlassDeck's own shortcuts while the panel holds the keyboard."""
+        action = shortcuts.action_for(event)
+        if not action:
+            return False
+        if action == "panel":
+            self.hide_panel()
+        elif action == "displays":
+            self.open_page("display")
+        elif action == "filter":
+            self._toggle_gray()
+        elif action in ("dark", "night", "focus", "awake"):
+            self.do_action(action)
+        else:
+            self.toggle_filter(action)
+        return True
+
+    # ----------------------------------------------------- Shortcuts page
+    def _build_shortcuts(self):
+        page = self._page("Keyboard Shortcuts")
+        page.status.set_line_wrap(True)
+        page.status.set_max_width_chars(40)
+        page.status.set_ellipsize(0)       # Pango.EllipsizeMode.NONE
+        self.keys_page, self._capturing = page, None
+        return page
+
+    def _load_shortcuts(self, status=None):
+        have = shortcuts.current()
+        rows, group = [], None
+        for ident, grp, title, _args, _suggested in shortcuts.ACTIONS:
+            if grp != group:
+                group = grp
+                rows.append(self._section(grp))
+            waiting = self._capturing == ident
+            row = Gtk.Button()
+            row.set_relief(Gtk.ReliefStyle.NONE)
+            w.add_class(row, "flat-row")
+            box = Gtk.Box(spacing=8)
+            box.set_margin_end(6)           # room for the overlay scrollbar
+            box.pack_start(w.label(title), True, True, 0)
+            keys = w.label("Press keys…" if waiting else shortcuts.label(have.get(ident)),
+                           "subtitle", ellipsize=False)
+            if waiting:
+                w.add_class(keys, "accent")
+            box.pack_end(keys, False, False, 0)
+            row.add(box)
+            row.connect("clicked", lambda _b, i=ident: self._capture_start(i))
+            rows.append(row)
+        rows.append(self._section("Screenshots"))
+        names = {("screen", False): "Whole screen", ("area", False): "Area",
+                 ("window", False): "Window"}
+        for accel, kind, clip in be.Screenshot.shortcuts():
+            if (kind, clip) in names and shortcuts.parse(accel):
+                line = Gtk.Box(spacing=8)
+                line.set_margin_start(8)
+                line.set_margin_end(8)
+                line.pack_start(w.label(names[(kind, clip)]), True, True, 0)
+                line.pack_end(w.label(shortcuts.label(accel), "subtitle", ellipsize=False),
+                              False, False, 0)
+                rows.append(line)
+        for text, action in (("Use suggested shortcuts", self._keys_suggested),
+                             ("Remove all GlassDeck shortcuts", self._keys_clear),
+                             ("Cinnamon keyboard settings…", self._keys_system)):
+            b = Gtk.Button()
+            b.set_relief(Gtk.ReliefStyle.NONE)
+            w.add_class(b, "flat-row")
+            b.add(w.label(text, "accent"))
+            b.connect("clicked", lambda _b, a=action: a())
+            rows.append(b)
+        self._fill(self.keys_page, rows, status or (
+            "Press the new shortcut. Esc cancels, Backspace removes it."
+            if self._capturing else
+            "Click an action to set its shortcut. They work with the panel closed."))
+
+    def _capture_start(self, ident):
+        self._capturing = None if self._capturing == ident else ident
+        self._load_shortcuts()
+
+    def _capture_key(self, event):
+        ident = self._capturing
+        if event.keyval == Gdk.KEY_Escape:
+            self._capturing = None
+            return self._load_shortcuts()
+        if event.keyval == Gdk.KEY_BackSpace and not event.state & shortcuts.MODS:
+            shortcuts.assign(ident, None)
+            self._capturing = None
+            return self._load_shortcuts()
+        accel = shortcuts.accel_from_event(event)
+        if accel is None:
+            return                      # still holding only Ctrl / Super…
+        if not accel:
+            return self._load_shortcuts("Add Ctrl, Alt or Super to the key.")
+        taken = shortcuts.conflict(accel, ident)
+        if taken:
+            return self._load_shortcuts("%s is already used by “%s”. Try another."
+                                        % (shortcuts.label(accel), taken))
+        shortcuts.assign(ident, accel)
+        self._capturing = None
+        self._load_shortcuts()
+
+    def _keys_suggested(self):
+        self._capturing = None
+        skipped = shortcuts.assign_suggested()
+        self._load_shortcuts("Already taken, not set: %s." % ", ".join(skipped)
+                             if skipped else None)
+
+    def _keys_clear(self):
+        self._capturing = None
+        shortcuts.remove_all()
+        self._load_shortcuts()
+
+    def _keys_system(self):
+        be.open_settings("keyboard")
+        self.hide_panel()
+
     def _build_display(self):
         page = self._page("Displays", footer=("Display Settings…",
                                                lambda: be.open_settings("display")))
@@ -874,6 +1023,16 @@ class Panel(Gtk.Window):
         edit_btn.add(eb)
         edit_btn.connect("clicked", lambda *_: self.open_page("edit"))
         page.pack_start(edit_btn, False, False, 0)
+        if shortcuts.available():
+            keys_btn = Gtk.Button()
+            keys_btn.set_relief(Gtk.ReliefStyle.NONE)
+            w.add_class(keys_btn, "flat-row")
+            kb = Gtk.Box(spacing=6)
+            kb.pack_start(w.label("Keyboard Shortcuts…"), True, True, 0)
+            kb.pack_end(w.image(("go-next-symbolic",), 12), False, False, 0)
+            keys_btn.add(kb)
+            keys_btn.connect("clicked", lambda *_: self.open_page("shortcuts"))
+            page.pack_start(keys_btn, False, False, 0)
 
         # browser extension: jump to the exact tab from Now Playing (shelved)
         ext = Gtk.Box(spacing=8)
@@ -1052,6 +1211,9 @@ class Panel(Gtk.Window):
             self._load_filters()
         elif name == "display":
             self._load_display()
+        elif name == "shortcuts":
+            self._capturing = None
+            self._load_shortcuts()
         self.stack.set_visible_child_name(name)
 
     def _fit(self):
@@ -2038,7 +2200,10 @@ class Panel(Gtk.Window):
             be.in_thread(kbd, kbd_done)
 
     def _on_key(self, _w, event):
-        if self._shot_key(event) or self._hw_key(event):
+        if self._capturing and self.stack.get_visible_child_name() == "shortcuts":
+            self._capture_key(event)
+            return True
+        if self._shot_key(event) or self._hw_key(event) or self._own_key(event):
             return True
         if event.keyval == Gdk.KEY_Escape:
             if self.stack.get_visible_child_name() != "main":

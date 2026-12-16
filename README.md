@@ -14,7 +14,7 @@ A macOS-style Control Center for **Linux Mint (Cinnamon, X11)**. Written in Pyth
 Download the `.deb` from the [latest release](https://github.com/papersciencemind-maker/glassdeck/releases/latest) and install it:
 
 ```bash
-sudo apt install ./glassdeck_1.13.1_all.deb
+sudo apt install ./glassdeck_1.14.0_all.deb
 ```
 
 Then move the pointer into the top-right corner of the screen, or click the GlassDeck icon in the panel.
@@ -55,7 +55,7 @@ From the release `.deb` (system-wide), see [Install](#install) above. To build t
 
 ```bash
 ./packaging/build-deb.sh                      # writes dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.13.1_all.deb
+sudo apt install ./dist/glassdeck_1.14.0_all.deb
 ```
 
 The package installs to `/usr/lib/glassdeck`, provides `/usr/bin/glassdeck`, and starts at login via `/etc/xdg/autostart`. Remove it with `sudo apt remove glassdeck`. If a Color Filter is on, turn it off first (or disable *GlassDeck Color Filters* in *System Settings › Extensions*): the screen would otherwise stay filtered.
@@ -105,6 +105,12 @@ Settings live in the panel under **Edit GlassDeck…**:
 - **Edit Controls…**: show/hide each tile (Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Color Filters, Displays, Screenshot, Lock Screen, Battery) and reorder the modules (Display, Sound, Microphone, Now Playing, Quick actions). Includes a Reset button.
 
 While the panel is open, everything updates live from system events: volume keys, plugging in headphones, Bluetooth connecting, the track changing… There's no periodic polling. When the panel closes, the watchers (`pactl subscribe`, `nmcli monitor`, `rfkill event`) stop too. The volume, mute, microphone-mute and brightness keys (Fn+F-keys or a volume knob) keep working while the panel is open, and the sliders move as you press them.
+
+### Keyboard shortcuts
+
+*Edit GlassDeck… › Keyboard Shortcuts…* sets a key for: open / close the panel, the Displays page, color filter on / off, each filter (Grayscale and the three color-blindness corrections), Night Light, Dark Mode, Focus and Keep Awake. Click an action and press the keys (with Ctrl, Alt or Super); Backspace removes it. **Use suggested shortcuts** fills in the unset ones and skips any that are taken. Nothing is bound until you choose to. They are ordinary Cinnamon custom shortcuts, so they work with the panel closed. The same page shows your screenshot keys (Print and friends, which belong to Cinnamon).
+
+The commands behind them also work from a terminal or script: `glassdeck --filter grayscale|deutan|protan|tritan`, `glassdeck --do dark|night|focus|awake`, `glassdeck --page display`.
 
 ### Color Filters
 

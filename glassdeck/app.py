@@ -11,6 +11,7 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 
 from . import __version__
 from .config import EXPERIMENTAL, Config, MODES, TRIGGERS
+from . import backends as be
 from .backends import ColorFilter, ScreenLock, Updates, X11Windows, in_thread, spawn
 from .bridge import Bridge, sync_user_extension, USER_EXT_DIR
 from .panel import Panel
@@ -195,7 +196,11 @@ class GlassDeckApp(Gtk.Application):
         self.add_main_option("mode", ord("m"), GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
                              "Material: matte (transparent needs GLASSDECK_EXPERIMENTAL=1)", "MODE")
         self.add_main_option("page", ord("p"), GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
-                             "Open a page: wifi | bluetooth | sound | mic | settings | edit | shot | filters | display", "PAGE")
+                             "Open a page: wifi | bluetooth | sound | mic | settings | edit | shot | filters | display | shortcuts", "PAGE")
+        self.add_main_option("filter", 0, GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
+                             "Turn a colour filter on or off: grayscale | deutan | protan | tritan", "NAME")
+        self.add_main_option("do", 0, GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
+                             "Switch something on or off: dark | night | focus | awake", "ACTION")
         self.add_main_option("trigger", 0, GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
                              "Corner trigger: hotcorner (instant) | dwell | off", "TRIGGER")
 
@@ -367,6 +372,16 @@ class GlassDeckApp(Gtk.Application):
             self.config.set("trigger", opts["trigger"])
         if opts.get("grayscale"):
             self.panel._toggle_gray()
+        if "filter" in opts:
+            if opts["filter"] not in [m[0] for m in be.ColorFilter.MODES]:
+                cmdline.printerr_literal("Unknown filter %r\n" % opts["filter"])
+                return 2
+            self.panel.toggle_filter(opts["filter"])
+        if "do" in opts:
+            if opts["do"] not in ("dark", "night", "focus", "awake"):
+                cmdline.printerr_literal("Unknown action %r\n" % opts["do"])
+                return 2
+            self.panel.do_action(opts["do"])
         if opts.get("toggle"):
             self.panel.toggle()
         elif opts.get("show"):
@@ -375,7 +390,7 @@ class GlassDeckApp(Gtk.Application):
             self.panel.hide_panel()
         elif opts.get("settings") or opts.get("page"):
             page = "settings" if opts.get("settings") else opts["page"]
-            if page not in ("main", "wifi", "bluetooth", "sound", "mic", "settings", "edit", "shot", "filters", "display"):
+            if page not in ("main", "wifi", "bluetooth", "sound", "mic", "settings", "edit", "shot", "filters", "display", "shortcuts"):
                 cmdline.printerr_literal("Unknown page %r\n" % page)
                 return 2
             self.panel.show_panel()

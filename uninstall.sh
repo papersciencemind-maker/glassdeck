@@ -13,6 +13,9 @@ Gio.Settings.sync()
 PY
   rm -rf "$HOME/.local/share/cinnamon/extensions/grayscale@glassdeck"
 fi
+# keyboard shortcuts set from GlassDeck
+PYTHONPATH="$HOME/.local/share/glassdeck" python3 -c \
+  'from glassdeck import shortcuts; shortcuts.remove_all()' 2>/dev/null || true
 rm -rf "$HOME/.local/share/glassdeck" "$HOME/.cache/glassdeck"
 rm -f "$HOME/.local/bin/glassdeck" \
       "$HOME/.local/share/applications/glassdeck.desktop" \

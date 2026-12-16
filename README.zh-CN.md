@@ -14,7 +14,7 @@
 从[最新版本](https://github.com/papersciencemind-maker/glassdeck/releases/latest)下载 `.deb` 并安装：
 
 ```bash
-sudo apt install ./glassdeck_1.13.1_all.deb
+sudo apt install ./glassdeck_1.14.0_all.deb
 ```
 
 然后把鼠标指针移到屏幕右上角，或点击面板上的 GlassDeck 图标即可打开。
@@ -55,7 +55,7 @@ sudo apt install ./glassdeck_1.13.1_all.deb
 
 ```bash
 ./packaging/build-deb.sh                      # 生成 dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.13.1_all.deb
+sudo apt install ./dist/glassdeck_1.14.0_all.deb
 ```
 
 软件包安装到 `/usr/lib/glassdeck`，提供 `/usr/bin/glassdeck` 命令，并通过 `/etc/xdg/autostart` 在登录时启动。卸载：`sudo apt remove glassdeck`。如果色彩滤镜已开启，请先关闭（或在 *系统设置 › 扩展* 中停用 *GlassDeck Color Filters*），否则屏幕会一直保持滤镜效果。
@@ -105,6 +105,12 @@ glassdeck --quit
 - **Edit Controls…**：显示/隐藏每个方块（Airplane Mode、Focus、Dark Mode、Night Light、Keyboard Brightness、Keep Awake、Color Filters、Displays、Screenshot、Lock Screen、Battery），调整模块顺序（Display、Sound、Microphone、Now Playing、Quick actions）。带重置按钮。
 
 面板打开时，一切都随系统事件实时更新：音量键、插入耳机、蓝牙连接、切歌等。没有定时轮询。面板关闭后，监视进程（`pactl subscribe`、`nmcli monitor`、`rfkill event`）也会停止。 面板打开时，音量、静音、麦克风静音和亮度按键（Fn+F 键或音量旋钮）仍然有效，滑块会随按键立即移动。
+
+### 键盘快捷键
+
+在 *Edit GlassDeck… › Keyboard Shortcuts…* 中，可为以下操作设置快捷键：打开／关闭面板、Displays 页面、颜色滤镜开关、各个滤镜（灰度和三种色盲校正）、Night Light、Dark Mode、Focus、Keep Awake。点击某一项后按下组合键（含 Ctrl、Alt 或 Super）；Backspace 删除。**Use suggested shortcuts** 为未设置的项填入建议快捷键，已被占用的会跳过。在你选择之前不会绑定任何按键。它们是普通的 Cinnamon 自定义快捷键，面板关闭时也有效。该页面还会显示截图快捷键（Print 等，由 Cinnamon 管理）。
+
+也可以在终端使用：`glassdeck --filter grayscale|deutan|protan|tritan`、`glassdeck --do dark|night|focus|awake`、`glassdeck --page display`。
 
 ### Color Filters
 

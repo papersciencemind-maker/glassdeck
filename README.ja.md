@@ -14,7 +14,7 @@
 [最新リリース](https://github.com/papersciencemind-maker/glassdeck/releases/latest) から `.deb` をダウンロードしてインストールします。
 
 ```bash
-sudo apt install ./glassdeck_1.13.1_all.deb
+sudo apt install ./glassdeck_1.14.0_all.deb
 ```
 
 マウスポインタを画面の右上隅に移動するか、パネルの GlassDeck アイコンをクリックすると開きます。
@@ -55,7 +55,7 @@ macOS Ventura / Sonoma / Sequoia をもとにした比較です。
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb を作成
-sudo apt install ./dist/glassdeck_1.13.1_all.deb
+sudo apt install ./dist/glassdeck_1.14.0_all.deb
 ```
 
 パッケージは `/usr/lib/glassdeck` にインストールされ、`/usr/bin/glassdeck` コマンドを提供し、`/etc/xdg/autostart` によりログイン時に起動します。削除は `sudo apt remove glassdeck`。カラーフィルタがオンの場合は先にオフにしてください（または *システム設定 › エクステンション* で *GlassDeck Color Filters* を無効にします）。そうしないとフィルタがかかったままになります。
@@ -105,6 +105,12 @@ glassdeck --quit
 - **Edit Controls…**：各タイル（Airplane Mode、Focus、Dark Mode、Night Light、Keyboard Brightness、Keep Awake、Color Filters、Displays、Screenshot、Lock Screen、Battery）の表示／非表示と、モジュール（Display、Sound、Microphone、Now Playing、Quick actions）の並べ替え。リセットボタン付き。
 
 パネルを開いている間は、システムのイベントに合わせてすべてがすぐに更新されます（音量キー、ヘッドフォンの接続、Bluetooth の接続、曲の変更など）。定期的なポーリングはしません。パネルを閉じると監視プロセス（`pactl subscribe`、`nmcli monitor`、`rfkill event`）も止まります。 ボリューム、ミュート、マイクミュート、明るさのキー（Fn+F キーやボリュームノブ）はパネルを開いている間も使え、押すとスライダーがすぐ動きます。
+
+### キーボードショートカット
+
+*Edit GlassDeck… › Keyboard Shortcuts…* で、パネルの開閉、Displays ページ、カラーフィルタのオン／オフ、各フィルタ（グレースケールと色覚補正 3 種）、Night Light、Dark Mode、Focus、Keep Awake にキーを割り当てられます。項目をクリックしてキー（Ctrl・Alt・Super を含む）を押します。Backspace で削除します。**Use suggested shortcuts** は未設定の項目に推奨キーを入れ、使用中のものは飛ばします。自分で設定するまで何も割り当てません。Cinnamon の通常のカスタムショートカットなので、パネルを閉じていても使えます。スクリーンショットのキー（Print など、Cinnamon の設定）も同じページに表示されます。
+
+コマンドでも実行できます：`glassdeck --filter grayscale|deutan|protan|tritan`、`glassdeck --do dark|night|focus|awake`、`glassdeck --page display`。
 
 ### Color Filters
 

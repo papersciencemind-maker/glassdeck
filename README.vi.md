@@ -14,7 +14,7 @@ Control Center kiểu macOS cho **Linux Mint (Cinnamon, X11)**. Viết bằng Py
 Tải file `.deb` ở [bản phát hành mới nhất](https://github.com/papersciencemind-maker/glassdeck/releases/latest) rồi cài:
 
 ```bash
-sudo apt install ./glassdeck_1.13.1_all.deb
+sudo apt install ./glassdeck_1.14.0_all.deb
 ```
 
 Sau đó đưa chuột vào góc trên bên phải màn hình, hoặc bấm icon GlassDeck trên panel.
@@ -55,7 +55,7 @@ Cài từ file `.deb` của bản phát hành (cho toàn hệ thống): xem mụ
 
 ```bash
 ./packaging/build-deb.sh                      # tạo dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.13.1_all.deb
+sudo apt install ./dist/glassdeck_1.14.0_all.deb
 ```
 
 Gói cài vào `/usr/lib/glassdeck`, có lệnh `/usr/bin/glassdeck`, và tự mở khi đăng nhập qua `/etc/xdg/autostart`. Gỡ bằng `sudo apt remove glassdeck`. Nếu đang bật bộ lọc màu, hãy tắt trước (hoặc tắt *GlassDeck Color Filters* trong *System Settings › Extensions*), nếu không màn hình sẽ vẫn bị lọc màu.
@@ -105,6 +105,12 @@ Cài đặt nằm trong panel, mục **Edit GlassDeck…**:
 - **Edit Controls…**: ẩn/hiện từng ô (Airplane Mode, Focus, Dark Mode, Night Light, Keyboard Brightness, Keep Awake, Color Filters, Displays, Screenshot, Lock Screen, Battery) và đổi thứ tự các module (Display, Sound, Microphone, Now Playing, Quick actions). Có nút Reset.
 
 Khi panel mở, mọi thứ cập nhật ngay theo sự kiện của hệ thống: bấm phím âm lượng, cắm tai nghe, kết nối Bluetooth, đổi bài… Không có đọc lại định kỳ. Khi panel đóng, các tiến trình theo dõi (`pactl subscribe`, `nmcli monitor`, `rfkill event`) cũng dừng. Các phím âm lượng, tắt tiếng, tắt micro và độ sáng (Fn+F hoặc núm vặn âm lượng) vẫn dùng được khi panel đang mở, và thanh kéo chạy theo ngay khi bạn bấm.
+
+### Phím tắt
+
+*Edit GlassDeck… › Keyboard Shortcuts…* cho phép đặt phím cho: mở / đóng panel, trang Displays, bật / tắt bộ lọc màu, từng bộ lọc (Grayscale và ba loại chỉnh màu mù màu), Night Light, Dark Mode, Focus và Keep Awake. Bấm vào một dòng rồi nhấn tổ hợp phím (có Ctrl, Alt hoặc Super); Backspace để xoá. **Use suggested shortcuts** điền các phím gợi ý cho mục chưa đặt, bỏ qua phím đã có người dùng. Không phím nào được gán nếu bạn chưa chọn. Đây là phím tắt tùy chỉnh bình thường của Cinnamon nên dùng được cả khi panel đóng. Trang này cũng hiện phím chụp màn hình của Cinnamon (Print…).
+
+Các lệnh tương ứng cũng chạy được trong terminal: `glassdeck --filter grayscale|deutan|protan|tritan`, `glassdeck --do dark|night|focus|awake`, `glassdeck --page display`.
 
 ### Color Filters
 
