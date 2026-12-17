@@ -19,7 +19,7 @@ PALETTE = {
                         "tile_hover": "#f4f4f6", "border": (0, 0, 0, 0.10)},
         "fg": "#1d1d1f", "fg_dim": "rgba(29,29,31,0.58)",
         "off_circle": "rgba(0,0,0,0.09)", "off_icon": "#1d1d1f",
-        "track": "rgba(0,0,0,0.10)", "fill": "#ffffff", "fill_icon": "#6e6e73",
+        "track": "rgba(0,0,0,0.10)", "fill": "accent", "fill_icon": "#ffffff",
         "sep": "rgba(0,0,0,0.08)",
     },
 }
@@ -41,7 +41,13 @@ def build_css(mode, appearance, accent):
         text_shadow = "text-shadow: none; -gtk-icon-shadow: none;"
     slider_track = p["track"]
     if mode == "matte":
-        slider_track = "rgba(255,255,255,0.10)" if appearance == "dark" else "#e3e3e6"
+        slider_track = "rgba(255,255,255,0.10)" if appearance == "dark" else "#e1e1e6"
+    # white tiles: a white slider fill would vanish, so light mode fills with the accent
+    fill = accent if p["fill"] == "accent" else p["fill"]
+    light_extra = """
+.glassdeck scale slider { box-shadow: 0 0 0 0.5px rgba(0,0,0,0.22), 0 1px 4px rgba(0,0,0,0.38); }
+.glassdeck .tile { box-shadow: 0 1px 2px rgba(0,0,0,0.08); border-color: rgba(0,0,0,0.07); }
+""" if appearance == "light" else ""
 
     return """
 window.glassdeck, window.glassdeck-indicator { background: transparent; }
@@ -115,6 +121,7 @@ window.glassdeck, window.glassdeck-indicator { background: transparent; }
 .glassdeck scale.small-scale highlight { background-color: %(accent)s; }
 .glassdeck scale.small-scale slider { min-width: 18px; min-height: 18px; margin: -6px 0; }
 .glassdeck .slider-icon { color: %(fill_icon)s; -gtk-icon-shadow: none; }
+.glassdeck .icon-on-track .slider-icon { color: %(dim)s; }
 
 .glassdeck switch {
     background-color: alpha(%(fg)s, 0.18); border: none; border-radius: 999px;
@@ -160,6 +167,6 @@ window.glassdeck, window.glassdeck-indicator { background: transparent; }
 """ % {
         "fg": p["fg"], "dim": p["fg_dim"], "tile": m["tile"], "tile_hover": m["tile_hover"],
         "accent": accent, "off_circle": p["off_circle"], "off_icon": p["off_icon"],
-        "track": slider_track, "fill": p["fill"], "fill_icon": p["fill_icon"],
+        "track": slider_track, "fill": fill, "fill_icon": p["fill_icon"],
         "sep": p["sep"], "ts": text_shadow,
-    }
+    } + light_extra

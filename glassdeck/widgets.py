@@ -183,8 +183,13 @@ class SliderTile(Gtk.Box):
         return False
 
     def _changed(self, scale):
+        self._icon_side()
         if not self._lock:
             self._cb(int(scale.get_value()))
+
+    def _icon_side(self):
+        # the icon sits on the track (not the fill) when the value is small
+        set_class(self, "icon-on-track", self.scale.get_value() < 12)
 
     def set_value(self, v):
         if self.scale.has_grab():   # don't fight the user while dragging
@@ -192,6 +197,7 @@ class SliderTile(Gtk.Box):
         self._lock = True
         self.scale.set_value(v)
         self._lock = False
+        self._icon_side()
 
     def set_icon(self, names):
         self.icon.set_from_icon_name(icon_name(*names), Gtk.IconSize.MENU)
