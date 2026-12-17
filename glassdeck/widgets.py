@@ -1,7 +1,82 @@
 """Small building blocks that mimic macOS Control Center controls."""
+import math
+
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, Pango
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, Gtk, Pango
+
+
+# ------------------------------------------------------------ squircles
+# GTK's CSS can only round corners with circular arcs. macOS and iOS use
+# "continuous" corners (a squircle): the curve eases into the straight edge
+# instead of switching abruptly. Panel and tiles are drawn with this path.
+def squircle(cr, x, y, wd, ht, r, n=3.0, k=1.5, steps=16):
+    """Rounded rectangle with continuous (superellipse) corners, as a path.
+    r is the radius you would give a normal rounded rectangle."""
+    s = min(r * k, wd / 2.0, ht / 2.0)
+    e = 2.0 / n
+    pts = []
+    corners = (   # centre of each corner box, then (sign x, sign y), and t direction
+        (x + wd - s, y + s, 1, -1, -1), (x + wd - s, y + ht - s, 1, 1, 1),
+        (x + s, y + ht - s, -1, 1, -1), (x + s, y + s, -1, -1, 1),
+    )
+    for cx, cy, sx, sy, d in corners:
+        for i in range(steps + 1):
+            t = (math.pi / 2) * (i / steps)
+            if d < 0:
+                t = math.pi / 2 - t
+            pts.append((cx + sx * s * math.cos(t) ** e, cy + sy * s * math.sin(t) ** e))
+    cr.new_path()
+    cr.move_to(*pts[0])
+    for p in pts[1:]:
+        cr.line_to(*p)
+    cr.close_path()
+
+
+# colours the tiles are drawn with (set by the panel whenever the style changes)
+THEME = {"tile": (0.23, 0.23, 0.24, 1), "hover": (0.27, 0.27, 0.28, 1),
+         "fg": (1, 1, 1), "accent": (0.04, 0.52, 1, 1), "dark": True}
+
+
+def _rgba(text):
+    c = Gdk.RGBA()
+    if not c.parse(text):
+        return (0, 0, 0, 1)
+    return (c.red, c.green, c.blue, c.alpha)
+
+
+def set_theme(material, fg, accent, dark):
+    THEME.update(tile=_rgba(material["tile"]), hover=_rgba(material["tile_hover"]),
+                 fg=_rgba(fg)[:3], accent=_rgba(accent), dark=dark)
+
+
+def _draw_tile(widget, cr):
+    """Paints a tile's squircle background; runs before GTK draws the content."""
+    wd, ht = widget.get_allocated_width(), widget.get_allocated_height()
+    ctx = widget.get_style_context()
+    flags = widget.get_state_flags()
+    if ctx.has_class("on"):
+        col = THEME["accent"]
+    elif isinstance(widget, Gtk.Button) and flags & Gtk.StateFlags.ACTIVE:
+        fg = THEME["fg"]
+        col = (fg[0], fg[1], fg[2], 0.22)
+    elif isinstance(widget, Gtk.Button) and flags & Gtk.StateFlags.PRELIGHT:
+        col = THEME["hover"]
+    else:
+        col = THEME["tile"]
+    if not THEME["dark"] and not ctx.has_class("on"):      # a little lift on light panels
+        squircle(cr, 0, 1, wd, ht, 16)
+        cr.set_source_rgba(0, 0, 0, 0.08)
+        cr.fill()
+    squircle(cr, 0, 0, wd, ht, 16)
+    cr.set_source_rgba(*col)
+    cr.fill_preserve()
+    fg = THEME["fg"]
+    cr.set_source_rgba(fg[0], fg[1], fg[2], 0.06)
+    cr.set_line_width(1)
+    cr.stroke()
+    return False
 
 
 def icon_name(*names):
@@ -38,6 +113,9 @@ def add_class(widget, *classes):
     ctx = widget.get_style_context()
     for c in classes:
         ctx.add_class(c)
+        if c == "tile" and not getattr(widget, "_squircle", False):
+            widget._squircle = True
+            widget.connect("draw", _draw_tile)      # before the default handler
     return widget
 
 

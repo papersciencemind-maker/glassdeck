@@ -46,7 +46,6 @@ def build_css(mode, appearance, accent):
     fill = accent if p["fill"] == "accent" else p["fill"]
     light_extra = """
 .glassdeck scale slider { box-shadow: 0 0 0 0.5px rgba(0,0,0,0.22), 0 1px 4px rgba(0,0,0,0.38); }
-.glassdeck .tile { box-shadow: 0 1px 2px rgba(0,0,0,0.08); border-color: rgba(0,0,0,0.07); }
 """ if appearance == "light" else ""
 
     return """
@@ -59,16 +58,15 @@ window.glassdeck, window.glassdeck-indicator { background: transparent; }
 .glassdeck .heading { font-weight: 700; font-size: 11.5pt; }
 .glassdeck .section { color: %(dim)s; font-weight: 600; font-size: 8.5pt; }
 
+/* tiles are painted by widgets._draw_tile (a squircle, which CSS cannot do):
+   the colours below stay transparent, the sizes still come from here */
 .glassdeck .tile {
-    background-color: %(tile)s;
-    border-radius: 16px;
-    border: 1px solid alpha(%(fg)s, 0.05);
+    background: none; background-color: transparent;
+    border-radius: 16px; border: 1px solid transparent;
     padding: 10px;
 }
-.glassdeck button.tile, .glassdeck .tile.clickable { transition: background-color 120ms ease; }
-.glassdeck button.tile:hover { background-color: %(tile_hover)s; }
-.glassdeck button.tile:active { background-color: alpha(%(fg)s, 0.22); }
-.glassdeck .tile.on { background-color: %(accent)s; }
+.glassdeck button.tile:hover, .glassdeck button.tile:active,
+.glassdeck .tile.on { background: none; background-color: transparent; }
 .glassdeck .tile.on * { color: #ffffff; }
 
 .glassdeck button {

@@ -28,13 +28,7 @@ EDGE_GAP = 8           # distance from screen edge / top panel
 
 
 def rounded_rect(cr, x, y, wd, ht, r):
-    r = min(r, wd / 2, ht / 2)
-    cr.new_sub_path()
-    cr.arc(x + wd - r, y + r, r, -math.pi / 2, 0)
-    cr.arc(x + wd - r, y + ht - r, r, 0, math.pi / 2)
-    cr.arc(x + r, y + ht - r, r, math.pi / 2, math.pi)
-    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
-    cr.close_path()
+    w.squircle(cr, x, y, wd, ht, r)
 
 
 class Throttle:
@@ -242,7 +236,10 @@ class Panel(Gtk.Window):
         return "#%02x%02x%02x" % (r, g, b)
 
     def apply_style(self):
-        css = style.build_css(self.effective_mode(), self.appearance(), self.accent())
+        ap, accent = self.appearance(), self.accent()
+        pal, mat = style.colors(self.effective_mode(), ap)
+        w.set_theme(mat, pal["fg"], accent, ap == "dark")
+        css = style.build_css(self.effective_mode(), ap, accent)
         self.css.load_from_data(css.encode())
         self.queue_draw()
 
