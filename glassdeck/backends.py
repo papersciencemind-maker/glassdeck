@@ -520,8 +520,43 @@ class Appearance:
     _cinnamon = GSetting("org.cinnamon.theme", "name")
     available = _scheme.available or _gtk.available
 
+    _theme_cache = {}
+
+    @classmethod
+    def theme_colors(cls):
+        """What the GTK theme in use really looks like: {"dark": bool,
+        "accent": "#rrggbb"} or None. Read from the theme's own window
+        background and selection colour, so it is right for any theme
+        (MacMint-Dark, Nordic, Adwaita-dark…), not just names with "dark"."""
+        try:
+            gi.require_version("Gtk", "3.0")
+            from gi.repository import Gtk
+            name = Gtk.Settings.get_default().get_property("gtk-theme-name")
+            if name in cls._theme_cache:
+                return cls._theme_cache[name]
+            ctx = Gtk.Window().get_style_context()
+
+            def rgb(color_name):
+                ok, c = ctx.lookup_color(color_name)
+                return (c.red, c.green, c.blue) if ok else None
+            bg = rgb("theme_bg_color") or rgb("bg_color")
+            if bg is None:
+                return None
+            lin = lambda v: v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+            lum = 0.2126 * lin(bg[0]) + 0.7152 * lin(bg[1]) + 0.0722 * lin(bg[2])
+            sel = rgb("theme_selected_bg_color") or rgb("selected_bg_color")
+            res = {"dark": lum < 0.18,
+                   "accent": "#%02x%02x%02x" % tuple(round(v * 255) for v in sel) if sel else None}
+            cls._theme_cache[name] = res
+            return res
+        except (ImportError, ValueError, AttributeError, TypeError):
+            return None
+
     @classmethod
     def is_dark(cls):
+        tc = cls.theme_colors()
+        if tc is not None:
+            return tc["dark"]
         if cls._scheme.available and cls._scheme.get() == "prefer-dark":
             return True
         name = (cls._gtk.get() or "") if cls._gtk.available else ""

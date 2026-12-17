@@ -14,7 +14,7 @@ A macOS-style Control Center for **Linux Mint (Cinnamon, X11)**. Written in Pyth
 Download the `.deb` from the [latest release](https://github.com/papersciencemind-maker/glassdeck/releases/latest) and install it:
 
 ```bash
-sudo apt install ./glassdeck_1.14.0_all.deb
+sudo apt install ./glassdeck_1.14.1_all.deb
 ```
 
 Then move the pointer into the top-right corner of the screen, or click the GlassDeck icon in the panel.
@@ -45,7 +45,7 @@ Summary based on macOS Ventura/Sonoma/Sequoia:
 
 ## 2. Appearance
 
-Currently only **Matte**: a solid panel background, easiest to read. Appearance can be **Light / Dark / Auto** (follows the system).
+Currently only **Matte**: a solid panel background, easiest to read. Appearance can be **Light / Dark / Auto**. Auto follows your GTK theme: light or dark as the theme really is, plus its accent color, and it changes the moment you switch theme (an accent you picked yourself is kept).
 
 **Transparent** is shelved because Cinnamon can't do real-time blur behind a window yet. The code is kept and can be turned on with `GLASSDECK_EXPERIMENTAL=1`. See [experimental/README.md](experimental/README.md).
 
@@ -55,7 +55,7 @@ From the release `.deb` (system-wide), see [Install](#install) above. To build t
 
 ```bash
 ./packaging/build-deb.sh                      # writes dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.14.0_all.deb
+sudo apt install ./dist/glassdeck_1.14.1_all.deb
 ```
 
 The package installs to `/usr/lib/glassdeck`, provides `/usr/bin/glassdeck`, and starts at login via `/etc/xdg/autostart`. Remove it with `sudo apt remove glassdeck`. If a Color Filter is on, turn it off first (or disable *GlassDeck Color Filters* in *System Settings › Extensions*): the screen would otherwise stay filtered.

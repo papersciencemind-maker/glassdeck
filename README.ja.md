@@ -14,7 +14,7 @@
 [最新リリース](https://github.com/papersciencemind-maker/glassdeck/releases/latest) から `.deb` をダウンロードしてインストールします。
 
 ```bash
-sudo apt install ./glassdeck_1.14.0_all.deb
+sudo apt install ./glassdeck_1.14.1_all.deb
 ```
 
 マウスポインタを画面の右上隅に移動するか、パネルの GlassDeck アイコンをクリックすると開きます。
@@ -45,7 +45,7 @@ macOS Ventura / Sonoma / Sequoia をもとにした比較です。
 
 ## 2. 外観
 
-現在は **Matte** のみです。不透明な背景で、もっとも読みやすい素材です。外観は **ライト／ダーク／自動**（システムに合わせる）から選べます。
+現在は **Matte** のみです。不透明な背景で、もっとも読みやすい素材です。外観は **ライト／ダーク／自動**から選べます。自動は GTK テーマに合わせ、テーマの実際の明暗とアクセントカラーを使い、テーマを切り替えるとすぐ反映されます（自分で選んだアクセントカラーはそのまま）。
 
 **Transparent** は、Cinnamon がウィンドウ背後のリアルタイムぼかしにまだ対応していないため保留中です。コードは残してあり、`GLASSDECK_EXPERIMENTAL=1` で有効にできます。[experimental/README.md](experimental/README.md)（英語）を参照してください。
 
@@ -55,7 +55,7 @@ macOS Ventura / Sonoma / Sequoia をもとにした比較です。
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb を作成
-sudo apt install ./dist/glassdeck_1.14.0_all.deb
+sudo apt install ./dist/glassdeck_1.14.1_all.deb
 ```
 
 パッケージは `/usr/lib/glassdeck` にインストールされ、`/usr/bin/glassdeck` コマンドを提供し、`/etc/xdg/autostart` によりログイン時に起動します。削除は `sudo apt remove glassdeck`。カラーフィルタがオンの場合は先にオフにしてください（または *システム設定 › エクステンション* で *GlassDeck Color Filters* を無効にします）。そうしないとフィルタがかかったままになります。

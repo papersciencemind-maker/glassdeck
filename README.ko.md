@@ -14,7 +14,7 @@
 [최신 릴리스](https://github.com/papersciencemind-maker/glassdeck/releases/latest)에서 `.deb` 파일을 내려받아 설치합니다.
 
 ```bash
-sudo apt install ./glassdeck_1.14.0_all.deb
+sudo apt install ./glassdeck_1.14.1_all.deb
 ```
 
 그런 다음 마우스 포인터를 화면 오른쪽 위 모서리로 옮기거나, 패널의 GlassDeck 아이콘을 클릭하면 열립니다.
@@ -45,7 +45,7 @@ macOS Ventura / Sonoma / Sequoia를 기준으로 한 비교입니다.
 
 ## 2. 모양
 
-현재는 **Matte**만 있습니다. 불투명한 배경으로 가장 읽기 쉽습니다. 모양은 **라이트 / 다크 / 자동**(시스템 따라감) 중에서 고를 수 있습니다.
+현재는 **Matte**만 있습니다. 불투명한 배경으로 가장 읽기 쉽습니다. 모양은 **라이트 / 다크 / 자동** 중에서 고를 수 있습니다. 자동은 GTK 테마를 따라 테마의 실제 밝기와 강조색을 쓰고, 테마를 바꾸면 바로 반영됩니다(직접 고른 강조색은 유지).
 
 **Transparent**는 Cinnamon이 아직 창 뒤쪽의 실시간 흐림 효과를 지원하지 않아 보류 중입니다. 코드는 남아 있으며 `GLASSDECK_EXPERIMENTAL=1`로 켤 수 있습니다. [experimental/README.md](experimental/README.md)(영어)를 참고하세요.
 
@@ -55,7 +55,7 @@ macOS Ventura / Sonoma / Sequoia를 기준으로 한 비교입니다.
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb 생성
-sudo apt install ./dist/glassdeck_1.14.0_all.deb
+sudo apt install ./dist/glassdeck_1.14.1_all.deb
 ```
 
 패키지는 `/usr/lib/glassdeck`에 설치되고 `/usr/bin/glassdeck` 명령을 제공하며, `/etc/xdg/autostart`를 통해 로그인할 때 실행됩니다. 제거는 `sudo apt remove glassdeck`. 색상 필터가 켜져 있다면 먼저 끄세요(또는 *시스템 설정 › 확장* 에서 *GlassDeck Color Filters* 를 끄세요). 그렇지 않으면 필터가 그대로 남습니다.

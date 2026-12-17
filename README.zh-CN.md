@@ -14,7 +14,7 @@
 从[最新版本](https://github.com/papersciencemind-maker/glassdeck/releases/latest)下载 `.deb` 并安装：
 
 ```bash
-sudo apt install ./glassdeck_1.14.0_all.deb
+sudo apt install ./glassdeck_1.14.1_all.deb
 ```
 
 然后把鼠标指针移到屏幕右上角，或点击面板上的 GlassDeck 图标即可打开。
@@ -45,7 +45,7 @@ sudo apt install ./glassdeck_1.14.0_all.deb
 
 ## 2. 外观
 
-目前只有 **Matte**：不透明背景，最易阅读。外观可选 **浅色 / 深色 / 自动**（跟随系统）。
+目前只有 **Matte**：不透明背景，最易阅读。外观可选 **浅色 / 深色 / 自动**。自动会跟随 GTK 主题：按主题实际的明暗和强调色显示，切换主题后立即生效（你自己选的强调色会保留）。
 
 **Transparent** 暂时搁置，因为 Cinnamon 还不能对窗口背后做实时模糊。代码仍保留，可通过 `GLASSDECK_EXPERIMENTAL=1` 启用。见 [experimental/README.md](experimental/README.md)（英文）。
 
@@ -55,7 +55,7 @@ sudo apt install ./glassdeck_1.14.0_all.deb
 
 ```bash
 ./packaging/build-deb.sh                      # 生成 dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.14.0_all.deb
+sudo apt install ./dist/glassdeck_1.14.1_all.deb
 ```
 
 软件包安装到 `/usr/lib/glassdeck`，提供 `/usr/bin/glassdeck` 命令，并通过 `/etc/xdg/autostart` 在登录时启动。卸载：`sudo apt remove glassdeck`。如果色彩滤镜已开启，请先关闭（或在 *系统设置 › 扩展* 中停用 *GlassDeck Color Filters*），否则屏幕会一直保持滤镜效果。

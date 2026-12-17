@@ -20,6 +20,7 @@ from . import widgets as w
 from .config import ITEMS, LABELS, MODES, SECTIONS
 from .live import LiveUpdates
 
+DEFAULT_ACCENT = "#0a84ff"
 PANEL_WIDTH = 336      # content width (px) – macOS Control Center is ~320pt
 MARGIN = 22            # transparent margin around the panel for the drop shadow
 RADIUS = 18            # panel corner radius
@@ -181,9 +182,36 @@ class Panel(Gtk.Window):
 
         self.apply_style()
         self.config.connect(self._config_changed)
-        be.Appearance.connect(lambda: self.config["appearance"] == "auto" and self.apply_style())
+        self._theme_timers, self._look = [], None
+        be.Appearance.connect(self._theme_changed)
+        # the theme itself changed (Cinnamon Settings, another tool…): follow it
+        gtk_settings = Gtk.Settings.get_default()
+        for prop in ("gtk-theme-name", "gtk-application-prefer-dark-theme"):
+            gtk_settings.connect("notify::" + prop, self._theme_changed)
 
     # ================================================================ style
+    def _theme_changed(self, *_):
+        """Auto looks like the system theme, so restyle when it changes. GTK
+        loads a big theme a little after the signal, so look again a few
+        times and restyle whenever what we read has changed."""
+        if self.config["appearance"] != "auto":
+            return
+        for _ms, t in self._theme_timers:
+            GLib.source_remove(t)
+        self._theme_timers = []
+
+        def look(ms):
+            self._theme_timers = [t for t in self._theme_timers if t[0] != ms]
+            be.Appearance._theme_cache.clear()
+            now = (be.Appearance.is_dark(), self.accent())
+            if now != getattr(self, "_look", None):
+                self._look = now
+                self.apply_style()
+                if hasattr(self, "dark_tile"):
+                    self.dark_tile.set_active(now[0])
+            return False
+        self._theme_timers = [(ms, GLib.timeout_add(ms, look, ms)) for ms in (350, 1000, 2500)]
+
     def effective_mode(self):
         mode = self.config["mode"]
         if not self.composited:
@@ -196,8 +224,25 @@ class Panel(Gtk.Window):
             return "dark" if be.Appearance.is_dark() else "light"
         return ap
 
+    def accent(self):
+        """The accent colour: with Auto appearance the theme's own selection
+        colour (unless you picked another accent), kept readable on the panel."""
+        accent = self.config["accent"]
+        if self.config["appearance"] != "auto" or accent.lower() != DEFAULT_ACCENT:
+            return accent
+        tc = be.Appearance.theme_colors()
+        if not tc or not tc["accent"]:
+            return accent
+        r, g, b = (int(tc["accent"][i:i + 2], 16) for i in (1, 3, 5))
+        if tc["dark"]:      # too dark an accent vanishes on a dark panel: lighten it
+            lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+            if lum < 0.35:
+                k = (0.35 - lum) / (1 - lum)
+                r, g, b = (round(v + (255 - v) * k) for v in (r, g, b))
+        return "#%02x%02x%02x" % (r, g, b)
+
     def apply_style(self):
-        css = style.build_css(self.effective_mode(), self.appearance(), self.config["accent"])
+        css = style.build_css(self.effective_mode(), self.appearance(), self.accent())
         self.css.load_from_data(css.encode())
         self.queue_draw()
 
