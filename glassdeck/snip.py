@@ -1,0 +1,1958 @@
+"""Screenshot with an editor (GlassDeck's take on Flameshot).
+
+The screen is frozen, you drag a rectangle, draw on it (line, arrow, box,
+ellipse, pen, highlighter, text, step numbers, pixelate) and copy it, save it or
+pin it on the screen.  Shapes can stay separate layers (move, restyle or delete
+them afterwards) or be drawn flat like Flameshot does.  Everything is drawn with
+cairo, so it needs no icon theme."""
+import colorsys
+import copy
+import math
+import os
+
+import cairo
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("Pango", "1.0")
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango, PangoCairo
+
+from . import backends as be
+from .i18n import tr
+from .widgets import squircle
+
+PALETTE = (
+    ("#ff3b30", "#ff9500", "#ffcc00", "#34c759", "#00c7be", "#0a84ff", "#5e5ce6", "#bf5af2", "#ff2d55"),
+    ("#ffffff", "#e5e5ea", "#aeaeb2", "#8e8e93", "#636366", "#3a3a3c", "#1c1c1e", "#000000", "#a2845e"),
+)
+HANDLE = 6
+ACCENT = (0.04, 0.52, 1.0)
+_pins = []                  # pinned screenshots stay alive while open
+# what you last chose is kept while GlassDeck runs
+STATE = {"color": "#ff3b30", "alpha": 1.0, "size": 5, "layers": True, "hl": "brush", "hint": True}
+
+
+def _rgb(hexcolor):
+    return tuple(int(hexcolor[i:i + 2], 16) / 255.0 for i in (1, 3, 5))
+
+
+def _hex(r, g, b):
+    return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
+
+
+# ------------------------------------------------------------------ icons
+def _icon(cr, kind, w, h, fg):
+    """Small line icons for the toolbar, drawn with cairo."""
+    cr.set_source_rgba(*fg)
+    cr.set_line_width(1.8)
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+    cr.set_line_join(cairo.LINE_JOIN_ROUND)
+    cx, cy = w / 2, h / 2
+    r = min(w, h) * 0.30
+    if kind == "pick":
+        cr.move_to(cx - r * 0.8, cy - r)
+        cr.line_to(cx - r * 0.8, cy + r)
+        cr.line_to(cx - r * 0.2, cy + r * 0.45)
+        cr.line_to(cx + r * 0.5, cy + r * 0.45)
+        cr.close_path()
+        cr.stroke()
+    elif kind == "arrow":
+        cr.move_to(cx - r, cy + r)
+        cr.line_to(cx + r, cy - r)
+        cr.stroke()
+        cr.move_to(cx + r * 0.1, cy - r)
+        cr.line_to(cx + r, cy - r)
+        cr.line_to(cx + r, cy - r * 0.1)
+        cr.stroke()
+    elif kind == "select":
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            cr.move_to(cx, cy)
+            cr.line_to(cx + dx * r * 1.05, cy + dy * r * 1.05)
+            cr.stroke()
+            ax, ay = cx + dx * r * 1.05, cy + dy * r * 1.05
+            cr.move_to(ax - dx * r * 0.35 + dy * r * 0.35, ay - dy * r * 0.35 + dx * r * 0.35)
+            cr.line_to(ax, ay)
+            cr.line_to(ax - dx * r * 0.35 - dy * r * 0.35, ay - dy * r * 0.35 - dx * r * 0.35)
+            cr.stroke()
+    elif kind == "layers":
+        for i, off in enumerate((r * 0.55, 0, -r * 0.55)):
+            cr.move_to(cx, cy + off - r * 0.55)
+            cr.line_to(cx + r, cy + off)
+            cr.line_to(cx, cy + off + r * 0.55)
+            cr.line_to(cx - r, cy + off)
+            cr.close_path()
+            cr.stroke()
+    elif kind == "line":
+        cr.move_to(cx - r, cy + r * 0.8)
+        cr.line_to(cx + r, cy - r * 0.8)
+        cr.stroke()
+    elif kind == "box":
+        cr.rectangle(cx - r, cy - r * 0.75, 2 * r, 1.5 * r)
+        cr.fill()
+    elif kind == "rect":
+        cr.rectangle(cx - r, cy - r * 0.75, 2 * r, 1.5 * r)
+        cr.stroke()
+    elif kind == "ellipse":
+        cr.save()
+        cr.translate(cx, cy)
+        cr.scale(1.0, 0.78)
+        cr.arc(0, 0, r, 0, 2 * math.pi)
+        cr.restore()
+        cr.stroke()
+    elif kind == "pen":
+        cr.move_to(cx - r, cy + r * 0.6)
+        cr.curve_to(cx - r * 0.4, cy - r * 1.2, cx + r * 0.1, cy + r * 1.2, cx + r, cy - r * 0.6)
+        cr.stroke()
+    elif kind == "marker":
+        cr.set_line_width(6)
+        cr.set_line_cap(cairo.LINE_CAP_BUTT)
+        cr.set_source_rgba(fg[0], fg[1], fg[2], fg[3] * 0.55)
+        cr.move_to(cx - r, cy + r * 0.3)
+        cr.line_to(cx + r, cy - r * 0.3)
+        cr.stroke()
+    elif kind == "text":
+        cr.move_to(cx - r * 0.8, cy - r * 0.8)
+        cr.line_to(cx + r * 0.8, cy - r * 0.8)
+        cr.move_to(cx, cy - r * 0.8)
+        cr.line_to(cx, cy + r * 0.9)
+        cr.stroke()
+    elif kind == "number":
+        cr.arc(cx, cy, r, 0, 2 * math.pi)
+        cr.stroke()
+        cr.select_font_face("Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+        cr.set_font_size(r * 1.25)
+        ext = cr.text_extents("1")
+        cr.move_to(cx - ext.width / 2 - ext.x_bearing, cy + ext.height / 2)
+        cr.show_text("1")
+    elif kind == "pixelate":
+        s = r * 0.62
+        for i in range(-1, 1):
+            for j in range(-1, 1):
+                if (i + j) % 2 == 0:
+                    cr.rectangle(cx + i * s, cy + j * s, s, s)
+        cr.fill()
+        cr.rectangle(cx - s, cy - s, 2 * s, 2 * s)
+        cr.stroke()
+    elif kind == "undo":
+        cr.arc(cx, cy + r * 0.1, r * 0.85, math.pi * 1.1, math.pi * 2.1)
+        cr.stroke()
+        cr.move_to(cx - r * 1.0, cy - r * 0.5)
+        cr.line_to(cx - r * 0.85, cy + r * 0.15)
+        cr.line_to(cx - r * 0.2, cy - r * 0.2)
+        cr.stroke()
+    elif kind == "redo":
+        cr.save()
+        cr.translate(w, 0)
+        cr.scale(-1, 1)
+        _icon(cr, "undo", w, h, fg)
+        cr.restore()
+    elif kind == "copy":
+        cr.rectangle(cx - r * 0.2, cy - r * 0.9, r * 1.1, r * 1.3)
+        cr.stroke()
+        cr.rectangle(cx - r * 0.9, cy - r * 0.3, r * 1.1, r * 1.3)
+        cr.stroke()
+    elif kind == "save":
+        cr.move_to(cx, cy - r)
+        cr.line_to(cx, cy + r * 0.35)
+        cr.move_to(cx - r * 0.55, cy - r * 0.2)
+        cr.line_to(cx, cy + r * 0.4)
+        cr.line_to(cx + r * 0.55, cy - r * 0.2)
+        cr.move_to(cx - r, cy + r * 0.9)
+        cr.line_to(cx + r, cy + r * 0.9)
+        cr.stroke()
+    elif kind == "pin":
+        cr.arc(cx, cy - r * 0.25, r * 0.55, 0, 2 * math.pi)
+        cr.fill()
+        cr.move_to(cx, cy + r * 0.2)
+        cr.line_to(cx, cy + r)
+        cr.stroke()
+    elif kind == "round":
+        squircle(cr, cx - r * 1.1, cy - r * 1.1, r * 2.2, r * 2.2, r * 0.9)
+        cr.stroke()
+    elif kind == "help":
+        cr.arc(cx, cy, r * 1.15, 0, 2 * math.pi)
+        cr.stroke()
+        cr.arc(cx, cy - r * 0.32, r * 0.42, math.pi * 1.05, math.pi * 2.35)
+        cr.line_to(cx, cy + r * 0.28)
+        cr.stroke()
+        cr.arc(cx, cy + r * 0.62, 0.9, 0, 2 * math.pi)
+        cr.fill()
+    elif kind == "close":
+        cr.move_to(cx - r * 0.8, cy - r * 0.8)
+        cr.line_to(cx + r * 0.8, cy + r * 0.8)
+        cr.move_to(cx + r * 0.8, cy - r * 0.8)
+        cr.line_to(cx - r * 0.8, cy + r * 0.8)
+        cr.stroke()
+
+
+
+
+# ---------------------------------------------------------------- widgets
+class Glass(Gtk.Box):
+    """A floating card of frosted glass: the blurred screen behind it, darkened,
+    with a light rim and a soft shadow."""
+    PAD = 12
+
+    def __init__(self, win, orientation=Gtk.Orientation.HORIZONTAL, spacing=0, radius=16):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL)
+        self.win, self.radius = win, radius
+        self.inner = Gtk.Box(orientation=orientation, spacing=spacing)
+        for side in ("top", "bottom", "start", "end"):
+            getattr(self.inner, "set_margin_" + side)(self.PAD + 6)
+        Gtk.Box.pack_start(self, self.inner, True, True, 0)
+        self.connect("draw", self._draw)
+
+    def pack_start(self, child, expand=True, fill=True, padding=0):
+        self.inner.pack_start(child, expand, fill, padding)
+
+    def _shadow(self, w, h):
+        key = (w, h)
+        if getattr(self, "_sh_key", None) != key:
+            p, r = self.PAD, self.radius
+            surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+            c = cairo.Context(surf)
+            for i in range(p, 0, -2):
+                squircle(c, p - i * 0.7, p - i * 0.4 + 4, w - 2 * p + i * 1.4, h - 2 * p + i * 1.0, r + i * 0.7)
+                c.set_source_rgba(0, 0, 0, 0.022 * (1 - i / p) ** 1.2 * 3)
+                c.fill()
+            self._sh_key, self._sh = key, surf
+        return self._sh
+
+    def _draw(self, _w, cr):
+        w, h = self.get_allocated_width(), self.get_allocated_height()
+        p, r = self.PAD, self.radius
+        cr.set_source_surface(self._shadow(w, h), 0, 0)
+        cr.paint()
+        cr.save()
+        squircle(cr, p, p, w - 2 * p, h - 2 * p, r)
+        cr.clip_preserve()
+        try:
+            x, y = self.translate_coordinates(self.win.fixed, 0, 0)
+        except TypeError:
+            x = y = 0
+        cr.set_source_surface(self.win.blurred(), -x, -y)
+        cr.paint()
+        cr.set_source_rgba(14 / 255, 14 / 255, 20 / 255, 0.80)
+        cr.paint()
+        grad = cairo.LinearGradient(0, p, 0, h - p)
+        grad.add_color_stop_rgba(0, 1, 1, 1, 0.13)
+        grad.add_color_stop_rgba(0.5, 1, 1, 1, 0.0)
+        cr.set_source(grad)
+        cr.paint()
+        cr.restore()
+        squircle(cr, p + 0.5, p + 0.5, w - 2 * p - 1, h - 2 * p - 1, r)
+        cr.set_source_rgba(1, 1, 1, 0.22)
+        cr.set_line_width(1)
+        cr.stroke()
+        return False
+
+
+class IconButton(Gtk.Button):
+    def __init__(self, kind, tip, on_click):
+        super().__init__()
+        self.get_style_context().add_class("snip-btn")
+        self.kind, self.active = kind, False
+        self.set_relief(Gtk.ReliefStyle.NONE)
+        self.set_can_focus(False)
+        self.set_size_request(38, 36)
+        self.set_tooltip_text(tip)
+        self.connect("draw", self._draw)
+        self.connect("clicked", lambda *_: on_click(kind))
+
+    def set_active(self, on):
+        self.active = on
+        self.queue_draw()
+
+    def _draw(self, _w, cr):
+        w, h = self.get_allocated_width(), self.get_allocated_height()
+        flags = self.get_state_flags()
+        if self.active:
+            squircle(cr, 2, 2, w - 4, h - 4, 11)
+            g = cairo.LinearGradient(0, 0, 0, h)
+            g.add_color_stop_rgba(0, 0.25, 0.62, 1.0, 1)
+            g.add_color_stop_rgba(1, 0.04, 0.45, 0.95, 1)
+            cr.set_source(g)
+            cr.fill()
+        elif flags & Gtk.StateFlags.ACTIVE:
+            squircle(cr, 2, 2, w - 4, h - 4, 11)
+            cr.set_source_rgba(1, 1, 1, 0.26)
+            cr.fill()
+        elif flags & Gtk.StateFlags.PRELIGHT:
+            squircle(cr, 2, 2, w - 4, h - 4, 11)
+            cr.set_source_rgba(1, 1, 1, 0.14)
+            cr.fill()
+        _icon(cr, self.kind, w, h, (1, 1, 1, 1))
+        return True
+
+
+class Swatch(Gtk.Button):
+    def __init__(self, value, on_click, rainbow=False):
+        super().__init__()
+        self.get_style_context().add_class("snip-btn")
+        self.value, self.rainbow, self.active = value, rainbow, False
+        self.set_relief(Gtk.ReliefStyle.NONE)
+        self.set_can_focus(False)
+        self.set_size_request(24, 24)
+        self.connect("draw", self._draw)
+        self.connect("clicked", lambda *_: on_click(value))
+
+    def set_active(self, on):
+        self.active = on
+        self.queue_draw()
+
+    def _draw(self, _w, cr):
+        w, h = self.get_allocated_width(), self.get_allocated_height()
+        cx, cy, r = w / 2, h / 2, 8.5
+        if self.rainbow:
+            for i in range(24):
+                a0, a1 = i * math.pi / 12, (i + 1) * math.pi / 12 + 0.02
+                cr.move_to(cx, cy)
+                cr.arc(cx, cy, r, a0, a1)
+                cr.close_path()
+                cr.set_source_rgb(*colorsys.hsv_to_rgb(i / 24, 0.85, 1))
+                cr.fill()
+            cr.arc(cx, cy, r * 0.42, 0, 2 * math.pi)
+            cr.set_source_rgb(0.12, 0.12, 0.14)
+            cr.fill()
+        else:
+            cr.arc(cx, cy, r, 0, 2 * math.pi)
+            cr.set_source_rgb(*_rgb(self.value))
+            cr.fill_preserve()
+            cr.set_source_rgba(1, 1, 1, 0.35)
+            cr.set_line_width(1)
+            cr.stroke()
+        if self.active:
+            cr.arc(cx, cy, r + 3, 0, 2 * math.pi)
+            cr.set_source_rgba(1, 1, 1, 0.95)
+            cr.set_line_width(2)
+            cr.stroke()
+        elif self.get_state_flags() & Gtk.StateFlags.PRELIGHT:
+            cr.arc(cx, cy, r + 3, 0, 2 * math.pi)
+            cr.set_source_rgba(1, 1, 1, 0.4)
+            cr.set_line_width(1.5)
+            cr.stroke()
+        return True
+
+
+class Chip(Gtk.Button):
+    """A pill with a label that can be switched on."""
+
+    def __init__(self, text, tip, on_click, icon="layers"):
+        super().__init__()
+        self.get_style_context().add_class("snip-btn")
+        self.text, self.active, self.icon = text, False, icon
+        self.set_relief(Gtk.ReliefStyle.NONE)
+        self.set_can_focus(False)
+        self.set_tooltip_text(tip)
+        self.set_size_request(-1, 28)
+        self.connect("draw", self._draw)
+        self.connect("clicked", lambda *_: on_click())
+
+    def set_active(self, on):
+        self.active = on
+        self.queue_draw()
+
+    def do_get_preferred_width(self):
+        return 120, 150
+
+    def _draw(self, _w, cr):
+        w, h = self.get_allocated_width(), self.get_allocated_height()
+        squircle(cr, 1, 1, w - 2, h - 2, 10)
+        if self.active:
+            cr.set_source_rgba(*ACCENT, 0.95)
+        else:
+            cr.set_source_rgba(1, 1, 1, 0.14 if not self.get_state_flags() & Gtk.StateFlags.PRELIGHT else 0.22)
+        cr.fill()
+        lay = PangoCairo.create_layout(cr)
+        lay.set_font_description(Pango.FontDescription("Sans 9"))
+        lay.set_text(self.text, -1)
+        tw, th = lay.get_pixel_size()
+        _icon(cr, self.icon, 26, h, (1, 1, 1, 1))
+        cr.set_source_rgb(1, 1, 1)
+        cr.move_to(26 + (w - 26 - tw) / 2, (h - th) / 2)
+        PangoCairo.show_layout(cr, lay)
+        return True
+
+
+class Slider(Gtk.DrawingArea):
+    """A drawn slider with a value label, in glass style."""
+
+    def __init__(self, lo, hi, value, fmt, on_change, on_press=None):
+        super().__init__()
+        self.lo, self.hi, self.value, self.fmt = lo, hi, value, fmt
+        self.on_change, self.on_press = on_change, on_press
+        self.set_size_request(224, 26)
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
+                        | Gdk.EventMask.POINTER_MOTION_MASK)
+        self.drag = False
+        self.connect("draw", self._draw)
+        self.connect("button-press-event", self._press)
+        self.connect("button-release-event", lambda *_: setattr(self, "drag", False) or True)
+        self.connect("motion-notify-event", self._move)
+
+    TRACK = (8, 168)       # x range of the track
+
+    def set_value(self, v):
+        self.value = min(max(v, self.lo), self.hi)
+        self.queue_draw()
+
+    def _from_x(self, x):
+        a, b = self.TRACK
+        t = min(max((x - a) / (b - a), 0), 1)
+        return self.lo + t * (self.hi - self.lo)
+
+    def _press(self, _w, ev):
+        if ev.button != 1:
+            return False
+        self.drag = True
+        if self.on_press:
+            self.on_press()
+        self._move(None, ev)
+        return True
+
+    def _move(self, _w, ev):
+        if self.drag:
+            self.value = self._from_x(ev.x)
+            self.on_change(self.value)
+            self.queue_draw()
+        return True
+
+    def _draw(self, _w, cr):
+        w, h = self.get_allocated_width(), self.get_allocated_height()
+        a, b = self.TRACK
+        t = (self.value - self.lo) / (self.hi - self.lo)
+        x = a + t * (b - a)
+        cy = h / 2
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_width(4)
+        cr.set_source_rgba(1, 1, 1, 0.2)
+        cr.move_to(a, cy)
+        cr.line_to(b, cy)
+        cr.stroke()
+        cr.set_source_rgba(*ACCENT, 1)
+        cr.move_to(a, cy)
+        cr.line_to(x, cy)
+        cr.stroke()
+        cr.arc(x, cy + 1, 8, 0, 2 * math.pi)
+        cr.set_source_rgba(0, 0, 0, 0.35)
+        cr.fill()
+        cr.arc(x, cy, 8, 0, 2 * math.pi)
+        cr.set_source_rgb(1, 1, 1)
+        cr.fill()
+        lay = PangoCairo.create_layout(cr)
+        lay.set_font_description(Pango.FontDescription("Sans Bold 9"))
+        lay.set_text(self.fmt(self.value), -1)
+        tw, th = lay.get_pixel_size()
+        cr.set_source_rgba(1, 1, 1, 0.95)
+        cr.move_to(w - tw - 2, (h - th) / 2)
+        PangoCairo.show_layout(cr, lay)
+        return True
+
+
+class ColorPicker(Gtk.DrawingArea):
+    """Saturation / value square plus a hue bar."""
+    SQ = (200, 96)
+
+    def __init__(self, on_change, on_press=None):
+        super().__init__()
+        self.h, self.s, self.v = 0.0, 1.0, 1.0
+        self.on_change, self.on_press = on_change, on_press
+        self.mode = None
+        self.set_size_request(224, 96 + 30)
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
+                        | Gdk.EventMask.POINTER_MOTION_MASK)
+        self.connect("draw", self._draw)
+        self.connect("button-press-event", self._press)
+        self.connect("button-release-event", lambda *_: setattr(self, "mode", None) or True)
+        self.connect("motion-notify-event", self._move)
+
+    def set_hex(self, hexcolor):
+        r, g, b = _rgb(hexcolor)
+        self.h, self.s, self.v = colorsys.rgb_to_hsv(r, g, b)
+        self.queue_draw()
+
+    def _press(self, _w, ev):
+        if ev.button != 1:
+            return False
+        self.mode = "sv" if ev.y < self.SQ[1] + 6 else "h"
+        if self.on_press:
+            self.on_press()
+        return self._move(None, ev)
+
+    def _move(self, _w, ev):
+        if not self.mode:
+            return True
+        sw, sh = self.SQ
+        x0 = 12
+        if self.mode == "sv":
+            self.s = min(max((ev.x - x0) / sw, 0), 1)
+            self.v = 1 - min(max(ev.y / sh, 0), 1)
+        else:
+            self.h = min(max((ev.x - x0) / sw, 0), 1)
+        self.on_change(_hex(*colorsys.hsv_to_rgb(self.h, self.s, self.v)))
+        self.queue_draw()
+        return True
+
+    def _draw(self, _w, cr):
+        sw, sh = self.SQ
+        x0 = 12
+        squircle(cr, x0, 0, sw, sh, 8)
+        cr.save()
+        cr.clip()
+        # saturation (left to right) and value (top to bottom)
+        hue = cairo.LinearGradient(x0, 0, x0 + sw, 0)
+        hue.add_color_stop_rgb(0, 1, 1, 1)
+        hue.add_color_stop_rgb(1, *colorsys.hsv_to_rgb(self.h, 1, 1))
+        cr.set_source(hue)
+        cr.paint()
+        dark = cairo.LinearGradient(0, 0, 0, sh)
+        dark.add_color_stop_rgba(0, 0, 0, 0, 0)
+        dark.add_color_stop_rgba(1, 0, 0, 0, 1)
+        cr.set_source(dark)
+        cr.paint()
+        cr.restore()
+        px, py = x0 + self.s * sw, (1 - self.v) * sh
+        cr.arc(px, py, 6, 0, 2 * math.pi)
+        cr.set_source_rgb(1, 1, 1)
+        cr.set_line_width(2)
+        cr.stroke()
+        cr.arc(px, py, 7.5, 0, 2 * math.pi)
+        cr.set_source_rgba(0, 0, 0, 0.4)
+        cr.set_line_width(1)
+        cr.stroke()
+        by = sh + 14
+        squircle(cr, x0, by - 5, sw, 10, 5)
+        bar = cairo.LinearGradient(x0, 0, x0 + sw, 0)
+        for i in range(7):
+            bar.add_color_stop_rgb(i / 6, *colorsys.hsv_to_rgb(i / 6, 1, 1))
+        cr.set_source(bar)
+        cr.fill()
+        hx = x0 + self.h * sw
+        cr.arc(hx, by, 8, 0, 2 * math.pi)
+        cr.set_source_rgb(1, 1, 1)
+        cr.fill()
+        cr.arc(hx, by, 5, 0, 2 * math.pi)
+        cr.set_source_rgb(*colorsys.hsv_to_rgb(self.h, 1, 1))
+        cr.fill()
+        return True
+
+
+
+class Tips(Glass):
+    """On-screen help: bigger text, can be moved, closed (F1 or the help button brings it back)."""
+
+    def __init__(self, win):
+        super().__init__(win, spacing=10, radius=16)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.l1, self.l2 = Gtk.Label(xalign=0), Gtk.Label(xalign=0)
+        for l, cls in ((self.l1, "snip-tip1"), (self.l2, "snip-tip2")):
+            l.get_style_context().add_class(cls)
+            l.set_line_wrap(True)
+            l.set_width_chars(64)
+            l.set_max_width_chars(110)
+            l.set_size_request(min(760, win.W - 160), -1)
+            box.pack_start(l, False, False, 0)
+        self.pack_start(box, False, False, 0)
+        close = IconButton("close", tr("Hide tips") + "  F1", lambda _k: win._toggle_hint())
+        close.set_valign(Gtk.Align.START)
+        self.pack_start(close, False, False, 0)
+
+
+def item_name(it):
+    k = it["kind"]
+    if k == "text":
+        return '"%s"' % it["text"][:16]
+    if k == "number":
+        return "%s %d" % (tr("Step number"), it["n"])
+    if k == "marker":
+        return "%s · %s" % (tr("Highlighter"), tr("Shape") if it.get("mode") == "shape" else tr("Brush"))
+    return {"line": tr("Line"), "arrow": tr("Arrow"), "rect": tr("Rectangle"), "box": tr("Filled box"),
+            "ellipse": tr("Ellipse"), "pen": tr("Pen"), "pixelate": tr("Pixelate")}.get(k, k)
+
+
+class Segment(Gtk.DrawingArea):
+    """Two or more choices side by side."""
+
+    def __init__(self, opts, value, on_change):
+        super().__init__()
+        self.opts, self.value, self.on_change = opts, value, on_change
+        self.set_size_request(224, 30)
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.connect("draw", self._draw)
+        self.connect("button-press-event", self._press)
+
+    def set_value(self, v):
+        self.value = v
+        self.queue_draw()
+
+    def _press(self, _w, ev):
+        w = self.get_allocated_width() - 12
+        i = int(min(max((ev.x - 6) / (w / len(self.opts)), 0), len(self.opts) - 1))
+        self.value = self.opts[i][0]
+        self.on_change(self.value)
+        self.queue_draw()
+        return True
+
+    def _draw(self, _w, cr):
+        w, h = self.get_allocated_width() - 12, self.get_allocated_height()
+        cr.translate(6, 0)
+        squircle(cr, 0, 1, w, h - 2, 10)
+        cr.set_source_rgba(1, 1, 1, 0.12)
+        cr.fill()
+        n = len(self.opts)
+        for i, (val, label) in enumerate(self.opts):
+            x0 = i * w / n
+            if val == self.value:
+                squircle(cr, x0 + 2, 3, w / n - 4, h - 6, 8)
+                cr.set_source_rgba(*ACCENT, 0.95)
+                cr.fill()
+            lay = PangoCairo.create_layout(cr)
+            lay.set_font_description(Pango.FontDescription("Sans Bold 9"))
+            lay.set_text(label, -1)
+            tw, th = lay.get_pixel_size()
+            cr.set_source_rgb(1, 1, 1)
+            cr.move_to(x0 + (w / n - tw) / 2, (h - th) / 2)
+            PangoCairo.show_layout(cr, lay)
+        return True
+
+
+class LayerList(Gtk.DrawingArea):
+    """The shapes, front first: eye, name, raise / lower, delete."""
+    ROW, MAXR = 28, 5
+
+    def __init__(self, win):
+        super().__init__()
+        self.win, self.off, self.n = win, 0, -1
+        self.set_size_request(224, self.ROW)
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.SCROLL_MASK)
+        self.connect("draw", self._draw)
+        self.connect("button-press-event", self._press)
+        self.connect("scroll-event", self._scroll)
+
+    def rows(self):
+        return list(reversed(self.win.items))
+
+    def refresh(self):
+        w = self.win
+        n = len(w.items)
+        sig = (n, id(w.sel_item), tuple((id(i), bool(i.get("hidden")), i["color"]) for i in w.items))
+        if n != self.n:
+            self.n = n
+            self.set_size_request(224, min(max(n, 1), self.MAXR) * self.ROW)
+            GLib.idle_add(w._place_toolbar)
+        if sig != getattr(self, "sig", None):
+            self.sig = sig
+            self.queue_draw()
+
+    def _scroll(self, _w, ev):
+        d = 1 if ev.direction == Gdk.ScrollDirection.DOWN else -1
+        self.off = min(max(self.off + d, 0), max(0, len(self.win.items) - self.MAXR))
+        self.queue_draw()
+        return True
+
+    def _press(self, _w, ev):
+        rows = self.rows()
+        i = int(ev.y // self.ROW) + self.off
+        if ev.button != 1 or i >= len(rows):
+            return True
+        it, x = rows[i], ev.x
+        if x < 30:
+            self.win._layer_toggle(it)
+        elif it is self.win.sel_item and 150 <= x < 174:
+            self.win._layer_move(it, 1)
+        elif it is self.win.sel_item and 174 <= x < 198:
+            self.win._layer_move(it, -1)
+        elif x >= 198:
+            self.win._layer_delete(it)
+        else:
+            self.win._layer_select(it)
+        self.queue_draw()
+        return True
+
+    def _draw(self, _w, cr):
+        w = self.get_allocated_width()
+        rows = self.rows()
+        if not rows:
+            lay = PangoCairo.create_layout(cr)
+            lay.set_font_description(Pango.FontDescription("Sans 9"))
+            lay.set_text(tr("No shapes yet"), -1)
+            cr.set_source_rgba(1, 1, 1, 0.5)
+            cr.move_to(8, 6)
+            PangoCairo.show_layout(cr, lay)
+            return True
+        for r, it in enumerate(rows[self.off:self.off + self.MAXR]):
+            y = r * self.ROW
+            on = it is self.win.sel_item
+            hidden = bool(it.get("hidden"))
+            if on:
+                squircle(cr, 2, y + 1, w - 4, self.ROW - 2, 8)
+                cr.set_source_rgba(*ACCENT, 0.42)
+                cr.fill()
+            cr.save()                                   # eye
+            cr.translate(16, y + self.ROW / 2)
+            cr.set_source_rgba(1, 1, 1, 0.4 if hidden else 0.95)
+            cr.set_line_width(1.5)
+            cr.save()
+            cr.scale(1, 0.6)
+            cr.arc(0, 0, 7, 0, 2 * math.pi)
+            cr.restore()
+            cr.stroke()
+            if hidden:
+                cr.move_to(-7, 6)
+                cr.line_to(7, -6)
+                cr.stroke()
+            else:
+                cr.arc(0, 0, 2.3, 0, 2 * math.pi)
+                cr.fill()
+            cr.restore()
+            cr.save()                                   # kind icon with the shape's colour dot
+            cr.translate(32, y + 2)
+            _icon(cr, it["kind"], 24, 24, (1, 1, 1, 0.4 if hidden else 1))
+            cr.restore()
+            cr.arc(54, y + 20, 3.5, 0, 2 * math.pi)
+            cr.set_source_rgb(*_rgb(it["color"]))
+            cr.fill()
+            lay = PangoCairo.create_layout(cr)
+            lay.set_font_description(Pango.FontDescription("Sans 9"))
+            lay.set_ellipsize(Pango.EllipsizeMode.END)
+            lay.set_width(84 * Pango.SCALE if on else 140 * Pango.SCALE)
+            lay.set_text(item_name(it), -1)
+            tw, th = lay.get_pixel_size()
+            cr.set_source_rgba(1, 1, 1, 0.4 if hidden else 0.95)
+            cr.move_to(62, y + (self.ROW - th) / 2)
+            PangoCairo.show_layout(cr, lay)
+            if on:                                      # raise, lower
+                cr.set_source_rgba(1, 1, 1, 0.95)
+                cr.set_line_width(1.8)
+                for bx, up in ((162, True), (186, False)):
+                    cy = y + self.ROW / 2
+                    d = -1 if up else 1
+                    cr.move_to(bx - 5, cy - d * 2)
+                    cr.line_to(bx, cy + d * 3)
+                    cr.line_to(bx + 5, cy - d * 2)
+                    cr.stroke()
+            cr.set_source_rgba(1, 1, 1, 0.75)           # delete
+            cr.set_line_width(1.6)
+            cx, cy = w - 14, y + self.ROW / 2
+            for sx in (1, -1):
+                cr.move_to(cx - 4, cy - 4 * sx)
+                cr.line_to(cx + 4, cy + 4 * sx)
+            cr.stroke()
+        return True
+
+
+# ------------------------------------------------------------- the editor
+def _seg_dist(px, py, ax, ay, bx, by):
+    dx, dy = bx - ax, by - ay
+    L = dx * dx + dy * dy
+    t = 0 if L == 0 else min(max(((px - ax) * dx + (py - ay) * dy) / L, 0), 1)
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+TOOLS = ("select", "pick", "line", "arrow", "rect", "box", "ellipse", "pen", "marker",
+         "text", "number", "pixelate")
+_scratch = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 8, 8))
+
+
+def _text_layout(cr, it):
+    lay = PangoCairo.create_layout(cr)
+    lay.set_font_description(Pango.FontDescription("Sans Bold %d" % (8 + it["size"] * 1.1)))
+    lay.set_text(it["text"], -1)
+    return lay
+
+
+def _stroke_w(it):
+    return it["size"]
+
+
+def bbox(it):
+    k, pts = it["kind"], it["pts"]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    pad = it["size"] / 2 + 2
+    if k == "number":
+        rad = 8 + it["size"] * 1.3
+        return pts[0][0] - rad, pts[0][1] - rad, pts[0][0] + rad, pts[0][1] + rad
+    if k == "text":
+        tw, th = _text_layout(_scratch, it).get_pixel_size()
+        return pts[0][0], pts[0][1], pts[0][0] + tw, pts[0][1] + th
+    if k == "marker":
+        pad = 2 if it.get("mode") == "shape" else it["size"] * 3.5 / 2 + 2
+    if k == "arrow":
+        pad = 8 + it["size"] * 2.5
+    return min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad
+
+
+def hit_item(it, x, y):
+    k, pts = it["kind"], it["pts"]
+    x0, y0, x1, y1 = bbox(it)
+    if not (x0 - 4 <= x <= x1 + 4 and y0 - 4 <= y <= y1 + 4):
+        return False
+    tol = max(7, it["size"] / 2 + 5)
+    if k in ("line", "arrow") and len(pts) >= 2:
+        return _seg_dist(x, y, *pts[0], *pts[-1]) <= tol
+    if k in ("pen", "marker") and len(pts) >= 2 and not (k == "marker" and it.get("mode") == "shape"):
+        if k == "marker":
+            tol = it["size"] * 3.5 / 2 + 5
+        return any(_seg_dist(x, y, *pts[i], *pts[i + 1]) <= tol for i in range(len(pts) - 1))
+    if k == "rect" and len(pts) >= 2:
+        (ax, ay), (bx, by) = pts[0], pts[-1]
+        l, r, t, b = min(ax, bx), max(ax, bx), min(ay, by), max(ay, by)
+        inside = l - tol <= x <= r + tol and t - tol <= y <= b + tol
+        deep = l + tol < x < r - tol and t + tol < y < b - tol
+        return inside and not deep
+    if k == "ellipse" and len(pts) >= 2:
+        (ax, ay), (bx, by) = pts[0], pts[-1]
+        rx, ry = max(abs(bx - ax) / 2, 1), max(abs(by - ay) / 2, 1)
+        n = math.hypot((x - (ax + bx) / 2) / rx, (y - (ay + by) / 2) / ry)
+        return abs(n - 1) * min(rx, ry) <= tol
+    return True
+
+
+class Snip(Gtk.Window):
+    def __init__(self, app, pixbuf, scale=1, on_close=None):
+        super().__init__(type=Gtk.WindowType.POPUP)
+        self.app, self.on_close = app, on_close
+        self.sc = scale
+        self.pix = pixbuf
+        self.surface = Gdk.cairo_surface_create_from_pixbuf(pixbuf, 1, None)
+        self.W = pixbuf.get_width() // scale
+        self.H = pixbuf.get_height() // scale
+        self.set_keep_above(True)
+        self.set_decorated(False)
+        self.set_app_paintable(True)
+        self.set_default_size(self.W, self.H)
+        self.set_title("GlassDeck screenshot")
+
+        cfg = self.cfg = getattr(getattr(app, "panel", None), "config", None)
+        self.radius = 22 if (cfg is not None and cfg["snip_round"]) else 0
+        self.sel = None                 # [x, y, w, h] in logical pixels
+        self.tool = "select"
+        self.color = STATE["color"]
+        self.alpha = STATE["alpha"]
+        self.size = STATE["size"]
+        self.layers = STATE["layers"]
+        self.hl = STATE["hl"]
+        self.items = []
+        self.hist, self.redo = [], []   # snapshots of items, for undo / redo
+        self.sel_item = None            # the shape being edited (layer mode)
+        self.cur = None                 # the shape being drawn
+        self.drag = None
+        self.entry = None
+        self._closed = False
+        self._blur = None
+        self.show_card = True
+        self.avoid = None               # where the last stroke ended: the toolbar keeps clear of it
+        self.show_hint = STATE["hint"]
+
+        self.fixed = Gtk.Fixed()
+        self.area = Gtk.DrawingArea()
+        self.area.set_size_request(self.W, self.H)
+        self.area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
+                             | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.SCROLL_MASK)
+        self.area.connect("draw", self._draw)
+        self.area.connect("button-press-event", self._press)
+        self.area.connect("button-release-event", self._release)
+        self.area.connect("motion-notify-event", self._motion)
+        self.area.connect("scroll-event", self._scroll)
+        self.fixed.put(self.area, 0, 0)
+        self._build_toolbar()
+        self._build_card()
+        self.tips = Tips(self)
+        self.fixed.put(self.tips, 0, 0)
+        self._update_tips()
+        self.tips.show_all()
+        self.tips.hide()
+        self.add(self.fixed)
+        self.connect("key-press-event", self._key)
+        self.connect("map-event", lambda *a: GLib.idle_add(self._grab))
+
+        css = Gtk.CssProvider()
+        css.load_from_data(b"""
+            .snip-btn, .snip-btn:hover, .snip-btn:active, .snip-btn:focus { padding: 0; min-width: 0; min-height: 0;
+                       border: none; background: none; box-shadow: none; outline: none; }
+            .snip-tip1 { color: white; font-size: 13pt; font-weight: 700; }
+            .snip-tip2 { color: rgba(255,255,255,0.68); font-size: 10.5pt; }
+            .snip-label { color: rgba(255,255,255,0.72); font-size: 9pt; font-weight: 600; }
+            .snip-entry { background: rgba(0,0,0,0.6); color: white; border: 1px solid #0a84ff;
+                          border-radius: 8px; padding: 3px 8px; }
+            .snip-sep { background-color: rgba(255,255,255,0.18); min-width: 1px; }
+            tooltip { background: #1c1c1e; color: white; border-radius: 8px; }
+            tooltip * { color: white; }
+        """)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 20)
+
+    # ------------------------------------------------------- blurred glass
+    def blurred(self):
+        """The frozen screen, blurred, for the glass cards."""
+        if self._blur is None:
+            base = self._base()
+            w, h = self.W, self.H
+            tmp = base
+            for div in (4, 12):
+                sw, sh = max(1, w // div), max(1, h // div)
+                small = cairo.ImageSurface(cairo.FORMAT_ARGB32, sw, sh)
+                c = cairo.Context(small)
+                c.scale(sw / w, sh / h)
+                c.set_source_surface(tmp, 0, 0)
+                c.get_source().set_filter(cairo.FILTER_BILINEAR)
+                c.paint()
+                big = cairo.ImageSurface(cairo.FORMAT_ARGB32, w, h)
+                c = cairo.Context(big)
+                c.scale(w / sw, h / sh)
+                c.set_source_surface(small, 0, 0)
+                c.get_source().set_filter(cairo.FILTER_BILINEAR)
+                c.paint()
+                tmp = big
+            self._blur = tmp
+        return self._blur
+
+    # ---------------------------------------------------------- toolbar
+    def _build_toolbar(self):
+        bar = Glass(self, spacing=2)
+        self.tool_btns = {}
+        tips = {"select": tr("Move or resize the selection"), "pick": tr("Edit shapes"),
+                "line": tr("Line"), "arrow": tr("Arrow"), "rect": tr("Rectangle"),
+                "box": tr("Filled box"), "ellipse": tr("Ellipse"), "pen": tr("Pen"),
+                "marker": tr("Highlighter"), "text": tr("Text"), "number": tr("Step number"),
+                "pixelate": tr("Pixelate")}
+
+        def sep():
+            s = Gtk.Box()
+            s.get_style_context().add_class("snip-sep")
+            s.set_margin_top(7)
+            s.set_margin_bottom(7)
+            s.set_margin_start(4)
+            s.set_margin_end(4)
+            bar.pack_start(s, False, False, 0)
+        for kind in TOOLS:
+            if kind == "line":
+                sep()
+            b = IconButton(kind, tips[kind], self._pick_tool)
+            self.tool_btns[kind] = b
+            bar.pack_start(b, False, False, 0)
+        sep()
+        for kind, tip, fn in (("undo", tr("Undo") + "  Ctrl+Z", self._undo),
+                              ("redo", tr("Redo") + "  Ctrl+Shift+Z", self._redo)):
+            bar.pack_start(IconButton(kind, tip, lambda _k, f=fn: f()), False, False, 0)
+        sep()
+        for kind, tip, fn in (("help", tr("Tips") + "  F1", self._toggle_hint),
+                              ("copy", tr("Copy") + "  Enter", self._copy),
+                              ("save", tr("Save") + "  Ctrl+S", self._save),
+                              ("pin", tr("Pin to screen"), self._pin),
+                              ("close", tr("Close") + "  Esc", self.finish)):
+            bar.pack_start(IconButton(kind, tip, lambda _k, f=fn: f()), False, False, 0)
+        self.bar = bar
+        self.fixed.put(bar, 0, 0)
+        bar.show_all()
+        bar.hide()
+        self._sync_tools()
+
+    def _build_card(self):
+        card = Glass(self, Gtk.Orientation.VERTICAL, spacing=8, radius=18)
+
+        def label(text):
+            l = Gtk.Label(label=text, xalign=0)
+            l.get_style_context().add_class("snip-label")
+            return l
+        card.pack_start(label(tr("Color")), False, False, 0)
+        self.swatches = []
+        grid = Gtk.Grid(column_spacing=2, row_spacing=2)
+        for r, row in enumerate(PALETTE):
+            for c, col in enumerate(row):
+                s = Swatch(col, self._pick_color)
+                self.swatches.append(s)
+                grid.attach(s, c, r, 1, 1)
+        self.custom_btn = Swatch("custom", lambda _v: self._toggle_picker(), rainbow=True)
+        grid.attach(self.custom_btn, 9, 0, 1, 2)
+        card.pack_start(grid, False, False, 0)
+        self.picker_rev = Gtk.Revealer()
+        self.picker_rev.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
+        self.picker = ColorPicker(self._picker_color, self._style_begin)
+        self.picker_rev.add(self.picker)
+        card.pack_start(self.picker_rev, False, False, 0)
+        card.pack_start(label(tr("Opacity")), False, False, 0)
+        self.alpha_sl = Slider(0.1, 1.0, self.alpha, lambda v: "%d%%" % round(v * 100),
+                               self._pick_alpha, self._style_begin)
+        card.pack_start(self.alpha_sl, False, False, 0)
+        card.pack_start(label(tr("Size")), False, False, 0)
+        self.size_sl = Slider(1, 24, self.size, lambda v: "%d" % round(v),
+                              self._pick_size, self._style_begin)
+        card.pack_start(self.size_sl, False, False, 0)
+        self.layer_chip = Chip(tr("Layers"), tr("Layers: keep shapes separate so you can move, restyle or delete them. Off: drawing is flat."),
+                               self._toggle_layers)
+        card.pack_start(self.layer_chip, False, False, 2)
+        self.round_chip = Chip(tr("Rounded corners"), tr("Give the screenshot squircle corners"),
+                               self._toggle_round, "round")
+        card.pack_start(self.round_chip, False, False, 0)
+        self.layer_list = LayerList(self)
+        card.pack_start(self.layer_list, False, False, 0)
+        self.hl_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.hl_box.pack_start(label(tr("Highlighter")), False, False, 0)
+        self.hl_seg = Segment([("brush", tr("Brush")), ("shape", tr("Shape"))], STATE["hl"], self._pick_hl)
+        self.hl_box.pack_start(self.hl_seg, False, False, 0)
+        card.pack_start(self.hl_box, False, False, 0)
+        self.card = card
+        self.fixed.put(card, 0, 0)
+        card.show_all()
+        self.picker_rev.set_reveal_child(False)
+        card.hide()
+        self._sync_tools()
+
+    def _sync_tools(self):
+        for k, b in self.tool_btns.items():
+            b.set_active(k == self.tool)
+            if k == "pick":
+                b.set_visible(self.layers)
+        for s in getattr(self, "swatches", ()):
+            s.set_active(s.value.lower() == self.color.lower())
+        if hasattr(self, "tips"):
+            self._update_tips()
+        if hasattr(self, "layer_chip"):
+            self.layer_list.set_visible(self.layers)
+            self.hl_box.set_visible(self.tool == "marker" or (self.sel_item is not None and self.sel_item["kind"] == "marker"))
+            GLib.idle_add(self._place_toolbar)
+            self.custom_btn.set_active(self.picker_rev.get_reveal_child())
+            self.layer_chip.set_active(self.layers)
+            self.round_chip.set_active(bool(self.radius))
+            self.alpha_sl.set_value(self.alpha)
+            self.size_sl.set_value(self.size)
+
+    # --- choosing tools and styles (they also restyle the shape being edited)
+    def _pick_tool(self, kind):
+        self._commit_text()
+        self.tool = kind
+        if kind != "pick":
+            self.sel_item = None
+        self._sync_tools()
+        self._hover_cursor()
+        self.area.queue_draw()
+
+    def _style_begin(self):
+        """Called when a style control is touched: remember the state for undo."""
+        if self.sel_item is not None:
+            self._push()
+
+    def _apply_style(self, **kw):
+        if self.sel_item is not None:
+            self.sel_item.update(kw)
+        self.area.queue_draw()
+
+    def _pick_color(self, c):
+        self._style_begin()
+        self.color = c
+        STATE["color"] = c
+        self.picker.set_hex(c)
+        self._apply_style(color=c)
+        self._sync_tools()
+
+    def _picker_color(self, c):
+        self.color = c
+        STATE["color"] = c
+        self._apply_style(color=c)
+        for s in self.swatches:
+            s.set_active(s.value.lower() == c.lower())
+
+    def _toggle_picker(self):
+        self.picker.set_hex(self.color)
+        self.picker_rev.set_reveal_child(not self.picker_rev.get_reveal_child())
+        self.custom_btn.set_active(self.picker_rev.get_reveal_child())
+        GLib.idle_add(self._place_toolbar)
+
+    def _pick_alpha(self, v):
+        self.alpha = v
+        STATE["alpha"] = v
+        self._apply_style(alpha=v)
+
+    def _pick_size(self, v):
+        self.size = max(1, round(v))
+        STATE["size"] = self.size
+        self._apply_style(size=self.size)
+
+    def _toggle_hint(self):
+        self.show_hint = not self.show_hint
+        STATE["hint"] = self.show_hint
+        self._place_toolbar()
+
+    def _update_tips(self):
+        t = self.tool
+        if t == "select":
+            first = tr("Drag inside to move the selection  ·  drag a dot to resize  ·  pick a tool to draw")
+        elif t == "pick":
+            first = tr("Click a shape to edit it  ·  drag to move it  ·  Delete removes it  ·  [ and ] change its order")
+        elif t == "text":
+            first = tr("Click where the text goes, type, then press Enter")
+        elif self.layers:
+            first = tr("Drag to draw  ·  hold Ctrl and drag a shape to move it  ·  mouse wheel changes the size")
+        else:
+            first = tr("Drag to draw  ·  mouse wheel changes the size  ·  Ctrl+Z undoes")
+        self.tips.l1.set_text(first)
+        self.tips.l2.set_text(tr("Space or right-click hides the panels  ·  the toolbar steps aside while you draw  ·  F1 hides this help"))
+
+    def _pick_hl(self, v):
+        self.hl = v
+        STATE["hl"] = v
+        if self.sel_item is not None and self.sel_item["kind"] == "marker":
+            self._style_begin()
+            self.sel_item["mode"] = v
+            self.area.queue_draw()
+
+    # --- layer panel actions
+    def _layer_select(self, it):
+        self.sel_item = it
+        self._load_style(it)
+        self.area.queue_draw()
+
+    def _layer_toggle(self, it):
+        self._push()
+        it["hidden"] = not it.get("hidden", False)
+        self.area.queue_draw()
+
+    def _layer_delete(self, it):
+        if it in self.items:
+            self._push()
+            self.items.remove(it)
+            if self.sel_item is it:
+                self.sel_item = None
+            self.area.queue_draw()
+
+    def _layer_move(self, it, d):
+        i = self.items.index(it)
+        j = i + d
+        if 0 <= j < len(self.items):
+            self._push()
+            self.items[i], self.items[j] = self.items[j], self.items[i]
+            self.area.queue_draw()
+
+    def _toggle_round(self):
+        self.radius = 0 if self.radius else 22
+        if self.cfg is not None:
+            self.cfg.set("snip_round", bool(self.radius))
+        self.round_chip.set_active(bool(self.radius))
+        self.area.queue_draw()
+
+    def _toggle_layers(self):
+        self.layers = not self.layers
+        STATE["layers"] = self.layers
+        if not self.layers:
+            self.sel_item = None
+            if self.tool == "pick":
+                self.tool = "select"
+        self._sync_tools()
+        self.area.queue_draw()
+
+    def _scroll(self, _w, ev):
+        """The wheel changes the size, like Flameshot."""
+        d = 1 if ev.direction == Gdk.ScrollDirection.UP else (-1 if ev.direction == Gdk.ScrollDirection.DOWN else 0)
+        if d:
+            self._style_begin()
+            self._pick_size(min(24, max(1, self.size + d)))
+            self.size_sl.set_value(self.size)
+            return True
+
+    def _bar_spots(self, bw, bh):
+        """Places for the toolbar, nearest to the selection's bottom-right first."""
+        x, y, w, h = self.sel
+        P = Glass.PAD
+        W, H = self.W, self.H
+        right = x + w - bw + P
+        left = x - P
+        spots = []
+        for yy, ok in ((y + h + 2, y + h + 2 + bh <= H), (y - bh - 2, y - bh - 2 >= 0)):
+            if ok:
+                spots += [(right, yy), (left, yy)]
+        ins_b, ins_t = y + h - bh - 6, y + 6 - P
+        spots += [(right - 8, ins_b), (left + 8, ins_b), (right - 8, ins_t), (left + 8, ins_t)]
+        out = []
+        for sx, sy in spots:
+            out.append((int(min(max(sx, -P), W - bw + P)), int(min(max(sy, -P), H - bh + P))))
+        return out
+
+    def _place_toolbar(self):
+        if not self.sel or not self.show_card:
+            self.bar.hide()
+            self.card.hide()
+            self.tips.hide()
+            return False
+        self.bar.show()
+        _m, nat = self.bar.get_preferred_size()
+        bw, bh = nat.width, nat.height
+        spots = self._bar_spots(bw, bh)
+        bx, by = spots[0]
+        if self.avoid:                                  # step aside from where you are drawing
+            ax, ay = self.avoid
+            for sx, sy in spots:
+                P, m = Glass.PAD, 70
+                if not (sx + P - m <= ax <= sx + bw - P + m and sy + P - m <= ay <= sy + bh - P + m):
+                    bx, by = sx, sy
+                    break
+        self.fixed.move(self.bar, bx, by)
+        self.card.show()
+        _m, cn = self.card.get_preferred_size()
+        cw, ch = cn.width, cn.height
+        x, y, w, h = self.sel
+        P = Glass.PAD
+        if x + w + 4 + cw - 2 * P <= self.W:            # beside the selection, right ...
+            cx, cy = x + w + 4 - P, min(max(y - P, -P), self.H - ch + P)
+        elif x - 4 - cw + 2 * P >= 0:                   # ... or left
+            cx, cy = x - 4 - cw + P, min(max(y - P, -P), self.H - ch + P)
+        else:                                           # selection too big: dock on the screen's left
+            cx, cy = 6 - P, max(0, (self.H - ch) // 2)
+        self.fixed.move(self.card, int(cx), int(cy))
+        if self.show_hint and not self.entry:
+            self.tips.show()
+            _m, tn = self.tips.get_preferred_size()
+            self.fixed.move(self.tips, (self.W - tn.width) // 2, -Glass.PAD + 6)
+        else:
+            self.tips.hide()
+        return False
+
+    # ------------------------------------------------------------ input
+    def _grab(self):
+        win = self.get_window()
+        if win is None or self._closed:
+            return False
+        seat = Gdk.Display.get_default().get_default_seat()
+        status = seat.grab(win, Gdk.SeatCapabilities.ALL, True, None, None, None, None)
+        if status != Gdk.GrabStatus.SUCCESS:
+            self._grab_tries = getattr(self, "_grab_tries", 0) + 1
+            if self._grab_tries < 20:
+                GLib.timeout_add(100, self._grab)
+            else:
+                self.finish()
+            return False
+        self._seat = seat
+        try:
+            ev = Gdk.Event.new(Gdk.EventType.FOCUS_CHANGE)
+            ev.focus_change.window = win
+            ev.focus_change.send_event = 1
+            ev.focus_change.in_ = 1
+            self.send_focus_change(ev)
+        except Exception:
+            pass
+        self._hover_cursor()
+        return False
+
+    def _set_cursor(self, name):
+        win = self.area.get_window()
+        if win is not None:
+            win.set_cursor(Gdk.Cursor.new_from_name(Gdk.Display.get_default(), name))
+
+    def _hover_cursor(self):
+        self._set_cursor("crosshair" if (self.sel is None or self.tool not in ("select", "pick"))
+                         else "default")
+
+    def _hit(self, x, y):
+        """-> 'move', a handle name such as 'nw', or None."""
+        if not self.sel:
+            return None
+        sx, sy, sw, sh = self.sel
+        hs = HANDLE + 4
+        n = "n" if abs(y - sy) <= hs else ("s" if abs(y - (sy + sh)) <= hs else "")
+        e = "w" if abs(x - sx) <= hs else ("e" if abs(x - (sx + sw)) <= hs else "")
+        if sx - hs <= x <= sx + sw + hs and sy - hs <= y <= sy + sh + hs:
+            if n or e:
+                return n + e
+            if sx <= x <= sx + sw and sy <= y <= sy + sh:
+                return "move"
+        return None
+
+    def _clamp(self, x, y):
+        return min(max(x, 0), self.W), min(max(y, 0), self.H)
+
+    def _inside(self, x, y):
+        return bool(self.sel) and self.sel[0] <= x <= self.sel[0] + self.sel[2] \
+            and self.sel[1] <= y <= self.sel[1] + self.sel[3]
+
+    def _press(self, _w, ev):
+        if ev.button == 3:                      # right click: show / hide the panels
+            self.show_card = not self.show_card
+            self._place_toolbar()
+            return True
+        if ev.button != 1:
+            return False
+        self._commit_text()
+        x, y = self._clamp(ev.x, ev.y)
+        self.bar.hide()                         # the toolbar and tips step aside while you draw
+        self.tips.hide()
+        if ev.state & Gdk.ModifierType.CONTROL_MASK and self.layers and self._inside(x, y) \
+                and self._pick_at(x, y):                 # Ctrl + drag moves a shape, like Photoshop
+            return True
+        if self.tool == "pick" and self.sel:
+            self._pick_at(x, y)
+            return True
+        if self.tool not in ("select", "pick") and self.sel:
+            if self._inside(x, y):
+                self._start_item(x, y)
+            return True
+        hit = self._hit(x, y)
+        if hit == "move":
+            self.drag = ("move", x, y, list(self.sel))
+        elif hit:
+            self.drag = ("resize", hit, list(self.sel))
+        else:
+            self.sel = [x, y, 0, 0]
+            self.avoid = None
+            self.items, self.hist, self.redo = [], [], []
+            self.sel_item = None
+            self.drag = ("new", x, y)
+        self.area.queue_draw()
+        return True
+
+    def _pick_at(self, x, y):
+        for it in reversed(self.items):
+            if not it.get("hidden") and hit_item(it, x, y):
+                self.sel_item = it
+                self._push()
+                self.drag = ("item", x, y, copy.deepcopy(it["pts"]))
+                self._load_style(it)
+                self.area.queue_draw()
+                return True
+        if self.tool == "pick":
+            self.sel_item = None
+        self.area.queue_draw()
+        return False
+
+    def _load_style(self, it):
+        self.color, self.alpha, self.size = it["color"], it.get("alpha", 1.0), it["size"]
+        self.picker.set_hex(self.color)
+        if it["kind"] == "marker":
+            self.hl = it.get("mode", "brush")
+            self.hl_seg.set_value(self.hl)
+        self._sync_tools()
+
+    def _motion(self, _w, ev):
+        x, y = self._clamp(ev.x, ev.y)
+        if self.cur:
+            self._extend_item(x, y)
+        elif self.drag:
+            kind = self.drag[0]
+            if kind == "item":
+                _k, x0, y0, pts0 = self.drag
+                self.sel_item["pts"] = [(px + x - x0, py + y - y0) for px, py in pts0]
+            elif kind == "new":
+                _k, x0, y0 = self.drag
+                self.sel = [min(x0, x), min(y0, y), abs(x - x0), abs(y - y0)]
+            elif kind == "move":
+                _k, x0, y0, s0 = self.drag
+                nx = min(max(s0[0] + x - x0, 0), self.W - s0[2])
+                ny = min(max(s0[1] + y - y0, 0), self.H - s0[3])
+                dx, dy = nx - self.sel[0], ny - self.sel[1]
+                if dx or dy:                    # the drawings travel with the selection
+                    for it in self.items:
+                        it["pts"] = [(px + dx, py + dy) for px, py in it["pts"]]
+                self.sel = [nx, ny, s0[2], s0[3]]
+            else:
+                _k, hit, s0 = self.drag
+                l, t, r, b = s0[0], s0[1], s0[0] + s0[2], s0[1] + s0[3]
+                if "w" in hit:
+                    l = x
+                if "e" in hit:
+                    r = x
+                if "n" in hit:
+                    t = y
+                if "s" in hit:
+                    b = y
+                self.sel = [min(l, r), min(t, b), abs(r - l), abs(b - t)]
+        else:
+            self._hover(x, y)
+        self.area.queue_draw()
+        return True
+
+    def _hover(self, x, y):
+        if self.tool == "pick" and self.sel:
+            over = any(hit_item(it, x, y) for it in self.items if not it.get("hidden"))
+            return self._set_cursor("move" if over else "default")
+        if self.tool not in ("select", "pick") and self.sel:
+            return self._set_cursor("crosshair")
+        hit = self._hit(x, y) if self.sel else None
+        self._set_cursor({"move": "move", "n": "ns-resize", "s": "ns-resize", "e": "ew-resize",
+                          "w": "ew-resize", "nw": "nwse-resize", "se": "nwse-resize",
+                          "ne": "nesw-resize", "sw": "nesw-resize"}.get(hit, "crosshair"))
+
+    def _release(self, _w, ev):
+        if ev.button != 1:
+            return False
+        self.avoid = (ev.x, ev.y)
+        if self.cur:
+            self._end_item()
+        elif self.drag:
+            self.drag = None
+            if self.sel and (self.sel[2] < 4 or self.sel[3] < 4):
+                self.sel = None
+        self._place_toolbar()
+        self.area.queue_draw()
+        return True
+
+    # ------------------------------------------------------ annotations
+    def _push(self):
+        self.hist.append(copy.deepcopy(self.items))
+        self.redo = []
+
+    def _restore(self, items):
+        self.items = items
+        self.sel_item = None
+        self.area.queue_draw()
+
+    def _undo(self):
+        self._commit_text()
+        if self.hist:
+            self.redo.append(copy.deepcopy(self.items))
+            self._restore(self.hist.pop())
+
+    def _redo(self):
+        if self.redo:
+            self.hist.append(copy.deepcopy(self.items))
+            self._restore(self.redo.pop())
+
+    def _next_number(self):
+        return max([i.get("n", 0) for i in self.items if i["kind"] == "number"] + [0]) + 1
+
+    def _new_item(self, kind, x, y):
+        it = {"kind": kind, "color": self.color, "alpha": self.alpha, "size": self.size,
+              "pts": [(x, y)]}
+        if kind == "marker":
+            it["mode"] = self.hl
+        return it
+
+    def _start_item(self, x, y):
+        k = self.tool
+        if k == "text":
+            self._ask_text(x, y)
+            return
+        item = self._new_item(k, x, y)
+        if k == "number":
+            self._push()
+            item["n"] = self._next_number()
+            self.items.append(item)
+            self.area.queue_draw()
+            return
+        self.cur = item
+        self.area.queue_draw()
+
+    def _extend_item(self, x, y):
+        k = self.cur["kind"]
+        if k == "pen" or (k == "marker" and self.cur.get("mode") != "shape"):
+            self.cur["pts"].append((x, y))
+        else:
+            pts = self.cur["pts"]
+            if len(pts) == 1:
+                pts.append((x, y))
+            else:
+                pts[1] = (x, y)
+
+    def _end_item(self):
+        item, self.cur = self.cur, None
+        pts = item["pts"]
+        if len(pts) >= 2 and (abs(pts[-1][0] - pts[0][0]) + abs(pts[-1][1] - pts[0][1]) > 3):
+            self._push()
+            self.items.append(item)
+
+    def _ask_text(self, x, y):
+        e = Gtk.Entry()
+        e.get_style_context().add_class("snip-entry")
+        e.set_width_chars(14)
+        e.set_size_request(170, -1)
+        self.entry = (e, x, y)
+        e.connect("activate", lambda *_: self._commit_text())
+        self.fixed.put(e, int(x), int(y))
+        e.show()
+        GLib.idle_add(lambda: (e.grab_focus(), False)[1])
+
+    def _commit_text(self):
+        if not self.entry:
+            return
+        e, x, y = self.entry
+        self.entry = None
+        text = e.get_text().strip()
+        self.fixed.remove(e)
+        if text:
+            self._push()
+            it = self._new_item("text", x, y)
+            it["text"] = text
+            self.items.append(it)
+        self.area.queue_draw()
+
+    def _cancel_text(self):
+        if self.entry:
+            e = self.entry[0]
+            self.entry = None
+            self.fixed.remove(e)
+
+    def _delete_selected(self):
+        if self.sel_item is not None and self.sel_item in self.items:
+            self._push()
+            self.items.remove(self.sel_item)
+            self.sel_item = None
+            self.area.queue_draw()
+
+    def _key(self, _w, ev):
+        ctrl = ev.state & Gdk.ModifierType.CONTROL_MASK
+        shift = ev.state & Gdk.ModifierType.SHIFT_MASK
+        if ev.keyval == Gdk.KEY_Escape:
+            if self.entry:
+                self._cancel_text()
+            else:
+                self.finish()
+            return True
+        if self.entry:
+            return False                    # typing into the text box
+        if ctrl and ev.keyval in (Gdk.KEY_z, Gdk.KEY_Z):
+            self._redo() if shift else self._undo()
+            return True
+        if ctrl and ev.keyval in (Gdk.KEY_y, Gdk.KEY_Y):
+            self._redo()
+            return True
+        if ctrl and ev.keyval in (Gdk.KEY_a, Gdk.KEY_A):
+            self.sel = [0, 0, self.W, self.H]
+            self.avoid = None
+            self.items, self.hist, self.redo = [], [], []
+            self._place_toolbar()
+            self.area.queue_draw()
+            return True
+        if ctrl and ev.keyval in (Gdk.KEY_q, Gdk.KEY_Q):
+            self.finish()
+            return True
+        if ctrl and ev.keyval in (Gdk.KEY_s, Gdk.KEY_S):
+            self._save()
+            return True
+        if ev.keyval in (Gdk.KEY_Delete, Gdk.KEY_BackSpace):
+            self._delete_selected()
+            return True
+        if ev.keyval in (Gdk.KEY_bracketright, Gdk.KEY_bracketleft) and self.sel_item is not None:
+            self._layer_move(self.sel_item, 1 if ev.keyval == Gdk.KEY_bracketright else -1)
+            return True
+        if ev.keyval == Gdk.KEY_F1:
+            self._toggle_hint()
+            return True
+        if ev.keyval == Gdk.KEY_space:
+            self.show_card = not self.show_card
+            self._place_toolbar()
+            return True
+        if ev.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) or (
+                ctrl and ev.keyval in (Gdk.KEY_c, Gdk.KEY_C)):
+            self._copy()
+            return True
+        return False
+
+    # ----------------------------------------------------------- drawing
+    def _paint_item(self, cr, it, base):
+        k = it["kind"]
+        if it.get("hidden"):
+            return
+        alpha = it.get("alpha", 1.0)
+        if k == "marker":                    # highlighter: multiplies, so text stays readable
+            cr.push_group()
+            self._paint_shape(cr, it, base)
+            cr.pop_group_to_source()
+            cr.set_operator(cairo.OPERATOR_MULTIPLY)
+            cr.paint_with_alpha(alpha)
+            cr.set_operator(cairo.OPERATOR_OVER)
+        elif alpha < 0.999 and k != "pixelate":
+            cr.push_group()
+            self._paint_shape(cr, it, base)
+            cr.pop_group_to_source()
+            cr.paint_with_alpha(alpha)
+        else:
+            self._paint_shape(cr, it, base)
+
+    def _paint_shape(self, cr, it, base):
+        r, g, b = _rgb(it["color"])
+        k, s, pts = it["kind"], it["size"], it["pts"]
+        cr.save()
+        cr.set_line_cap(cairo.LINE_CAP_ROUND)
+        cr.set_line_join(cairo.LINE_JOIN_ROUND)
+        cr.set_source_rgb(r, g, b)
+        if k == "line" and len(pts) >= 2:
+            cr.set_line_width(s)
+            cr.move_to(*pts[0])
+            cr.line_to(*pts[-1])
+            cr.stroke()
+        elif k == "arrow" and len(pts) >= 2:
+            (x0, y0), (x1, y1) = pts[0], pts[-1]
+            ang = math.atan2(y1 - y0, x1 - x0)
+            head = 8 + s * 2.5
+            cr.set_line_width(s)
+            cr.move_to(x0, y0)
+            cr.line_to(x1 - math.cos(ang) * head * 0.6, y1 - math.sin(ang) * head * 0.6)
+            cr.stroke()
+            cr.move_to(x1, y1)
+            for da in (math.pi * 0.86, -math.pi * 0.86):
+                cr.line_to(x1 + math.cos(ang + da) * head, y1 + math.sin(ang + da) * head)
+            cr.close_path()
+            cr.fill()
+        elif k == "rect" and len(pts) >= 2:
+            (x0, y0), (x1, y1) = pts[0], pts[-1]
+            cr.set_line_width(s)
+            cr.rectangle(min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
+            cr.stroke()
+        elif k == "box" and len(pts) >= 2:
+            (x0, y0), (x1, y1) = pts[0], pts[-1]
+            cr.rectangle(min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
+            cr.fill()
+        elif k == "ellipse" and len(pts) >= 2:
+            (x0, y0), (x1, y1) = pts[0], pts[-1]
+            rx, ry = abs(x1 - x0) / 2, abs(y1 - y0) / 2
+            if rx > 0 and ry > 0:
+                cr.save()
+                cr.translate((x0 + x1) / 2, (y0 + y1) / 2)
+                cr.scale(rx, ry)
+                cr.arc(0, 0, 1, 0, 2 * math.pi)
+                cr.restore()
+                cr.set_line_width(s)
+                cr.stroke()
+        elif k == "pen" and len(pts) >= 2:
+            cr.set_line_width(s)
+            cr.move_to(*pts[0])
+            for p in pts[1:]:
+                cr.line_to(*p)
+            cr.stroke()
+        elif k == "marker" and len(pts) >= 2 and it.get("mode") == "shape":
+            (x0, y0), (x1, y1) = pts[0], pts[-1]
+            squircle(cr, min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0), min(6, abs(x1 - x0) / 2, abs(y1 - y0) / 2))
+            cr.fill()
+        elif k == "marker" and len(pts) >= 2:
+            cr.set_line_width(s * 3.5)
+            cr.move_to(*pts[0])
+            for p in pts[1:]:
+                cr.line_to(*p)
+            cr.stroke()
+        elif k == "number":
+            x, y = pts[0]
+            rad = 8 + s * 1.3
+            cr.arc(x, y, rad, 0, 2 * math.pi)
+            cr.fill()
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            cr.set_source_rgb(*((0, 0, 0) if lum > 0.6 else (1, 1, 1)))
+            lay = PangoCairo.create_layout(cr)
+            lay.set_font_description(Pango.FontDescription("Sans Bold %d" % max(6, rad * 0.85)))
+            lay.set_text(str(it["n"]), -1)
+            tw, th = lay.get_pixel_size()
+            cr.move_to(x - tw / 2, y - th / 2)
+            PangoCairo.show_layout(cr, lay)
+        elif k == "text":
+            x, y = pts[0]
+            lay = _text_layout(cr, it)
+            cr.move_to(x, y)
+            PangoCairo.layout_path(cr, lay)
+            lum = 0.299 * r + 0.587 * g + 0.114 * b
+            cr.set_source_rgba(*((0, 0, 0, 0.7) if lum > 0.6 else (1, 1, 1, 0.7)))
+            cr.set_line_width(3)
+            cr.stroke_preserve()
+            cr.set_source_rgb(r, g, b)
+            cr.fill()
+        elif k == "pixelate" and len(pts) >= 2:
+            (x0, y0), (x1, y1) = pts[0], pts[-1]
+            x, y = min(x0, x1), min(y0, y1)
+            w, h = abs(x1 - x0), abs(y1 - y0)
+            if w >= 2 and h >= 2:
+                blk = 4 + s * 1.2
+                sw, sh = max(1, int(w / blk)), max(1, int(h / blk))
+                small = cairo.ImageSurface(cairo.FORMAT_ARGB32, sw, sh)
+                sc = cairo.Context(small)
+                sc.scale(sw / w, sh / h)
+                sc.translate(-x, -y)
+                sc.set_source_surface(base, 0, 0)
+                sc.get_source().set_filter(cairo.FILTER_BILINEAR)
+                sc.paint()
+                cr.rectangle(x, y, w, h)
+                cr.clip()
+                cr.translate(x, y)
+                cr.scale(w / sw, h / sh)
+                cr.set_source_surface(small, 0, 0)
+                cr.get_source().set_filter(cairo.FILTER_NEAREST)
+                cr.paint()
+        cr.restore()
+
+    def _base(self):
+        """The frozen screen as a logical-pixel surface (scaled when HiDPI)."""
+        if self.sc == 1:
+            return self.surface
+        if not hasattr(self, "_base_s"):
+            s = cairo.ImageSurface(cairo.FORMAT_ARGB32, self.W, self.H)
+            c = cairo.Context(s)
+            c.scale(1.0 / self.sc, 1.0 / self.sc)
+            c.set_source_surface(self.surface, 0, 0)
+            c.paint()
+            self._base_s = s
+        return self._base_s
+
+    def _draw(self, _w, cr):
+        self._draw_inner(cr)
+        return True
+
+    def _sel_path(self, cr, grow=0.0):
+        x, y, w, h = self.sel
+        if self.radius:
+            squircle(cr, x + grow, y + grow, w - 2 * grow, h - 2 * grow, self.radius)
+        else:
+            cr.rectangle(x + grow, y + grow, w - 2 * grow, h - 2 * grow)
+
+    def _draw_inner(self, cr):
+        self.layer_list.refresh()
+        base = self._base()
+        cr.set_source_surface(base, 0, 0)
+        cr.paint()
+        if not self.sel:
+            cr.set_source_rgba(0, 0, 0, 0.35)
+            cr.paint()
+            self._hint(cr)
+            return True
+        x, y, w, h = self.sel
+        cr.save()
+        cr.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+        self._sel_path(cr)                  # squircle() starts a new path, so the outer box comes second
+        cr.rectangle(0, 0, self.W, self.H)
+        cr.set_source_rgba(0, 0, 0, 0.5)
+        cr.fill()
+        cr.restore()
+        cr.save()
+        self._sel_path(cr)
+        cr.clip()
+        for it in self.items + ([self.cur] if self.cur else []):
+            self._paint_item(cr, it, base)
+        if self.sel_item is not None:
+            self._outline(cr, self.sel_item)
+        cr.restore()
+        self._sel_path(cr, 0.5)
+        cr.set_source_rgba(*ACCENT, 1)
+        cr.set_line_width(1.5)
+        cr.stroke()
+        if self.tool == "select" and not (self.drag and self.drag[0] == "new"):
+            self._handles(cr)
+        self._size_label(cr)
+        return True
+
+    def _outline(self, cr, it):
+        x0, y0, x1, y1 = bbox(it)
+        cr.save()
+        cr.set_dash([5, 4])
+        cr.set_line_width(1.3)
+        cr.rectangle(x0, y0, x1 - x0, y1 - y0)
+        cr.set_source_rgba(1, 1, 1, 0.95)
+        cr.stroke_preserve()
+        cr.set_dash([5, 4], 4.5)
+        cr.set_source_rgba(0.04, 0.4, 0.9, 0.95)
+        cr.stroke()
+        cr.restore()
+
+    def _handles(self, cr):
+        x, y, w, h = self.sel
+        for hx, hy in ((x, y), (x + w / 2, y), (x + w, y), (x, y + h / 2), (x + w, y + h / 2),
+                       (x, y + h), (x + w / 2, y + h), (x + w, y + h)):
+            cr.arc(hx, hy, HANDLE / 2 + 1, 0, 2 * math.pi)
+            cr.set_source_rgb(1, 1, 1)
+            cr.fill_preserve()
+            cr.set_source_rgba(*ACCENT, 1)
+            cr.set_line_width(1.5)
+            cr.stroke()
+
+    def _size_label(self, cr):
+        x, y, w, h = self.sel
+        text = "%d × %d" % (round(w * self.sc), round(h * self.sc))
+        lay = PangoCairo.create_layout(cr)
+        lay.set_font_description(Pango.FontDescription("Sans 9"))
+        lay.set_text(text, -1)
+        tw, th = lay.get_pixel_size()
+        lx, ly = x, y - th - 10
+        if ly < 2:
+            ly = y + 4
+            lx = x + 4
+        squircle(cr, lx, ly, tw + 12, th + 6, 7)
+        cr.set_source_rgba(0, 0, 0, 0.7)
+        cr.fill()
+        cr.set_source_rgb(1, 1, 1)
+        cr.move_to(lx + 6, ly + 3)
+        PangoCairo.show_layout(cr, lay)
+
+    def _hint(self, cr):
+        lay = PangoCairo.create_layout(cr)
+        lay.set_font_description(Pango.FontDescription("Sans 13"))
+        lay.set_text(tr("Drag to select an area  ·  Ctrl+A for the whole screen  ·  Esc to cancel"), -1)
+        tw, th = lay.get_pixel_size()
+        x, y = (self.W - tw) / 2, self.H * 0.08
+        squircle(cr, x - 16, y - 8, tw + 32, th + 16, 12)
+        cr.set_source_rgba(0, 0, 0, 0.7)
+        cr.fill()
+        cr.set_source_rgb(1, 1, 1)
+        cr.move_to(x, y)
+        PangoCairo.show_layout(cr, lay)
+
+    # ------------------------------------------------------------ output
+    def _result(self):
+        """The selection with the drawings, as a pixbuf at full resolution."""
+        if not self.sel:
+            return None
+        x, y, w, h = self.sel
+        sc = self.sc
+        pw, ph = max(1, round(w * sc)), max(1, round(h * sc))
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, pw, ph)
+        cr = cairo.Context(surf)
+        if self.radius:                                   # squircle corners, transparent outside
+            squircle(cr, 0, 0, pw, ph, self.radius * sc)
+            cr.clip()
+        cr.set_source_surface(self.surface, -x * sc, -y * sc)
+        cr.paint()
+        cr.scale(sc, sc)
+        cr.translate(-x, -y)
+        base = self._base()
+        for it in self.items:
+            self._paint_item(cr, it, base)
+        return Gdk.pixbuf_get_from_surface(surf, 0, 0, pw, ph)
+
+    def _copy(self):
+        self._commit_text()
+        pix = self._result()
+        if pix is None:
+            return
+        clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        clip.set_image(pix)
+        clip.store()
+        be.spawn(["notify-send", "-a", "GlassDeck", "-i", "camera-photo",
+                  tr("Screenshot copied"), tr("Copied to the clipboard")])
+        self.finish()
+
+    def _save(self):
+        self._commit_text()
+        pix = self._result()
+        if pix is None:
+            return
+        path = be.Screenshot.new_path()
+        try:
+            pix.savev(path, "png", [], [])
+        except GLib.Error:
+            return
+        clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        clip.set_image(pix)
+        clip.store()
+        be.spawn(["notify-send", "-a", "GlassDeck", "-i", path, tr("Screenshot saved"),
+                  os.path.basename(path) + tr(" · copied to the clipboard")])
+        self.finish()
+
+    def _pin(self):
+        self._commit_text()
+        pix = self._result()
+        if pix is None:
+            return
+        pos = (round(self.sel[0]), round(self.sel[1]))
+        self.finish()
+        rad = self.radius * self.sc
+        GLib.idle_add(lambda: (Pinned(pix, self.sc, pos, rad), False)[1])
+
+    def finish(self):
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            self._seat.ungrab()
+        except AttributeError:
+            pass
+        cb = self.on_close
+        self.destroy()
+        if cb:
+            GLib.idle_add(lambda: (cb(), False)[1])
+
+
+class Pinned(Gtk.Window):
+    """A screenshot left floating on top: drag to move, scroll to resize,
+    double-click or Esc to close."""
+
+    def __init__(self, pixbuf, scale, pos, radius=0):
+        super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        self.pix, self.zoom, self.radius = pixbuf, 1.0 / scale, radius
+        vis = Gdk.Screen.get_default().get_rgba_visual()
+        if vis is not None:
+            self.set_visual(vis)
+        self.set_decorated(False)
+        self.set_keep_above(True)
+        self.set_skip_taskbar_hint(True)
+        self.set_title("GlassDeck pin")
+        self.set_app_paintable(True)
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.SCROLL_MASK
+                        | Gdk.EventMask.KEY_PRESS_MASK)
+        self.surface = Gdk.cairo_surface_create_from_pixbuf(pixbuf, 1, None)
+        self._size()
+        self.move(*pos)
+        self.connect("draw", self._draw)
+        self.connect("button-press-event", self._press)
+        self.connect("scroll-event", self._scroll)
+        self.connect("key-press-event", self._key)
+        self.connect("destroy", lambda *_: _pins.remove(self) if self in _pins else None)
+        _pins.append(self)
+        self.show_all()
+
+    def _size(self):
+        w = max(40, int(self.pix.get_width() * self.zoom))
+        h = max(40, int(self.pix.get_height() * self.zoom))
+        self.set_default_size(w, h)
+        self.resize(w, h)
+
+    def _draw(self, _w, cr):
+        cr.set_operator(cairo.OPERATOR_CLEAR)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        cr.scale(self.zoom, self.zoom)
+        cr.set_source_surface(self.surface, 0, 0)
+        cr.get_source().set_filter(cairo.FILTER_BEST)
+        cr.paint()
+        cr.identity_matrix()
+        W, H = self.get_allocated_width(), self.get_allocated_height()
+        if self.radius:
+            squircle(cr, 0.5, 0.5, W - 1, H - 1, self.radius * self.zoom)
+        else:
+            cr.rectangle(0.5, 0.5, W - 1, H - 1)
+        cr.set_source_rgba(*ACCENT, 0.9)
+        cr.set_line_width(1)
+        cr.stroke()
+        return True
+
+    def _press(self, _w, ev):
+        if ev.button == 1 and ev.type == Gdk.EventType._2BUTTON_PRESS:
+            self.destroy()
+        elif ev.button == 1:
+            self.begin_move_drag(1, int(ev.x_root), int(ev.y_root), ev.time)
+        elif ev.button == 3:
+            self.destroy()
+        return True
+
+    def _scroll(self, _w, ev):
+        if ev.direction == Gdk.ScrollDirection.UP:
+            self.zoom *= 1.1
+        elif ev.direction == Gdk.ScrollDirection.DOWN:
+            self.zoom /= 1.1
+        self.zoom = min(max(self.zoom, 0.1), 5.0)
+        self._size()
+        self.queue_draw()
+        return True
+
+    def _key(self, _w, ev):
+        if ev.keyval == Gdk.KEY_Escape:
+            self.destroy()
+        return True
+
+
+def grab_screen():
+    """The whole screen as (pixbuf, scale), or (None, 1)."""
+    screen = Gdk.Screen.get_default()
+    root = screen.get_root_window()
+    sc = 1
+    mon = Gdk.Display.get_default().get_primary_monitor()
+    if mon is not None:
+        sc = mon.get_scale_factor()
+    w, h = root.get_width(), root.get_height()
+    pix = Gdk.pixbuf_get_from_window(root, 0, 0, w, h)
+    return pix, sc
+
+
+def start(app, on_close=None):
+    """Freeze the screen and open the editor. False when nothing could be captured."""
+    pix, sc = grab_screen()
+    if pix is None:
+        return False
+    win = Snip(app, pix, sc, on_close)
+    win.move(0, 0)
+    win.show_all()
+    win.bar.hide()
+    win.card.hide()
+    return True

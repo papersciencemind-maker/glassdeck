@@ -50,6 +50,8 @@ DEFAULTS = {
     "slider_style": "thick",     # thick (macOS-like) or thin
     "text_scale": 100,           # panel text size in percent
     "text_follow_system": True,  # also grow / shrink with the system text-scaling factor
+    "snip_round": False,         # screenshots from the editor get squircle corners
+    "snip_editor": True,         # area screenshots open the editor (draw, copy, save, pin)
     "language": "auto",          # auto = the system language, or en / vi / zh / ja / ko
     "check_updates": True,       # ask GitHub once a day for a newer release
     "config_version": 2,

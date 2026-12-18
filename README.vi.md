@@ -14,7 +14,7 @@ Control Center kiểu macOS cho **Linux Mint (Cinnamon, X11)**. Viết bằng Py
 Tải file `.deb` ở [bản phát hành mới nhất](https://github.com/papersciencemind-maker/glassdeck/releases/latest) rồi cài:
 
 ```bash
-sudo apt install ./glassdeck_1.16.1_all.deb
+sudo apt install ./glassdeck_1.17.0_all.deb
 ```
 
 Sau đó đưa chuột vào góc trên bên phải màn hình, hoặc bấm icon GlassDeck trên panel.
@@ -57,7 +57,7 @@ Cài từ file `.deb` của bản phát hành (cho toàn hệ thống): xem mụ
 
 ```bash
 ./packaging/build-deb.sh                      # tạo dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.16.1_all.deb
+sudo apt install ./dist/glassdeck_1.17.0_all.deb
 ```
 
 Gói cài vào `/usr/lib/glassdeck`, có lệnh `/usr/bin/glassdeck`, và tự mở khi đăng nhập qua `/etc/xdg/autostart`. Gỡ bằng `sudo apt remove glassdeck`. Nếu đang bật bộ lọc màu, hãy tắt trước (hoặc tắt *GlassDeck Color Filters* trong *System Settings › Extensions*), nếu không màn hình sẽ vẫn bị lọc màu.
@@ -113,6 +113,8 @@ Khi panel mở, mọi thứ cập nhật ngay theo sự kiện của hệ thốn
 *Edit GlassDeck… › Keyboard Shortcuts…* cho phép đặt phím cho: mở / đóng panel, trang Displays, bật / tắt bộ lọc màu, từng bộ lọc (Grayscale và ba loại chỉnh màu mù màu), Night Light, Dark Mode, Focus và Keep Awake. Bấm vào một dòng rồi nhấn tổ hợp phím (có Ctrl, Alt hoặc Super); Backspace để xoá. **Use suggested shortcuts** điền các phím gợi ý cho mục chưa đặt, bỏ qua phím đã có người dùng. Không phím nào được gán nếu bạn chưa chọn. Đây là phím tắt tùy chỉnh bình thường của Cinnamon nên dùng được cả khi panel đóng. Trang này cũng hiện phím chụp màn hình của Cinnamon (Print…).
 
 Các lệnh tương ứng cũng chạy được trong terminal: `glassdeck --filter grayscale|deutan|protan|tritan`, `glassdeck --do dark|night|focus|awake`, `glassdeck --page display`.
+
+**Chụp màn hình có trình chỉnh sửa.** Chọn *Vùng chọn* (hoặc chạy `glassdeck --snip`, hoặc phím chụp vùng) sẽ đóng băng màn hình để bạn kéo chọn một vùng rồi vẽ lên bằng thanh công cụ kính mờ: đường thẳng, mũi tên, hình chữ nhật, hộp đặc, elip, bút, bút dạ, chữ, số thứ tự và làm mờ ô vuông. Thẻ bên cạnh có 18 màu sẵn, bộ chọn màu đầy đủ, thanh **độ trong suốt** và **cỡ nét** (lăn chuột cũng đổi cỡ). Bật **Lớp**, mỗi hình giữ riêng để chọn, di chuyển, đổi màu, đổi độ trong suốt hoặc xoá; tắt Lớp để vẽ phẳng như Flameshot. Enter để sao chép, Ctrl+S lưu vào Pictures, nút ghim để ảnh nổi trên màn hình, Ctrl+Z / Ctrl+Shift+Z hoàn tác và làm lại, Space hoặc chuột phải ẩn thẻ bên, Esc để huỷ. Tắt trong Cài đặt › *Area screenshots open the editor* để quay về chụp vùng thường.
 
 ### Color Filters
 

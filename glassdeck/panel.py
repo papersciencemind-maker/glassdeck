@@ -443,6 +443,10 @@ class Panel(Gtk.Window):
         shot = w.ActionTile(("applets-screenshooter-symbolic", "camera-photo-symbolic"),
                             tr("Screenshot"), self._screenshot)
         grid.pack_start(shot, True, True, 0)
+        shot.set_tooltip_text(tr("Screenshot  (right-click for more options)"))
+        shot.connect("button-press-event", lambda t, ev: (
+            ev.button == 3 and (self.open_page("shot") if be.Screenshot.available()
+                                else self._screenshot(), True)[1]))
         lock = w.ActionTile(("system-lock-screen-symbolic",), tr("Lock Screen"),
                             lambda *_: (self.hide_panel(), be.lock_screen()))
         grid.pack_start(lock, True, True, 0)
@@ -727,7 +731,8 @@ class Panel(Gtk.Window):
                  tr("Selection"), "area")):
             page.list.pack_start(w.ListRow(icons, text, lambda k=kind: self._take_shot(k)),
                                  False, False, 0)
-        note = w.label(tr("Saved to Pictures and copied to the clipboard."), "subtitle")
+        note = w.label(tr("Saved to Pictures and copied to the clipboard.") if not self.config["snip_editor"]
+                       else tr("Selection opens the editor: draw, then copy, save or pin."), "subtitle")
         note.set_margin_start(8)
         page.list.pack_start(note, False, False, 4)
         return page
@@ -998,7 +1003,35 @@ class Panel(Gtk.Window):
         # "Keep these display settings?" dialog can be answered
         self.hide_panel(then=lambda: be.in_thread(be.Displays.apply, done, mode))
 
+    def snip(self, keep_panel=False):
+        """Area screenshot with the editor. The panel is hidden first (a moment
+        to fade) unless the screenshot should have it in the picture."""
+        from . import snip as _snip
+        if getattr(self, "_snip_on", False):
+            return
+        reopen = keep_panel and self.visible_now
+
+        def go():
+            self._snip_on = True
+
+            def closed():
+                self._snip_on = False
+                if reopen and self.visible_now:
+                    self._grab()
+            if not _snip.start(self.app, closed):
+                self._snip_on = False
+                return False
+            return False
+        if reopen:
+            self._ungrab()
+            GLib.timeout_add(60, go)
+        else:
+            self.hide_panel()
+            GLib.timeout_add(350, go)
+
     def _take_shot(self, kind):
+        if kind == "area" and self.config["snip_editor"]:
+            return self.snip()
         self.hide_panel()
         # let the panel fade out first so it isn't in the picture
         GLib.timeout_add(350, lambda: (be.Screenshot.capture(kind, self._shot_done), False)[1])
@@ -1196,6 +1229,8 @@ class Panel(Gtk.Window):
 
         # updates: a hand-installed .deb gets none from the Update Manager
         section(tr("Updates"))
+        self.sw_snip = switch_row(tr("Area screenshots open the editor"), cfg["snip_editor"],
+                                  lambda st: cfg.set("snip_editor", st))
         self.sw_updates = switch_row(tr("Check for updates daily"), cfg["check_updates"],
                                      lambda st: cfg.set("check_updates", st))
         urow = Gtk.Box(spacing=8)
@@ -1799,6 +1834,10 @@ class Panel(Gtk.Window):
         tile.set_tooltip_text(tr("Keep Awake: on") if on else tr("Keep Awake (Caffeine)"))
 
     def _screenshot(self, *_):
+        # left click: straight to the capture screen (like Flameshot); the options
+        # (whole screen, window, selection) are one right-click away
+        if self.config["snip_editor"]:
+            return self.snip()
         if be.Screenshot.available():
             self.open_page("shot")
             return
@@ -2361,6 +2400,8 @@ class Panel(Gtk.Window):
         if clip:
             path = os.path.join(GLib.get_user_runtime_dir() or GLib.get_tmp_dir(),
                                 "glassdeck-shot-%d.png" % os.getpid())
+        if kind == "area" and self.config["snip_editor"]:
+            return self.snip(keep_panel=True)
         if kind == "area":
             self._ungrab()          # the selection needs the mouse
 

@@ -29,6 +29,7 @@ ACTIONS = (
     ("tritan", tr("Screen colors"), tr("Blue–Yellow (tritanomaly)"), "--filter tritan", "<Super><Alt>b"),
     ("night", tr("Screen colors"), tr("Night Light"), "--do night", "<Super><Alt>n"),
     ("dark", tr("Screen colors"), tr("Dark Mode"), "--do dark", "<Super><Alt>m"),
+    ("snip", tr("Screenshots"), tr("Screenshot with editor"), "--snip", "<Super><Alt>s"),
     ("focus", tr("System"), tr("Focus (do not disturb)"), "--do focus", "<Super><Alt>f"),
     ("awake", tr("System"), tr("Keep Awake"), "--do awake", "<Super><Alt>k"),
 )

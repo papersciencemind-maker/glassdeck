@@ -200,6 +200,8 @@ class GlassDeckApp(Gtk.Application):
                              "Open a page: wifi | bluetooth | sound | mic | settings | edit | shot | filters | display | shortcuts", "PAGE")
         self.add_main_option("filter", 0, GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
                              "Turn a colour filter on or off: grayscale | deutan | protan | tritan", "NAME")
+        self.add_main_option("snip", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
+                             "Screenshot with editor: select an area, draw on it, copy / save / pin", None)
         self.add_main_option("do", 0, GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
                              "Switch something on or off: dark | night | focus | awake", "ACTION")
         self.add_main_option("trigger", 0, GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
@@ -395,7 +397,9 @@ class GlassDeckApp(Gtk.Application):
                 cmdline.printerr_literal("Unknown action %r\n" % opts["do"])
                 return 2
             self.panel.do_action(opts["do"])
-        if opts.get("toggle"):
+        if opts.get("snip"):
+            self.panel.snip()
+        elif opts.get("toggle"):
             self.panel.toggle()
         elif opts.get("show"):
             self.panel.show_panel()

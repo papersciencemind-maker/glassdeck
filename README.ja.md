@@ -14,7 +14,7 @@
 [最新リリース](https://github.com/papersciencemind-maker/glassdeck/releases/latest) から `.deb` をダウンロードしてインストールします。
 
 ```bash
-sudo apt install ./glassdeck_1.16.1_all.deb
+sudo apt install ./glassdeck_1.17.0_all.deb
 ```
 
 マウスポインタを画面の右上隅に移動するか、パネルの GlassDeck アイコンをクリックすると開きます。
@@ -55,7 +55,7 @@ macOS Ventura / Sonoma / Sequoia をもとにした比較です。
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb を作成
-sudo apt install ./dist/glassdeck_1.16.1_all.deb
+sudo apt install ./dist/glassdeck_1.17.0_all.deb
 ```
 
 パッケージは `/usr/lib/glassdeck` にインストールされ、`/usr/bin/glassdeck` コマンドを提供し、`/etc/xdg/autostart` によりログイン時に起動します。削除は `sudo apt remove glassdeck`。カラーフィルタがオンの場合は先にオフにしてください（または *システム設定 › エクステンション* で *GlassDeck Color Filters* を無効にします）。そうしないとフィルタがかかったままになります。
@@ -111,6 +111,8 @@ glassdeck --quit
 *Edit GlassDeck… › Keyboard Shortcuts…* で、パネルの開閉、Displays ページ、カラーフィルタのオン／オフ、各フィルタ（グレースケールと色覚補正 3 種）、Night Light、Dark Mode、Focus、Keep Awake にキーを割り当てられます。項目をクリックしてキー（Ctrl・Alt・Super を含む）を押します。Backspace で削除します。**Use suggested shortcuts** は未設定の項目に推奨キーを入れ、使用中のものは飛ばします。自分で設定するまで何も割り当てません。Cinnamon の通常のカスタムショートカットなので、パネルを閉じていても使えます。スクリーンショットのキー（Print など、Cinnamon の設定）も同じページに表示されます。
 
 コマンドでも実行できます：`glassdeck --filter grayscale|deutan|protan|tritan`、`glassdeck --do dark|night|focus|awake`、`glassdeck --page display`。
+
+**エディタ付きスクリーンショット。** *範囲選択*（または `glassdeck --snip`、範囲スクリーンショットのキー）を選ぶと画面が静止し、矩形をドラッグしてすりガラスのツールバーで描き込めます：直線、矢印、四角、塗りつぶし、楕円、ペン、蛍光ペン、テキスト、番号、モザイク。サイドカードには18色のプリセット、フルカラーピッカー、**不透明度**と**サイズ**のスライダー（マウスホイールでもサイズ変更）があります。**レイヤー**をオンにすると各図形が独立し、選んで移動・色変更・不透明度変更・削除ができます。オフにすると Flameshot のように画像へ直接描きます。Enter でコピー、Ctrl+S で Pictures に保存、ピンで画面上に固定、Ctrl+Z / Ctrl+Shift+Z で取り消し・やり直し、Space または右クリックでサイドカードを隠し、Esc でキャンセル。設定の *Area screenshots open the editor* をオフにすると通常の範囲スクリーンショットに戻ります。
 
 ### Color Filters
 
