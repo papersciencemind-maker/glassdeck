@@ -1,6 +1,7 @@
 """The GlassDeck panel window (macOS-style Control Center)."""
 import math
 import os
+import subprocess
 import threading
 import urllib.parse
 import urllib.request
@@ -111,7 +112,11 @@ class Panel(Gtk.Window):
         self.composited = visual is not None and screen.is_composited()
         if visual is not None:
             self.set_visual(visual)
-        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.KEY_PRESS_MASK)
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.KEY_PRESS_MASK
+                        | Gdk.EventMask.POINTER_MOTION_MASK)
+        self._corner_timer = 0
+        self._corner_idx = -1
+        self.connect("motion-notify-event", self._on_motion)
         self.connect("draw", self._draw)
         self.connect("button-press-event", self._on_button)
         self.connect("key-press-event", self._on_key)
@@ -121,6 +126,8 @@ class Panel(Gtk.Window):
         Gtk.StyleContext.add_provider_for_screen(
             screen, self.css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 10)
 
+        self._dark_hold = False
+        self._dark_hold_id = 0
         self.media = be.MediaPlayers()
         self.battery = be.Battery()
         self.visible_now = False
@@ -189,8 +196,6 @@ class Panel(Gtk.Window):
         """Auto looks like the system theme, so restyle when it changes. GTK
         loads a big theme a little after the signal, so look again a few
         times and restyle whenever what we read has changed."""
-        if self.config["appearance"] != "auto":
-            return
         for _ms, t in self._theme_timers:
             GLib.source_remove(t)
         self._theme_timers = []
@@ -199,11 +204,11 @@ class Panel(Gtk.Window):
             self._theme_timers = [t for t in self._theme_timers if t[0] != ms]
             be.Appearance._theme_cache.clear()
             now = (be.Appearance.is_dark(), self.accent())
-            if now != getattr(self, "_look", None):
+            if hasattr(self, "dark_tile") and not self._dark_hold:
+                self.dark_tile.set_active(now[0])
+            if self.config["appearance"] == "auto" and now != getattr(self, "_look", None):
                 self._look = now
                 self.apply_style()
-                if hasattr(self, "dark_tile"):
-                    self.dark_tile.set_active(now[0])
             return False
         self._theme_timers = [(ms, GLib.timeout_add(ms, look, ms)) for ms in (350, 1000, 2500)]
 
@@ -236,11 +241,22 @@ class Panel(Gtk.Window):
                 r, g, b = (round(v + (255 - v) * k) for v in (r, g, b))
         return "#%02x%02x%02x" % (r, g, b)
 
+    def text_factor(self):
+        """Size of the panel's text relative to the design: the chosen percentage.
+        The system text-scaling factor already scales every pt size in GTK, so when
+        the panel should not follow it, take it back out."""
+        f = self.config["text_scale"] / 100.0
+        if not self.config["text_follow_system"]:
+            sysf = be.text_scaling_factor()
+            if sysf > 0:
+                f /= sysf
+        return f
+
     def apply_style(self):
         ap, accent = self.appearance(), self.accent()
         pal, mat = style.colors(self.effective_mode(), ap)
         w.set_theme(mat, pal["fg"], accent, ap == "dark", self.effective_mode() == "glass")
-        css = style.build_css(self.effective_mode(), ap, accent)
+        css = style.build_css(self.effective_mode(), ap, accent, self.text_factor())
         self.css.load_from_data(css.encode())
         be.Blur.set(self.effective_mode() == "glass", MARGIN, RADIUS)
         self.queue_draw()
@@ -248,8 +264,12 @@ class Panel(Gtk.Window):
     def _config_changed(self, key, value):
         if key == "slider_style":
             self._apply_slider_style()
-        if key in ("mode", "appearance", "accent"):
+        if key in ("mode", "appearance", "accent", "text_scale", "text_follow_system"):
             self.apply_style()
+            if key.startswith("text_"):
+                self._fit()
+                if key == "text_scale":
+                    self.text_label.set_text("%d%%" % value)
         if key in ("mode", "appearance", "trigger", "dwell_seconds", "show_tray_icon"):
             self._sync_settings()
         if key in ("modules", "hidden"):
@@ -1045,6 +1065,36 @@ class Panel(Gtk.Window):
                                   cfg["appearance"], lambda v: cfg.set("appearance", v))
         page.pack_start(self.seg_ap, False, False, 0)
 
+        section(tr("Text size"))
+        trow = Gtk.Box(spacing=8)
+        small_a = w.label("A", "subtitle")
+        trow.pack_start(small_a, False, False, 0)
+        self.text_scale_w = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 80, 140, 5)
+        self.text_scale_w.set_draw_value(False)
+        self.text_scale_w.set_value(cfg["text_scale"])
+        self.text_scale_w.connect("value-changed",
+                                  lambda s: cfg.set("text_scale", int(round(s.get_value()))))
+        w.add_class(self.text_scale_w, "small-scale")
+        trow.pack_start(self.text_scale_w, True, True, 0)
+        trow.pack_start(w.label("A", "heading"), False, False, 0)
+        # the value, which is also the way back to 100 %
+        reset = Gtk.Button()
+        w.add_class(reset, "flat-row")
+        self.text_label = Gtk.Label(label="%d%%" % cfg["text_scale"])
+        self.text_label.set_width_chars(5)
+        reset.add(self.text_label)
+        reset.connect("clicked", lambda *_: self.text_scale_w.set_value(100))
+        trow.pack_end(reset, False, False, 0)
+        page.pack_start(trow, False, False, 0)
+        frow = Gtk.Box(spacing=8)
+        frow.pack_start(w.label(tr("Scale with system text size")), True, True, 0)
+        fsw = Gtk.Switch()
+        fsw.set_active(cfg["text_follow_system"])
+        fsw.set_valign(Gtk.Align.CENTER)
+        fsw.connect("state-set", lambda s, st: (cfg.set("text_follow_system", st), False)[1])
+        frow.pack_end(fsw, False, False, 0)
+        page.pack_start(frow, False, False, 0)
+
         section(tr("Sliders"))
         self.seg_slider = w.Segmented([("thick", tr("Thick")), ("thin", tr("Thin"))],
                                       cfg["slider_style"],
@@ -1696,7 +1746,29 @@ class Panel(Gtk.Window):
         self.focus_tile.set_active(on, tr("Do Not Disturb") if on else tr("Off"))
 
     def _toggle_dark(self, on):
-        be.Appearance.set_dark(on)
+        """The theme takes a moment to load, so until it has the tile keeps showing
+        what was asked for instead of flipping back to the still-old theme."""
+        self._dark_hold = True
+        if getattr(self, "_dark_hold_id", 0):
+            GLib.source_remove(self._dark_hold_id)
+            self._dark_hold_id = 0
+
+        def release():
+            self._dark_hold_id = 0
+            self._dark_hold = False
+            be.Appearance._theme_cache.clear()
+            self.dark_tile.set_active(be.Appearance.is_dark())
+            self._theme_changed()           # restyle the panel itself to the new theme
+            return False
+
+        def finished():
+            # the theme needs a moment to load after the last setting is written
+            if self._dark_hold_id:
+                GLib.source_remove(self._dark_hold_id)
+            self._dark_hold_id = GLib.timeout_add(1200, release)
+        be.Appearance.set_dark(on, finished)
+        # safety net if the switch never reports back
+        self._dark_hold_id = GLib.timeout_add(60000, release)
 
     def _toggle_night(self, on):
         be.NightLight.set_enabled(on)
@@ -1897,7 +1969,8 @@ class Panel(Gtk.Window):
         if be.Focus.available:
             on = be.Focus.enabled()
             self.focus_tile.set_active(on, tr("Do Not Disturb") if on else tr("Off"))
-        self.dark_tile.set_active(be.Appearance.is_dark())
+        if not self._dark_hold:
+            self.dark_tile.set_active(be.Appearance.is_dark())
         self._update_night()
         b = be.Brightness.get()
         if b is not None:
@@ -2169,6 +2242,120 @@ class Panel(Gtk.Window):
                 return True
         return False
 
+    # ------------------------------------------------ Cinnamon's hot corners
+    # The panel holds the pointer, so Cinnamon's own hot corners (the other
+    # three corners of the screen) never see it while it is open. Notice the
+    # pointer reaching one, close the panel and run what that corner does.
+    def _on_motion(self, _w, event):
+        idx = self._corner_at(event.x_root, event.y_root)
+        if idx == self._corner_idx:
+            return False
+        self._corner_idx = idx
+        if self._corner_timer:
+            GLib.source_remove(self._corner_timer)
+            self._corner_timer = 0
+        if idx >= 0:
+            action, delay = self._corner_action(idx)
+            if action:
+                self._corner_timer = GLib.timeout_add(max(delay, 60), self._corner_fire, action)
+        return False
+
+    def _corner_at(self, x, y):
+        """0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right, -1 none."""
+        mon = Gdk.Display.get_default().get_primary_monitor()
+        if mon is None:
+            return -1
+        g = mon.get_geometry()
+        near = 3
+        left = x <= g.x + near
+        right = x >= g.x + g.width - 1 - near
+        top = y <= g.y + near
+        bottom = y >= g.y + g.height - 1 - near
+        if top and left:
+            return 0
+        if top and right:
+            return 1
+        if bottom and left:
+            return 2
+        if bottom and right:
+            return 3
+        return -1
+
+    def _corner_action(self, idx):
+        if idx == 1 and self.config["trigger"] == "hotcorner":
+            return None, 0          # that one opened this panel
+        try:
+            layout = Gio.Settings.new("org.cinnamon").get_strv("hotcorner-layout")
+            parts = layout[idx].split(":")
+        except (GLib.Error, IndexError):
+            return None, 0
+        if len(parts) < 3 or parts[1] != "true":
+            return None, 0
+        try:
+            delay = int(parts[-1])
+        except ValueError:
+            delay = 0
+        return ":".join(parts[:-2]), delay
+
+    def _corner_fire(self, action):
+        self._corner_timer = 0
+        self._corner_idx = -1
+        js = {"expo": "if (!Main.expo.animationInProgress) Main.expo.toggle();",
+              "scale": "if (!Main.overview.animationInProgress) Main.overview.toggle();",
+              "desktop": "global.workspace_manager.toggle_desktop(global.get_current_time());"}.get(action)
+
+        def run():
+            if js:
+                try:
+                    Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync(
+                        "org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "Eval",
+                        GLib.Variant("(s)", ("(function(){" + js + "})()",)),
+                        None, Gio.DBusCallFlags.NONE, 3000, None)
+                except GLib.Error:
+                    pass
+            else:
+                try:
+                    subprocess.Popen(["/bin/sh", "-c", action], start_new_session=True,
+                                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL)
+                except OSError:
+                    pass
+            return False
+        self.hide_panel(then=run)
+        return False
+
+    def _custom_key(self, event):
+        """The panel holds the keyboard, so the user's own shortcuts (Flameshot,
+        scripts...) never reach Cinnamon while it is open: run them from here.
+        The panel lets go of the keyboard first (Flameshot's overlay needs it) and
+        closes a moment later, once the other program has taken its picture."""
+        if event.keyval in (Gdk.KEY_Escape, Gdk.KEY_Return, Gdk.KEY_Tab):
+            return False
+        mods = event.state
+        if mods & Gdk.ModifierType.MOD4_MASK:
+            mods |= Gdk.ModifierType.SUPER_MASK
+        state = int(mods & Gtk.accelerator_get_default_mod_mask())
+        keyval = Gdk.keyval_to_lower(event.keyval)
+        if keyval == Gdk.KEY_Sys_Req:
+            keyval = Gdk.KEY_Print
+        for accel, cmd in shortcuts.foreign():
+            key, m = Gtk.accelerator_parse(accel)
+            if not key or Gdk.keyval_to_lower(key) != keyval:
+                continue
+            if int(m & Gtk.accelerator_get_default_mod_mask()) != state:
+                continue
+            self._ungrab()
+            try:
+                subprocess.Popen(["/bin/sh", "-c", cmd], start_new_session=True,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+            except OSError:
+                self._grab()
+                return True
+            GLib.timeout_add(1200, lambda: (self.hide_panel(), False)[1])
+            return True
+        return False
+
     def _shot_from_key(self, kind, clip):
         path = None
         if clip:
@@ -2283,7 +2470,8 @@ class Panel(Gtk.Window):
         if self._capturing and self.stack.get_visible_child_name() == "shortcuts":
             self._capture_key(event)
             return True
-        if self._shot_key(event) or self._hw_key(event) or self._own_key(event):
+        if (self._shot_key(event) or self._hw_key(event) or self._own_key(event)
+                or self._custom_key(event)):
             return True
         if event.keyval == Gdk.KEY_Escape:
             if self.stack.get_visible_child_name() != "main":

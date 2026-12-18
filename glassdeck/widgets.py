@@ -59,8 +59,11 @@ def _draw_tile(widget, cr):
     wd, ht = widget.get_allocated_width(), widget.get_allocated_height()
     ctx = widget.get_style_context()
     flags = widget.get_state_flags()
-    if ctx.has_class("on"):
+    mirror = getattr(widget, "_mirror", None) is not None   # tile whose round icon lights up
+    if ctx.has_class("on") and not mirror:
         col = THEME["accent"]
+    elif mirror and flags & (Gtk.StateFlags.ACTIVE | Gtk.StateFlags.PRELIGHT):
+        col = THEME["hover"]          # same fill pressed or hovered: nothing flashes
     elif isinstance(widget, Gtk.Button) and flags & Gtk.StateFlags.ACTIVE:
         fg = THEME["fg"]
         col = (fg[0], fg[1], fg[2], 0.22)
@@ -68,7 +71,7 @@ def _draw_tile(widget, cr):
         col = THEME["hover"]
     else:
         col = THEME["tile"]
-    if not THEME["dark"] and not ctx.has_class("on"):      # a little lift on light panels
+    if not THEME["dark"] and (mirror or not ctx.has_class("on")):      # a little lift on light panels
         squircle(cr, 0, 1, wd, ht, 16)
         cr.set_source_rgba(0, 0, 0, 0.08)
         cr.fill()
@@ -125,6 +128,9 @@ def add_class(widget, *classes):
 def set_class(widget, cls, on):
     ctx = widget.get_style_context()
     (ctx.add_class if on else ctx.remove_class)(cls)
+    inner = getattr(widget, "_mirror", None)
+    if inner is not None and cls == "on":     # the tile itself stays put, its circle lights up
+        set_class(inner, cls, on)
 
 
 def tile(child, clickable=False, padding=None):
@@ -316,7 +322,7 @@ class SmallToggleTile(Gtk.Button):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL if vertical
                       else Gtk.Orientation.HORIZONTAL, spacing=6 if vertical else 8)
         # The whole tile is the click target; the circle is decorative.
-        self.img_btn = CircleIcon(icons, 16, 30)
+        self.img_btn = CircleIcon(icons, 16, 28)
         if not vertical:
             self.img_btn.set_halign(Gtk.Align.START)
         box.pack_start(self.img_btn, False, False, 0)
@@ -364,10 +370,13 @@ class ActionTile(Gtk.Button):
         self.set_relief(Gtk.ReliefStyle.NONE)
         add_class(self, "tile")
         self.set_tooltip_text(tooltip)
+        add_class(self, "action-tile")
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         box.set_valign(Gtk.Align.CENTER)
-        self.img = image(icons, 20)
-        box.pack_start(self.img, True, True, 0)
+        # like the Wi-Fi / Bluetooth buttons: the tile stays, a round icon lights up inside it
+        self._mirror = CircleIcon(icons, 16, 28)
+        self.img = self._mirror.img
+        box.pack_start(self._mirror, True, True, 0)
         self.text = None
         if text is not None:
             self.text = label(text, "subtitle", xalign=0.5)

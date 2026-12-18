@@ -515,6 +515,14 @@ class NightLight:
 
 
 # --------------------------------------------------------------- Dark mode
+def text_scaling_factor():
+    """The system text-scaling factor (Settings > Fonts), 1.0 when unknown."""
+    try:
+        return float(Gio.Settings.new("org.cinnamon.desktop.interface").get_double("text-scaling-factor")) or 1.0
+    except (GLib.Error, TypeError):
+        return 1.0
+
+
 class Appearance:
     _scheme = GSetting("org.x.apps.portal", "color-scheme")
     _gtk = GSetting("org.cinnamon.desktop.interface", "gtk-theme")
@@ -589,16 +597,80 @@ class Appearance:
         return None
 
     @classmethod
-    def set_dark(cls, dark):
+    def _macmint(cls, name, dark, kind):
+        """MacMint themes: MacMint-Light[-accent] is the light one, MacMint-Matte[-accent]
+        the dark one (MacMint-Black too). Keep the accent colour when switching."""
+        m = re.match(r"^MacMint-(Light|Matte|Black)(-[0-9a-fA-F]{6})?$", name or "")
+        if not m:
+            return None
+        if dark and m.group(1) in ("Matte", "Black"):
+            return name
+        if not dark and m.group(1) == "Light":
+            return name
+        accent = m.group(2) or ""
+        order = ["MacMint-Matte", "MacMint-Black"] if dark else ["MacMint-Light"]
+        for base in order:
+            for cand in (base + accent, base):
+                if cls._theme_exists(cand, kind):
+                    return cand
+        return None
+
+    MACMINT_CFG = os.path.expanduser("~/.config/macmint/config.json")
+
+    @classmethod
+    def macmint_managed(cls):
+        """MacMint is installed and is what dresses this desktop."""
+        cur = (cls._gtk.get() or "") if cls._gtk.available else ""
+        return bool(shutil.which("macmint-apply") and os.path.exists(cls.MACMINT_CFG)
+                    and re.match(r"^(MacMint|WhiteSur)", cur))
+
+    @classmethod
+    def _macmint_apply(cls, dark):
+        """Do what MacMint Settings' Apply button does: write the mode (Dark uses its
+        matte style unless another dark style was chosen) and run macmint-apply, which
+        switches the GTK, window and icon themes, GTK4 apps, corners... together."""
+        try:
+            with open(cls.MACMINT_CFG) as f:
+                cfg = json.load(f)
+        except (OSError, ValueError):
+            cfg = {}
+        cfg["mode"] = "dark" if dark else "light"
+        if dark and cfg.get("dark_style") not in ("standard", "matte", "black"):
+            cfg["dark_style"] = "matte"
+        tmp = cls.MACMINT_CFG + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(cfg, f, indent=2)
+        os.replace(tmp, cls.MACMINT_CFG)
+        subprocess.run(["macmint-apply", "--quiet"], capture_output=True, timeout=180,
+                       env=dict(os.environ, MACMINT_SKIP_PREVIOUS="1"))
+
+    @classmethod
+    def set_dark(cls, dark, done=None):
+        """Dark or light. With MacMint it runs in the background (macmint-apply
+        takes a few seconds) and done() is called afterwards on the main loop."""
+        if cls.macmint_managed():
+            in_thread(cls._macmint_apply, (lambda _r: done()) if done else None, dark)
+            return
+        cls._set_dark_plain(dark)
+        if done:
+            done()
+
+    @classmethod
+    def _set_dark_plain(cls, dark):
         if cls._scheme.available:
-            cls._scheme.set_string("prefer-dark" if dark else "default")
+            cls._scheme.set_string("prefer-dark" if dark else "prefer-light")
         for gs, kind in ((cls._gtk, "gtk"), (cls._cinnamon, "cinnamon")):
             if gs.available:
                 cur = gs.get()
-                if ("dark" in (cur or "").lower()) != dark:
+                mm = cls._macmint(cur, dark, kind) if (cur or "").startswith("MacMint") else None
+                if mm is not None:
+                    if mm != cur:
+                        gs.set_string(mm)
+                elif ("dark" in (cur or "").lower()) != dark:
                     other = cls._variant(cur, dark, kind)
                     if other:
                         gs.set_string(other)
+        Gio.Settings.sync()
 
     @classmethod
     def connect(cls, callback):

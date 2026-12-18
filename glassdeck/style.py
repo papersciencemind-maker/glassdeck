@@ -1,4 +1,6 @@
 """Dynamic stylesheet: one CSS per (mode, appearance) combination."""
+import re
+
 
 # Panel tint per material.  ("transparent" is shelved, kept for experimental use.)  (r, g, b, a) in 0..1, drawn with cairo.
 PALETTE = {
@@ -51,7 +53,15 @@ def _font_family():
     return ", ".join(lead + ['"SF Pro Text"', '"Inter"', '"Ubuntu"', "sans-serif"])
 
 
-def build_css(mode, appearance, accent):
+def build_css(mode, appearance, accent, text=1.0):
+    css = _build_css(mode, appearance, accent)
+    if abs(text - 1.0) > 0.004:
+        css = re.sub(r"(font-size:\s*)(\d+(?:\.\d+)?)(pt|px)",
+                     lambda m: "%s%.2f%s" % (m.group(1), float(m.group(2)) * text, m.group(3)), css)
+    return css
+
+
+def _build_css(mode, appearance, accent):
     p, m = colors(mode, appearance)
     # In the see-through material a soft shadow keeps text readable on any wallpaper.
     if mode == "glass":
@@ -98,6 +108,12 @@ window.glassdeck, window.glassdeck-indicator { background: transparent; }
 .glassdeck .conn-row .subtitle { font-size: 8.5pt; }
 .glassdeck .conn-row button { padding: 0 2px; }
 .glassdeck .small-tile { padding: 10px 4px; }
+.glassdeck .tile.action-tile { padding: 4px 0; }
+/* tiles are custom-painted: keep every theme state (focus, pressed...) from adding its own box */
+.glassdeck button.tile, .glassdeck button.tile:hover, .glassdeck button.tile:active,
+.glassdeck button.tile:focus, .glassdeck button.tile:checked, .glassdeck button.tile:backdrop {
+    background-image: none; box-shadow: none; outline-style: none; text-shadow: none;
+}
 /* language picker (a combo box) */
 .glassdeck combobox button {
     background-image: none; background-color: alpha(%(fg)s, 0.08); border: none; box-shadow: none;
@@ -172,6 +188,14 @@ window.glassdeck, window.glassdeck-indicator { background: transparent; }
     min-height: 20px; min-width: 36px; box-shadow: none;
 }
 .glassdeck switch image { color: transparent; -gtk-icon-shadow: none; }
+/* clean switches whatever the GTK theme draws on them (tick marks, I/O labels, gradients) */
+.glassdeck switch, .glassdeck switch:checked, .glassdeck switch:hover, .glassdeck switch:active,
+.glassdeck switch:focus, .glassdeck switch:disabled { background-image: none; outline-style: none; }
+.glassdeck switch label, .glassdeck switch:checked label { opacity: 0; font-size: 0; min-width: 0; min-height: 0; margin: 0; padding: 0; }
+.glassdeck switch slider, .glassdeck switch:checked slider, .glassdeck switch:hover slider,
+.glassdeck switch:active slider, .glassdeck switch:focus slider, .glassdeck switch:disabled slider {
+    background-image: none; -gtk-icon-source: none; border-image: none; outline-style: none;
+}
 .glassdeck switch:checked { background-color: %(accent)s; }
 .glassdeck label.accent { color: %(accent)s; font-weight: bold; }
 .glassdeck label.signature {

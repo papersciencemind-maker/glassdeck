@@ -146,6 +146,20 @@ def conflict(accel, action):
     return None
 
 
+def foreign():
+    """[(accelerator, command)] of the user's own custom shortcuts that are not
+    GlassDeck's (Flameshot, a script...)."""
+    out = []
+    if not available():
+        return out
+    for ident in _ids():
+        e = _entry(ident)
+        cmd = e.get_string("command")
+        if _action_of(cmd) is None and cmd.strip():
+            out += [(a, cmd) for a in e.get_strv("binding") if a]
+    return out
+
+
 def _publish(ids):
     """Write custom-list so that Cinnamon reloads it: the list has to change,
     which its own settings window does by adding or removing "__dummy__"."""

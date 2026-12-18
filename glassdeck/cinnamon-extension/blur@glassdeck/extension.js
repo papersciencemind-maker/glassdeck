@@ -45,8 +45,7 @@ function panelActor() {
     return null;
 }
 
-// Cuts the blurred copy to the panel's squircle (same shape as GlassDeck's) and
-// boosts its colours a little, like macOS "vibrancy".
+// Cuts the blurred copy to the panel's squircle (same shape as GlassDeck's).
 function maskShader(w, h) {
     let ins = settings.inset, s = settings.radius * 1.5;
     let hx = (w / 2 - ins).toFixed(2), hy = (h / 2 - ins).toFixed(2);
@@ -58,25 +57,32 @@ function maskShader(w, h) {
         "  float d = pow(pow(q.x, 3.0) + pow(q.y, 3.0), 1.0 / 3.0);\n" +
         `  float inside = min(min(${hx} - p.x, ${hy} - p.y) + 0.5, 1.0);\n` +
         `  float cov = clamp(min(inside, (1.0 - d) * ${s.toFixed(2)} + 0.5), 0.0, 1.0);\n` +
-        "  float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));\n" +
-        "  vec3 v = clamp(mix(vec3(l), c.rgb, 1.5), 0.0, c.a);\n" +
-        "  cogl_color_out = vec4(v, c.a) * cov * cogl_color_in;\n" +
+        "  cogl_color_out = c * cov;\n" +
         "}\n";
 }
 
 function ensure(actor) {
-    let g = actor.get_parent();
     let w = Math.round(actor.width), h = Math.round(actor.height);
     if (!box) {
         box = new Clutter.Actor({ name: "glassdeck-blur", clip_to_allocation: true, reactive: false });
         inner = new Clutter.Actor();
         box.add_child(inner);
-        box.__key = "";
+        // if the box is ever destroyed under us: forget everything, start fresh
+        box.connect("destroy", () => {
+            box = inner = null;
+            clones.clear();
+            maskKey = "";
+        });
     }
-    if (box.get_parent() !== g || box.get_next_sibling() !== actor) {
+    // Not inside the window group: Muffin's get_window_actors() hands back every
+    // child of it and other code (Cinnamon itself, other extensions) assumes each
+    // is a window, so an odd actor there broke hot corners and auto-hide panels.
+    // The stage level, just below the group the panel's window is in, is clean.
+    let g = actor.get_parent();
+    if (box.get_parent() !== global.stage || box.get_next_sibling() !== g) {
         if (box.get_parent())
             box.get_parent().remove_child(box);
-        g.insert_child_below(box, actor);
+        global.stage.insert_child_below(box, g);
     }
     let key = w + "x" + h + ":" + settings.inset + ":" + settings.radius + ":" + settings.blur;
     if (key !== maskKey) {
@@ -133,13 +139,13 @@ function sync() {
 }
 
 function teardown() {
-    for (let [src, cl] of clones) cl.destroy();
     clones.clear();
     if (box) {
-        if (box.get_parent()) box.get_parent().remove_child(box);
-        box.destroy();
+        let b = box;
+        box = inner = null;      // the destroy handler resets the rest
+        if (b.get_parent()) b.get_parent().remove_child(b);
+        b.destroy();
     }
-    box = inner = null;
     maskKey = "";
 }
 

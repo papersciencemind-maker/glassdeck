@@ -48,6 +48,8 @@ DEFAULTS = {
     "modules": list(SECTIONS),   # order of the movable modules
     "hidden": [],                # section / item ids that are switched off
     "slider_style": "thick",     # thick (macOS-like) or thin
+    "text_scale": 100,           # panel text size in percent
+    "text_follow_system": True,  # also grow / shrink with the system text-scaling factor
     "language": "auto",          # auto = the system language, or en / vi / zh / ja / ko
     "check_updates": True,       # ask GitHub once a day for a newer release
     "config_version": 2,
@@ -91,6 +93,11 @@ class Config:
             d["mode"] = "glass"
         if d.get("language") not in CODES:
             d["language"] = DEFAULTS["language"]
+        try:
+            d["text_scale"] = max(70, min(150, int(d.get("text_scale", 100))))
+        except (TypeError, ValueError):
+            d["text_scale"] = 100
+        d["text_follow_system"] = bool(d.get("text_follow_system", True))
         if d.get("slider_style") not in SLIDER_STYLES:
             d["slider_style"] = DEFAULTS["slider_style"]
         if d["mode"] not in MODES:
