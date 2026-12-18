@@ -3,8 +3,11 @@
 # Panel tint per material.  ("transparent" is shelved, kept for experimental use.)  (r, g, b, a) in 0..1, drawn with cairo.
 PALETTE = {
     "dark": {
-        "transparent": {"tint": (0.10, 0.10, 0.11, 0.16), "tile": "rgba(255,255,255,0.13)",
-                        "tile_hover": "rgba(255,255,255,0.20)", "border": (1, 1, 1, 0.22)},
+        "glass":       {"tint": (0.10, 0.10, 0.11, 0.16), "tile": "rgba(60,60,64,0.50)",
+                        "tile_hover": "rgba(78,78,82,0.60)", "border": (1, 1, 1, 0.22)},
+        # no panel background at all: only the tiles stay (opaque, like matte)
+        "clear":       {"tint": (0, 0, 0, 0), "tile": "#3a3a3c",
+                        "tile_hover": "#444446", "border": (0, 0, 0, 0)},
         "matte":       {"tint": (0.157, 0.157, 0.165, 1.0), "tile": "#3a3a3c",
                         "tile_hover": "#444446", "border": (1, 1, 1, 0.10)},
         "fg": "#f5f5f7", "fg_dim": "rgba(245,245,247,0.60)",
@@ -13,8 +16,10 @@ PALETTE = {
         "sep": "rgba(255,255,255,0.10)",
     },
     "light": {
-        "transparent": {"tint": (1, 1, 1, 0.20), "tile": "rgba(255,255,255,0.38)",
-                        "tile_hover": "rgba(255,255,255,0.52)", "border": (1, 1, 1, 0.55)},
+        "glass":       {"tint": (1, 1, 1, 0.18), "tile": "rgba(255,255,255,0.66)",
+                        "tile_hover": "rgba(255,255,255,0.78)", "border": (1, 1, 1, 0.55)},
+        "clear":       {"tint": (0, 0, 0, 0), "tile": "#ffffff",
+                        "tile_hover": "#f4f4f6", "border": (0, 0, 0, 0)},
         "matte":       {"tint": (0.925, 0.925, 0.93, 1.0), "tile": "#ffffff",
                         "tile_hover": "#f4f4f6", "border": (0, 0, 0, 0.10)},
         "fg": "#1d1d1f", "fg_dim": "rgba(29,29,31,0.58)",
@@ -30,36 +35,68 @@ def colors(mode, appearance):
     return p, p[mode]
 
 
+def _font_family():
+    """The system UI font first (so MacMint's Fonts page applies here too), then the old fallbacks."""
+    fam = ""
+    try:
+        import gi
+        gi.require_version("Gtk", "3.0")
+        from gi.repository import Gtk, Pango
+        name = Gtk.Settings.get_default().props.gtk_font_name or ""
+        fam = Pango.FontDescription.from_string(name).get_family() or ""
+    except Exception:
+        pass
+    fam = fam.split(",")[0].strip().replace('"', "")
+    lead = ['"%s"' % fam] if fam and fam.lower() not in ("sans", "sans-serif") else []
+    return ", ".join(lead + ['"SF Pro Text"', '"Inter"', '"Ubuntu"', "sans-serif"])
+
+
 def build_css(mode, appearance, accent):
     p, m = colors(mode, appearance)
     # In the see-through material a soft shadow keeps text readable on any wallpaper.
-    if mode == "transparent":
-        shadow = ("0 1px 2px rgba(0,0,0,0.55)" if appearance == "dark"
+    if mode == "glass":
+        shadow = ("0 1px 2px rgba(0,0,0,0.45)" if appearance == "dark"
                   else "0 1px 2px rgba(255,255,255,0.75)")
         text_shadow = "text-shadow: %s; -gtk-icon-shadow: %s;" % (shadow, shadow)
     else:
         text_shadow = "text-shadow: none; -gtk-icon-shadow: none;"
     slider_track = p["track"]
-    if mode == "matte":
+    if mode in ("matte", "clear"):
         slider_track = "rgba(255,255,255,0.10)" if appearance == "dark" else "#e1e1e6"
     # white tiles: a white slider fill would vanish, so light mode fills with the accent
     fill = accent if p["fill"] == "accent" else p["fill"]
+    # Clear: text sitting straight on the desktop (no tile behind it) is black
+    # with a white halo, so it reads on any wallpaper
+    halo = "0 0 1px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff, 0 0 6px #fff, 0 0 10px rgba(255,255,255,0.95)"
+    clear_extra = """
+.glassdeck .bare label, .glassdeck .bare image, .glassdeck label.bare {
+    color: #000000; text-shadow: %s; -gtk-icon-shadow: %s; font-weight: 600; opacity: 1;
+}
+""" % (halo, halo) if mode == "clear" else ""
+    if mode == "glass":     # text straight on the glass (footer): full strength, not dimmed
+        clear_extra = ".glassdeck .bare label { color: %s; font-weight: 500; }\n" % p["fg"]
     light_extra = """
 .glassdeck scale slider { box-shadow: 0 0 0 0.5px rgba(0,0,0,0.22), 0 1px 4px rgba(0,0,0,0.38); }
 """ if appearance == "light" else ""
 
     return """
 window.glassdeck, window.glassdeck-indicator { background: transparent; }
-.glassdeck * { color: %(fg)s; font-family: "SF Pro Text", "Inter", "Ubuntu", sans-serif; %(ts)s }
-.glassdeck label { font-size: 10pt; }
-.glassdeck .title { font-weight: 600; font-size: 10pt; }
-.glassdeck .subtitle { color: %(dim)s; font-size: 8.5pt; }
-.glassdeck .small-caption { font-size: 8.5pt; font-weight: 600; }
-.glassdeck .heading { font-weight: 700; font-size: 11.5pt; }
-.glassdeck .section { color: %(dim)s; font-weight: 600; font-size: 8.5pt; }
+.glassdeck * { color: %(fg)s; font-family: %(ff)s; %(ts)s }
+.glassdeck label { font-size: 11pt; }
+.glassdeck .title { font-weight: 600; font-size: 11pt; }
+.glassdeck .subtitle { color: %(dim)s; font-size: 9.5pt; }
+.glassdeck .small-caption { font-size: 9.5pt; font-weight: 600; }
+.glassdeck .heading { font-weight: 700; font-size: 12.5pt; }
+.glassdeck .section { color: %(dim)s; font-weight: 600; font-size: 9.5pt; }
 
 /* tiles are painted by widgets._draw_tile (a squircle, which CSS cannot do):
    the colours below stay transparent, the sizes still come from here */
+/* footer (battery, Edit GlassDeck...): same size as the connectivity names */
+.glassdeck .bare label.subtitle { font-size: 9.5pt; font-weight: 600; }
+/* the narrow connectivity tile keeps a slightly smaller size so names fit */
+.glassdeck .conn-row .title { font-size: 9.5pt; }
+.glassdeck .conn-row .subtitle { font-size: 8.5pt; }
+.glassdeck .conn-row button { padding: 0 2px; }
 .glassdeck .tile {
     background: none; background-color: transparent;
     border-radius: 16px; border: 1px solid transparent;
@@ -141,7 +178,7 @@ window.glassdeck, window.glassdeck-indicator { background: transparent; }
     background-color: alpha(%(fg)s, 0.08); border-radius: 9px; padding: 2px;
 }
 .glassdeck .segmented button { padding: 5px 8px; border-radius: 7px; }
-.glassdeck .segmented button label { font-size: 9pt; }
+.glassdeck .segmented button label { font-size: 10pt; }
 .glassdeck .segmented button:checked { background-color: %(accent)s; }
 .glassdeck .segmented button:checked label { color: #ffffff; font-weight: 600; }
 
@@ -160,11 +197,17 @@ window.glassdeck, window.glassdeck-indicator { background: transparent; }
 .glassdeck button.np-open:hover { background-color: alpha(%(fg)s, 0.08); }
 .glassdeck separator { background-color: %(sep)s; min-height: 1px; margin: 4px 0; }
 .glassdeck .art { border-radius: 8px; }
+
+/* thin sliders (Settings > Sliders): slim track, small knob */
+.glassdeck .thin scale trough { min-height: 6px; border-radius: 3px; padding: 0 9px; }
+.glassdeck .thin scale highlight { min-height: 6px; border-radius: 3px; margin: 0 -9px; }
+.glassdeck .thin .slider-icon, .glassdeck .thin.icon-on-track .slider-icon { color: %(fg)s; }
+.glassdeck .thin scale slider { min-width: 18px; min-height: 18px; margin: -6px 0; border-radius: 9px; }
 .glassdeck .accent-icon { color: %(accent)s; }
 .glassdeck .error { color: #ff453a; }
 """ % {
         "fg": p["fg"], "dim": p["fg_dim"], "tile": m["tile"], "tile_hover": m["tile_hover"],
         "accent": accent, "off_circle": p["off_circle"], "off_icon": p["off_icon"],
         "track": slider_track, "fill": fill, "fill_icon": p["fill_icon"],
-        "sep": p["sep"], "ts": text_shadow,
-    } + light_extra
+        "sep": p["sep"], "ts": text_shadow, "ff": _font_family(),
+    } + light_extra + clear_extra

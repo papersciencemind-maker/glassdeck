@@ -6,10 +6,11 @@ CONFIG_DIR = os.path.join(
     os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "glassdeck")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 
-# "transparent" is shelved until real blur-behind is possible (see experimental/).
-# Set GLASSDECK_EXPERIMENTAL=1 to bring it back for testing.
+# Materials. "glass" (blurred backdrop) and "clear" (no panel background, only
+# the tiles) are experimental and labelled so in Settings.
 EXPERIMENTAL = os.environ.get("GLASSDECK_EXPERIMENTAL") == "1"
-MODES = ("matte", "transparent") if EXPERIMENTAL else ("matte",)
+MODES = ("matte", "glass", "clear")
+SLIDER_STYLES = ("thick", "thin")
 APPEARANCES = ("auto", "dark", "light")
 TRIGGERS = ("dwell", "hotcorner", "off")
 
@@ -28,7 +29,7 @@ LABELS = {
 }
 
 DEFAULTS = {
-    # Visual material of the panel: matte (transparent is experimental)
+    # Visual material of the panel: matte (glass and clear are experimental)
     "mode": "matte",
     # auto follows the system colour scheme (org.x.apps.portal color-scheme)
     "appearance": "auto",
@@ -44,6 +45,7 @@ DEFAULTS = {
     "accent": "#0a84ff",         # macOS system blue
     "modules": list(SECTIONS),   # order of the movable modules
     "hidden": [],                # section / item ids that are switched off
+    "slider_style": "thick",     # thick (macOS-like) or thin
     "check_updates": True,       # ask GitHub once a day for a newer release
     "config_version": 2,
 }
@@ -82,6 +84,10 @@ class Config:
         d["modules"] = order + [m for m in SECTIONS if m not in order]
         d["hidden"] = [h for h in dict.fromkeys(d.get("hidden") or [])
                        if h in SECTIONS or h in ITEMS]
+        if d.get("mode") == "transparent":      # renamed
+            d["mode"] = "glass"
+        if d.get("slider_style") not in SLIDER_STYLES:
+            d["slider_style"] = DEFAULTS["slider_style"]
         if d["mode"] not in MODES:
             d["mode"] = DEFAULTS["mode"]
         if d["appearance"] not in APPEARANCES:

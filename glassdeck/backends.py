@@ -1661,6 +1661,66 @@ class ColorFilter:
 Grayscale = ColorFilter     # name used by GlassDeck 1.9
 
 
+class Blur:
+    """Live blur behind the panel (Glass material), done by the blur@glassdeck
+    Cinnamon extension. GlassDeck only writes ~/.config/glassdeck/blur and makes
+    sure the extension is installed and enabled."""
+    UUID = "blur@glassdeck"
+    SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cinnamon-extension", UUID)
+    DEST = os.path.join(GLib.get_user_data_dir(), "cinnamon", "extensions", UUID)
+    STATE = os.path.join(GLib.get_user_config_dir(), "glassdeck", "blur")
+    _ext = GSetting("org.cinnamon", "enabled-extensions")
+    available = _ext.available and os.path.isdir(SRC) and \
+        "cinnamon" in os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
+    _last = None
+
+    @classmethod
+    def _install(cls):
+        os.makedirs(cls.DEST, exist_ok=True)
+        changed = False
+        for name in os.listdir(cls.SRC):
+            src, dst = os.path.join(cls.SRC, name), os.path.join(cls.DEST, name)
+            with open(src, "rb") as f:
+                data = f.read()
+            try:
+                with open(dst, "rb") as f:
+                    if f.read() == data:
+                        continue
+            except OSError:
+                pass
+            with open(dst, "wb") as f:
+                f.write(data)
+            changed = True
+        return changed
+
+    @classmethod
+    def set(cls, on, inset=22, radius=18, passes=6):
+        """-> True if the blur is (being) provided."""
+        if not cls.available:
+            return False
+        text = "on=%d\ninset=%d\nradius=%d\nblur=%d\n" % (bool(on), inset, radius, passes)
+        if text == cls._last:
+            return bool(on)
+        cls._last = text
+        try:
+            changed = cls._install() if on else False
+            os.makedirs(os.path.dirname(cls.STATE), exist_ok=True)
+            tmp = cls.STATE + ".tmp"
+            with open(tmp, "w") as f:
+                f.write(text)
+            os.replace(tmp, cls.STATE)
+        except OSError:
+            return False
+        current = cls._ext.get() or []
+        if on and cls.UUID not in current:
+            cls._ext.set_strv(list(current) + [cls.UUID])
+        elif on and changed:        # new code after an upgrade: re-enter the list to reload
+            cls._ext.set_strv([u for u in current if u != cls.UUID])
+            GLib.timeout_add(800, lambda: (cls._ext.set_strv(
+                list(cls._ext.get() or []) + [cls.UUID]), False)[1])
+        return bool(on)
+
+
 class CinnamonHotCorner:
     """Cinnamon's own hot corners use org.cinnamon hotcorner-layout:
     ['action:enabled:delay', ...] for TL, TR, BL, BR."""

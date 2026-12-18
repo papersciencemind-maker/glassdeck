@@ -238,12 +238,15 @@ class Panel(Gtk.Window):
     def apply_style(self):
         ap, accent = self.appearance(), self.accent()
         pal, mat = style.colors(self.effective_mode(), ap)
-        w.set_theme(mat, pal["fg"], accent, ap == "dark")
+        w.set_theme(mat, pal["fg"], accent, ap == "dark", self.effective_mode() == "glass")
         css = style.build_css(self.effective_mode(), ap, accent)
         self.css.load_from_data(css.encode())
+        be.Blur.set(self.effective_mode() == "glass", MARGIN, RADIUS)
         self.queue_draw()
 
     def _config_changed(self, key, value):
+        if key == "slider_style":
+            self._apply_slider_style()
         if key in ("mode", "appearance", "accent"):
             self.apply_style()
         if key in ("mode", "appearance", "trigger", "dwell_seconds", "show_tray_icon"):
@@ -252,6 +255,13 @@ class Panel(Gtk.Window):
             self._apply_layout()
             if key == "modules":
                 GLib.idle_add(lambda: (self._fill_edit(), False)[1])
+
+    def _apply_slider_style(self):
+        thin = self.config["slider_style"] == "thin"
+        for t in (self.bright_tile, self.sound_tile, self.mic_tile):
+            t.set_thin(thin)
+        if hasattr(self, "seg_slider"):
+            self.seg_slider.set_value(self.config["slider_style"])
 
     # ============================================================= building
     def _build_main(self):
@@ -310,6 +320,7 @@ class Panel(Gtk.Window):
                                      self._mic_changed, on_icon=self._toggle_mic_mute,
                                      on_more=lambda: self.open_page("mic"))
         box.pack_start(self.mic_tile, False, False, 0)
+        self._apply_slider_style()
 
         # --- now playing
         self.np_tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -413,9 +424,10 @@ class Panel(Gtk.Window):
 
         # --- footer: battery + settings
         foot = Gtk.Box(spacing=6)
+        w.add_class(foot, "bare")       # no tile behind it (matters in the Clear material)
         foot.set_margin_start(4)
         foot.set_margin_end(2)
-        self.batt_icon = w.image(("battery-good-symbolic",), 14)
+        self.batt_icon = w.image(("battery-good-symbolic",), 16)
         self.batt_label = w.label("", "subtitle")
         self.batt_box = Gtk.Box(spacing=6)
         self.batt_box.pack_start(self.batt_icon, False, False, 0)
@@ -464,7 +476,7 @@ class Panel(Gtk.Window):
         self.update_bar.hide()
         box.pack_start(self.update_bar, False, False, 0)
 
-        self.signature = w.label("- I love you \u2764\ufe0f -", "signature", xalign=0.5)
+        self.signature = w.label("- I love you \u2764\ufe0f -", "signature bare", xalign=0.5)
         box.pack_start(self.signature, False, False, 0)
 
         self.sections = {"display": self.bright_tile, "sound": self.sound_tile,
@@ -1009,7 +1021,7 @@ class Panel(Gtk.Window):
         self.mode_note.set_line_wrap(True)
         self.mode_note.set_max_width_chars(40)
         if len(MODES) > 1:      # only Matte for now: no point showing a 1-way choice
-            section("Material")
+            section("Material (experimental)")
             page.pack_start(self.seg_mode, False, False, 0)
             page.pack_start(self.mode_note, False, False, 0)
 
@@ -1017,6 +1029,12 @@ class Panel(Gtk.Window):
         self.seg_ap = w.Segmented([("auto", "Auto"), ("light", "Light"), ("dark", "Dark")],
                                   cfg["appearance"], lambda v: cfg.set("appearance", v))
         page.pack_start(self.seg_ap, False, False, 0)
+
+        section("Sliders")
+        self.seg_slider = w.Segmented([("thick", "Thick"), ("thin", "Thin")],
+                                      cfg["slider_style"],
+                                      lambda v: cfg.set("slider_style", v))
+        page.pack_start(self.seg_slider, False, False, 0)
 
         section("Open with top-right corner")
         self.seg_trig = w.Segmented([("hotcorner", "Instant"), ("dwell", "Hold"),
@@ -1211,7 +1229,8 @@ class Panel(Gtk.Window):
         self.seg_ap.set_value(cfg["appearance"])
         self.seg_trig.set_value(cfg["trigger"])
         notes = {
-            "transparent": "Clear glass: the desktop shows straight through.",
+            "glass": "Frosted glass: the desktop and windows behind blur live.",
+            "clear": "No panel background: only the tiles float over the desktop.",
             "matte": "Solid, opaque surface – best legibility.",
         }
         text = notes.get(cfg["mode"], "")
@@ -1267,7 +1286,11 @@ class Panel(Gtk.Window):
             self.queue_draw()
             return False
         GLib.idle_add(do)
-        GLib.timeout_add(220, do)   # again after the stack's slide animation
+        # the stack interpolates its height while sliding: follow it so the window
+        # shrinks/grows with the page instead of jumping at the end
+        for ms in range(30, 260, 30):
+            GLib.timeout_add(ms, do)
+        GLib.timeout_add(280, do)
 
     def _fill(self, page, rows, status=None):
         for c in page.list.get_children():
@@ -2268,10 +2291,12 @@ class Panel(Gtk.Window):
         mode = self.effective_mode()
         pal, mat = style.colors(mode, self.appearance())
 
+        if mode == "clear":
+            return False            # nothing behind the tiles: the desktop shows through
         if self.composited:
             # soft drop shadow
             for i in range(MARGIN, 0, -2):
-                a = 0.018 * (1 - i / MARGIN) ** 1.5 * (2.2 if mode != "transparent" else 1.2)
+                a = 0.018 * (1 - i / MARGIN) ** 1.5 * (2.2 if mode == "matte" else 1.2)
                 rounded_rect(cr, x - i * 0.6, y - i * 0.35 + 6, wd + i * 1.2, ht + i * 0.9,
                              RADIUS + i * 0.6)
                 cr.set_source_rgba(0, 0, 0, a)
@@ -2282,7 +2307,7 @@ class Panel(Gtk.Window):
         cr.clip()
         cr.set_source_rgba(*mat["tint"])
         cr.paint()
-        if mode != "matte":
+        if mode == "glass":
             # glossy light falloff from the top, like macOS materials
             grad = cairo.LinearGradient(0, y, 0, y + ht)
             grad.add_color_stop_rgba(0, 1, 1, 1, 0.07)
@@ -2290,6 +2315,30 @@ class Panel(Gtk.Window):
             cr.set_source(grad)
             cr.paint()
         cr.restore()
+
+        if mode == "glass":
+            # liquid-glass rim: light catches the top-left and bottom-right edges
+            dark = self.appearance() == "dark"
+            hi, lo = (0.80, 0.10) if dark else (0.95, 0.30)
+            rounded_rect(cr, x + 0.75, y + 0.75, wd - 1.5, ht - 1.5, RADIUS - 0.75)
+            rim = cairo.LinearGradient(x, y, x + wd, y + ht)
+            rim.add_color_stop_rgba(0.0, 1, 1, 1, hi)
+            rim.add_color_stop_rgba(0.28, 1, 1, 1, lo)
+            rim.add_color_stop_rgba(0.72, 1, 1, 1, lo)
+            rim.add_color_stop_rgba(1.0, 1, 1, 1, hi * 0.75)
+            cr.set_source(rim)
+            cr.set_line_width(1.5)
+            cr.stroke()
+            # soft inner glow just inside the rim
+            rounded_rect(cr, x + 2.5, y + 2.5, wd - 5, ht - 5, RADIUS - 2.5)
+            cr.set_source_rgba(1, 1, 1, 0.07)
+            cr.set_line_width(2.5)
+            cr.stroke()
+            rounded_rect(cr, x - 0.5, y - 0.5, wd + 1, ht + 1, RADIUS + 0.5)
+            cr.set_source_rgba(0, 0, 0, 0.18 if dark else 0.08)
+            cr.set_line_width(1)
+            cr.stroke()
+            return False
 
         # hairline borders: dark outside, light inside
         rounded_rect(cr, x - 0.5, y - 0.5, wd + 1, ht + 1, RADIUS + 0.5)

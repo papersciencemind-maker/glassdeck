@@ -36,7 +36,7 @@ def squircle(cr, x, y, wd, ht, r, n=3.0, k=1.5, steps=16):
 
 # colours the tiles are drawn with (set by the panel whenever the style changes)
 THEME = {"tile": (0.23, 0.23, 0.24, 1), "hover": (0.27, 0.27, 0.28, 1),
-         "fg": (1, 1, 1), "accent": (0.04, 0.52, 1, 1), "dark": True}
+         "fg": (1, 1, 1), "accent": (0.04, 0.52, 1, 1), "dark": True, "rim": None}
 
 
 def _rgba(text):
@@ -46,7 +46,8 @@ def _rgba(text):
     return (c.red, c.green, c.blue, c.alpha)
 
 
-def set_theme(material, fg, accent, dark):
+def set_theme(material, fg, accent, dark, glass=False):
+    THEME["rim"] = (1, 1, 1, 0.34 if dark else 0.85) if glass else None
     THEME.update(tile=_rgba(material["tile"]), hover=_rgba(material["tile_hover"]),
                  fg=_rgba(fg)[:3], accent=_rgba(accent), dark=dark)
 
@@ -73,7 +74,7 @@ def _draw_tile(widget, cr):
     cr.set_source_rgba(*col)
     cr.fill_preserve()
     fg = THEME["fg"]
-    cr.set_source_rgba(fg[0], fg[1], fg[2], 0.06)
+    cr.set_source_rgba(*(THEME["rim"] or (fg[0], fg[1], fg[2], 0.06)))
     cr.set_line_width(1)
     cr.stroke()
     return False
@@ -191,7 +192,8 @@ class ConnRow(Gtk.Box):
     """Wi-Fi / Bluetooth / Airplane row: [●] Title / subtitle   (click → detail)."""
 
     def __init__(self, icons, title, on_toggle, on_open=None):
-        super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        super().__init__(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        add_class(self, "conn-row")
         self.toggle = CircleToggle(icons, on_toggle)
         self.pack_start(self.toggle, False, False, 0)
         texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -249,13 +251,34 @@ class SliderTile(Gtk.Box):
         self.icon.set_margin_start(6)
         overlay.add_overlay(self.icon)
         overlay.set_overlay_pass_through(self.icon, True)
+        self._thin = False
         if on_icon:
             # a click on the icon area (left 26px) toggles e.g. mute
             self.scale.connect("button-press-event", self._press, on_icon)
-        self.pack_start(overlay, False, False, 0)
+            # thin sliders keep the icon beside the track: catch that click too
+            ev = Gtk.EventBox()
+            ev.set_visible_window(False)
+            ev.add(overlay)
+            ev.connect("button-press-event", self._press_beside, on_icon)
+            self.pack_start(ev, False, False, 0)
+        else:
+            self.pack_start(overlay, False, False, 0)
+
+    def set_thin(self, thin):
+        """Thin style: slim track with the icon beside it instead of inside."""
+        self._thin = bool(thin)
+        set_class(self, "thin", self._thin)
+        self.scale.set_margin_start(26 if thin else 0)
+        self.icon.set_margin_start(2 if thin else 6)
+
+    def _press_beside(self, widget, event, cb):
+        if self._thin and event.button == 1 and event.x < 24:
+            cb()
+            return True
+        return False
 
     def _press(self, widget, event, cb):
-        if event.button == 1 and event.x < 26:
+        if not self._thin and event.button == 1 and event.x < 26:
             cb()
             return True
         return False
@@ -346,8 +369,18 @@ class ActionTile(Gtk.Button):
             self.text = label(text, "subtitle", xalign=0.5)
             box.pack_start(self.text, False, False, 0)
         self.add(box)
-        self.set_size_request(-1, 58)
         self.connect("clicked", lambda *_: on_click(self))
+
+    # square: as tall as it is wide (never taller), so a row of them stays compact
+    def do_get_request_mode(self):
+        return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH
+
+    def do_get_preferred_height_for_width(self, width):
+        h = max(40, min(width, 52))
+        return h, h
+
+    def do_get_preferred_height(self):
+        return 40, 44
 
     def set_icon(self, names):
         self.img.set_from_icon_name(icon_name(*names), Gtk.IconSize.MENU)

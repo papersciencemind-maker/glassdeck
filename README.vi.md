@@ -14,7 +14,7 @@ Control Center kiểu macOS cho **Linux Mint (Cinnamon, X11)**. Viết bằng Py
 Tải file `.deb` ở [bản phát hành mới nhất](https://github.com/papersciencemind-maker/glassdeck/releases/latest) rồi cài:
 
 ```bash
-sudo apt install ./glassdeck_1.14.3_all.deb
+sudo apt install ./glassdeck_1.15.0_all.deb
 ```
 
 Sau đó đưa chuột vào góc trên bên phải màn hình, hoặc bấm icon GlassDeck trên panel.
@@ -45,7 +45,7 @@ Tóm tắt từ macOS Ventura/Sonoma/Sequoia:
 
 ## 2. Chế độ hiển thị
 
-Hiện chỉ có **Matte**: panel nền đặc, dễ đọc nhất. Có thể chọn giao diện **Sáng / Tối / Tự động**. Tự động theo theme GTK đang dùng: sáng hay tối đúng như theme, cùng màu nhấn của theme, và đổi ngay khi bạn đổi theme (màu nhấn do bạn tự chọn thì được giữ nguyên).
+**Chất liệu** (Settings, thử nghiệm): **Matte** là panel nền đặc, dễ đọc nhất. **Glass** làm mờ trực tiếp màn hình và cửa sổ phía sau panel (một extension Cinnamon nhỏ lo việc này, tự cài khi bạn chọn Glass) cùng viền kính sáng. **Clear** bỏ nền panel, chỉ còn các ô nổi trên màn hình; chữ không có ô bên dưới là chữ đen viền trắng. **Thanh kéo**: Thick (mặc định) hoặc Thin. Có thể chọn giao diện **Sáng / Tối / Tự động**. Tự động theo theme GTK đang dùng: sáng hay tối đúng như theme, cùng màu nhấn của theme, và đổi ngay khi bạn đổi theme (màu nhấn do bạn tự chọn thì được giữ nguyên).
 
 Chế độ **Transparent** đang tạm cất vì Cinnamon chưa làm được blur thời gian thực phía sau cửa sổ. Mã nguồn vẫn giữ, có thể bật lại bằng `GLASSDECK_EXPERIMENTAL=1`. Xem [experimental/README.vi.md](experimental/README.vi.md).
 
@@ -55,7 +55,7 @@ Cài từ file `.deb` của bản phát hành (cho toàn hệ thống): xem mụ
 
 ```bash
 ./packaging/build-deb.sh                      # tạo dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.14.3_all.deb
+sudo apt install ./dist/glassdeck_1.15.0_all.deb
 ```
 
 Gói cài vào `/usr/lib/glassdeck`, có lệnh `/usr/bin/glassdeck`, và tự mở khi đăng nhập qua `/etc/xdg/autostart`. Gỡ bằng `sudo apt remove glassdeck`. Nếu đang bật bộ lọc màu, hãy tắt trước (hoặc tắt *GlassDeck Color Filters* trong *System Settings › Extensions*), nếu không màn hình sẽ vẫn bị lọc màu.
