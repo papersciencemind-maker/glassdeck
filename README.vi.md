@@ -14,7 +14,7 @@ Control Center kiểu macOS cho **Linux Mint (Cinnamon, X11)**. Viết bằng Py
 Tải file `.deb` ở [bản phát hành mới nhất](https://github.com/papersciencemind-maker/glassdeck/releases/latest) rồi cài:
 
 ```bash
-sudo apt install ./glassdeck_1.17.0_all.deb
+sudo apt install ./glassdeck_1.17.1_all.deb
 ```
 
 Sau đó đưa chuột vào góc trên bên phải màn hình, hoặc bấm icon GlassDeck trên panel.
@@ -57,7 +57,7 @@ Cài từ file `.deb` của bản phát hành (cho toàn hệ thống): xem mụ
 
 ```bash
 ./packaging/build-deb.sh                      # tạo dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.17.0_all.deb
+sudo apt install ./dist/glassdeck_1.17.1_all.deb
 ```
 
 Gói cài vào `/usr/lib/glassdeck`, có lệnh `/usr/bin/glassdeck`, và tự mở khi đăng nhập qua `/etc/xdg/autostart`. Gỡ bằng `sudo apt remove glassdeck`. Nếu đang bật bộ lọc màu, hãy tắt trước (hoặc tắt *GlassDeck Color Filters* trong *System Settings › Extensions*), nếu không màn hình sẽ vẫn bị lọc màu.
@@ -114,7 +114,7 @@ Khi panel mở, mọi thứ cập nhật ngay theo sự kiện của hệ thốn
 
 Các lệnh tương ứng cũng chạy được trong terminal: `glassdeck --filter grayscale|deutan|protan|tritan`, `glassdeck --do dark|night|focus|awake`, `glassdeck --page display`.
 
-**Chụp màn hình có trình chỉnh sửa.** Bấm ô Chụp màn hình (hoặc chạy `glassdeck --snip`, hoặc dùng phím chụp vùng) là màn hình đóng băng ngay: kéo chọn một vùng rồi vẽ lên bằng thanh công cụ kính mờ: đường thẳng, mũi tên, hình chữ nhật, hộp đặc, elip, bút, bút dạ (kiểu **Cọ** hoặc **Hình khối**), chữ, số thứ tự và làm mờ ô vuông. Thẻ bên cạnh vùng chọn có 18 màu sẵn, bộ chọn màu đầy đủ, thanh **độ trong suốt** và **cỡ nét** (lăn chuột cũng đổi cỡ), công tắc **Lớp**, công tắc **Bo góc** (góc squircle cho ảnh lưu, sao chép và ghim; mặc định góc vuông) và danh sách lớp. Khi bật Lớp, mỗi hình giữ riêng: ẩn, xoá, chọn, đổi thứ tự trong danh sách, giữ **Ctrl và kéo** để di chuyển hình, hoặc dùng *Sửa hình đã vẽ* để đổi kiểu; tắt Lớp để vẽ phẳng như Flameshot. Enter để sao chép, Ctrl+S lưu vào Pictures, nút ghim để ảnh nổi trên màn hình, Ctrl+Z / Ctrl+Shift+Z hoàn tác và làm lại, Ctrl+A chọn cả màn hình, Space hoặc chuột phải ẩn các bảng, F1 bật/tắt hướng dẫn trên màn hình, Esc để huỷ. Thanh công cụ tự tránh khi bạn vẽ, và thẻ bên dính vào cạnh màn hình khi vùng chọn quá lớn. Bấm phải vào ô để chọn Toàn màn hình / Cửa sổ / Vùng chọn. Tắt trình chỉnh sửa trong Cài đặt › *Chụp vùng sẽ mở trình chỉnh sửa* để quay về chụp vùng thường.
+**Chụp màn hình có trình chỉnh sửa.** Bấm ô Chụp màn hình (hoặc chạy `glassdeck --snip`, hoặc đặt phím cho *Chụp màn hình có chỉnh sửa* trong Phím tắt; phím chụp của hệ thống vẫn như cũ) là màn hình đóng băng ngay: kéo chọn một vùng rồi vẽ lên bằng thanh công cụ kính mờ: đường thẳng, mũi tên, hình chữ nhật, hộp đặc, elip, bút, bút dạ (kiểu **Cọ** hoặc **Hình khối**), chữ, số thứ tự và làm mờ ô vuông. Thẻ bên cạnh vùng chọn có 18 màu sẵn, bộ chọn màu đầy đủ, thanh **độ trong suốt** và **cỡ nét** (lăn chuột cũng đổi cỡ), công tắc **Lớp**, công tắc **Bo góc** (góc squircle cho ảnh lưu, sao chép và ghim; mặc định góc vuông) và danh sách lớp. Khi bật Lớp, mỗi hình giữ riêng: ẩn, xoá, chọn, đổi thứ tự trong danh sách, giữ **Ctrl và kéo** để di chuyển hình, hoặc dùng *Sửa hình đã vẽ* để đổi kiểu; tắt Lớp để vẽ phẳng như Flameshot. Enter để sao chép, Ctrl+S lưu vào Pictures, nút ghim để ảnh nổi trên màn hình, Ctrl+Z / Ctrl+Shift+Z hoàn tác và làm lại, Ctrl+A chọn cả màn hình, Space hoặc chuột phải ẩn các bảng, F1 bật/tắt hướng dẫn trên màn hình, Esc để huỷ. Thanh công cụ tự tránh khi bạn vẽ, và thẻ bên dính vào cạnh màn hình khi vùng chọn quá lớn. Bấm phải vào ô để chọn Toàn màn hình / Cửa sổ / Vùng chọn. Tắt trình chỉnh sửa trong Cài đặt › *Chụp vùng sẽ mở trình chỉnh sửa* để quay về chụp vùng thường.
 
 ### Color Filters
 

@@ -857,6 +857,8 @@ class Panel(Gtk.Window):
             self.open_page("display")
         elif action == "filter":
             self._toggle_gray()
+        elif action == "snip":
+            self.snip(keep_panel=True)
         elif action in ("dark", "night", "focus", "awake"):
             self.do_action(action)
         else:
@@ -2400,8 +2402,8 @@ class Panel(Gtk.Window):
         if clip:
             path = os.path.join(GLib.get_user_runtime_dir() or GLib.get_tmp_dir(),
                                 "glassdeck-shot-%d.png" % os.getpid())
-        if kind == "area" and self.config["snip_editor"]:
-            return self.snip(keep_panel=True)
+        # these are the system's screenshot keys: they behave as with the panel
+        # closed (the editor has its own shortcut)
         if kind == "area":
             self._ungrab()          # the selection needs the mouse
 
