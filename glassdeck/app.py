@@ -9,6 +9,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
+from .i18n import tr
 from . import __version__
 from .config import EXPERIMENTAL, Config, MODES, TRIGGERS
 from . import backends as be
@@ -267,17 +268,17 @@ class GlassDeckApp(Gtk.Application):
         self.panel.sync_update()
         notify = lambda title, body: spawn(["notify-send", "-a", "GlassDeck", "-i", "glassdeck",
                                             title, body])
-        notify("Updating GlassDeck", "Downloading %s…" % info["version"])
+        notify(tr("Updating GlassDeck"), tr("Downloading %s…") % info["version"])
 
         def done(res):
             self.update_installing = False
-            ok, msg = (False, "Update failed.") if isinstance(res, Exception) else res
+            ok, msg = (False, tr("Update failed.")) if isinstance(res, Exception) else res
             if ok:
                 self.update_info = None
-                notify("GlassDeck updated", msg + " Restarting…")
+                notify(tr("GlassDeck updated"), msg + tr(" Restarting…"))
                 self._check_upgrade()       # restart into the new version now
             else:
-                notify("GlassDeck update", msg)
+                notify(tr("GlassDeck update"), msg)
             self.panel.sync_update()
         in_thread(Updates.install, done, info, __version__)
 
@@ -317,6 +318,18 @@ class GlassDeckApp(Gtk.Application):
         except OSError:
             pass
         return None
+
+    def restart(self):
+        """Start GlassDeck again in this same process (used after a language change)."""
+        launcher = os.path.abspath(sys.argv[0])
+        try:
+            self.config.save()
+            sys.stdout.flush()
+            sys.stderr.flush()
+            os.execv(sys.executable, [sys.executable, launcher, "--page", "settings"])
+        except OSError:
+            pass
+        return False
 
     def _maybe_restart(self):
         self._upgrade_id = 0
@@ -417,13 +430,13 @@ class GlassDeckApp(Gtk.Application):
                                      "preferences-system-symbolic")
                          if theme.has_icon(n)), "preferences-system")
             self.tray.set_icon_name(icon)
-            self.tray.set_tooltip_text("GlassDeck – Control Center")
+            self.tray.set_tooltip_text(tr("GlassDeck – Control Center"))
             self.tray.connect("activate", lambda *a: self.panel.toggle())
             menu = Gtk.Menu()
-            for text, cb in (("Open GlassDeck", lambda *a: self.panel.show_panel()),
-                             ("Settings…", lambda *a: (self.panel.show_panel(),
+            for text, cb in ((tr("Open GlassDeck"), lambda *a: self.panel.show_panel()),
+                             (tr("Settings…"), lambda *a: (self.panel.show_panel(),
                                                        self.panel.open_page("settings"))),
-                             ("Quit", lambda *a: self.quit())):
+                             (tr("Quit"), lambda *a: self.quit())):
                 item = Gtk.MenuItem(label=text)
                 item.connect("activate", cb)
                 menu.append(item)

@@ -97,6 +97,15 @@ window.glassdeck, window.glassdeck-indicator { background: transparent; }
 .glassdeck .conn-row .title { font-size: 9.5pt; }
 .glassdeck .conn-row .subtitle { font-size: 8.5pt; }
 .glassdeck .conn-row button { padding: 0 2px; }
+.glassdeck .small-tile { padding: 10px 4px; }
+/* language picker (a combo box) */
+.glassdeck combobox button {
+    background-image: none; background-color: alpha(%(fg)s, 0.08); border: none; box-shadow: none;
+    border-radius: 9px; padding: 4px 10px; min-height: 0;
+}
+.glassdeck combobox button:hover { background-color: alpha(%(fg)s, 0.14); }
+.glassdeck combobox button, .glassdeck combobox button * { font-size: 10pt; }
+.glassdeck combobox arrow { min-width: 0; background: none; border: none; box-shadow: none; }
 .glassdeck .tile {
     background: none; background-color: transparent;
     border-radius: 16px; border: 1px solid transparent;

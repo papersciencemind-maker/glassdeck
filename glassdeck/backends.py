@@ -15,6 +15,7 @@ import gi
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
 
+from .i18n import tr
 from .bridge import BUS_TO_BROWSERS
 
 
@@ -416,7 +417,7 @@ class Bluetooth:
         PIN / passkey prompts are shown by the system agent (blueman)."""
         bus = Bluetooth._system()
         if bus is None or not path:
-            return False, "Bluetooth is unavailable."
+            return False, tr("Bluetooth is unavailable.")
 
         def call(iface, method, args=None, timeout=10000):
             bus.call_sync(Bluetooth._BLUEZ, path, iface, method, args, None,
@@ -436,22 +437,22 @@ class Bluetooth:
             call("org.bluez.Device1", "Connect", timeout=20000)
         except GLib.Error as e:
             # paired is what matters; some devices (phones) don't take connections
-            return True, "Paired. " + Bluetooth._why(e)
+            return True, tr("Paired. ") + Bluetooth._why(e)
         return True, ""
 
     @staticmethod
     def _why(err):
         msg = str(err)
-        for key, text in (("AuthenticationCanceled", "Pairing was cancelled."),
-                          ("AuthenticationFailed", "Wrong PIN or the device refused."),
-                          ("AuthenticationTimeout", "The device didn't answer in time."),
-                          ("AuthenticationRejected", "The device refused to pair."),
-                          ("ConnectionAttemptFailed", "Couldn't reach the device."),
-                          ("Timeout", "The device didn't answer in time."),
-                          ("InProgress", "Already in progress.")):
+        for key, text in (("AuthenticationCanceled", tr("Pairing was cancelled.")),
+                          ("AuthenticationFailed", tr("Wrong PIN or the device refused.")),
+                          ("AuthenticationTimeout", tr("The device didn't answer in time.")),
+                          ("AuthenticationRejected", tr("The device refused to pair.")),
+                          ("ConnectionAttemptFailed", tr("Couldn't reach the device.")),
+                          ("Timeout", tr("The device didn't answer in time.")),
+                          ("InProgress", tr("Already in progress."))):
             if key in msg:
                 return text
-        return "Couldn't pair with the device."
+        return tr("Couldn't pair with the device.")
 
     @staticmethod
     def set_connected(mac, connect):
@@ -1282,10 +1283,10 @@ class Displays:
     NAME = "org.cinnamon.Muffin.DisplayConfig"
     PATH = "/org/cinnamon/Muffin/DisplayConfig"
     MODES = (
-        ("builtin", "Laptop Screen Only", "Turn the other screens off"),
-        ("mirror", "Duplicate", "Show the same picture on every screen"),
-        ("extend", "Extend", "Spread the desktop across the screens"),
-        ("external", "Second Screen Only", "Turn the laptop screen off"),
+        ("builtin", tr("Laptop Screen Only"), tr("Turn the other screens off")),
+        ("mirror", tr("Duplicate"), tr("Show the same picture on every screen")),
+        ("extend", tr("Extend"), tr("Spread the desktop across the screens")),
+        ("external", tr("Second Screen Only"), tr("Turn the laptop screen off")),
     )
 
     @classmethod
@@ -1403,11 +1404,11 @@ class Displays:
         """Switch to mode. Returns None when done, else a short reason."""
         state = cls.state()
         if not state:
-            return "Display settings are not available."
+            return tr("Display settings are not available.")
         plans = cls.plans(state, mode)
         if not plans:
-            return ("Connect a second screen first." if len(cls.screens(state)) < 2
-                    else "These screens have no size in common.")
+            return (tr("Connect a second screen first.") if len(cls.screens(state)) < 2
+                    else tr("These screens have no size in common."))
         props = {}
         if "layout-mode" in state[3] and state[3].get("supports-changing-layout-mode"):
             props["layout-mode"] = GLib.Variant("u", state[3]["layout-mode"])
@@ -1424,8 +1425,8 @@ class Displays:
                     "(uua(iiduba(ssa{sv}))a{sv})", (state[0], 2, lms, props)))
                 return None
             except GLib.Error as e:
-                return e.message.split(":")[-1].strip() or "Couldn't change the displays."
-        return (err or "").split(":")[-1].strip() or "Couldn't change the displays."
+                return e.message.split(":")[-1].strip() or tr("Couldn't change the displays.")
+        return (err or "").split(":")[-1].strip() or tr("Couldn't change the displays.")
 
     @classmethod
     def watch(cls, callback):
@@ -1506,10 +1507,10 @@ class ColorFilter:
 
     # (mode, title, subtitle)
     MODES = (
-        ("grayscale", "Grayscale", "Black and white"),
-        ("deutan", "Red–Green", "Deuteranomaly · most common"),
-        ("protan", "Red–Green", "Protanomaly · red weak"),
-        ("tritan", "Blue–Yellow", "Tritanomaly · blue weak"),
+        ("grayscale", tr("Grayscale"), tr("Black and white")),
+        ("deutan", tr("Red–Green"), tr("Deuteranomaly · most common")),
+        ("protan", tr("Red–Green"), tr("Protanomaly · red weak")),
+        ("tritan", tr("Blue–Yellow"), tr("Tritanomaly · blue weak")),
     )
     _LUMA = (0.2126, 0.7152, 0.0722)
     _SIM = {   # Machado 2009, severity 1.0
@@ -1865,7 +1866,7 @@ class Updates:
         import urllib.request
         url = info.get("deb")
         if not url:
-            return False, "This release has no .deb file."
+            return False, tr("This release has no .deb file.")
         folder = os.path.dirname(cls.STATE)
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, "glassdeck_%s_all.deb" % info["version"])
@@ -1874,11 +1875,11 @@ class Updates:
             with urllib.request.urlopen(req, timeout=60) as resp:
                 data = resp.read(32 * 1024 * 1024 + 1)
         except Exception:
-            return False, "Couldn't download the update."
+            return False, tr("Couldn't download the update.")
         if len(data) > 32 * 1024 * 1024:
-            return False, "The download is unexpectedly large."
+            return False, tr("The download is unexpectedly large.")
         if info.get("sha256") and hashlib.sha256(data).hexdigest() != info["sha256"]:
-            return False, "The download is damaged (checksum mismatch)."
+            return False, tr("The download is damaged (checksum mismatch).")
         with open(path, "wb") as f:
             f.write(data)
         # make sure it really is GlassDeck, and the version we expect
@@ -1887,20 +1888,20 @@ class Updates:
         if rc != 0 or fields.get("Package") != "glassdeck" or \
                 fields.get("Version") != info["version"]:
             os.remove(path)
-            return False, "The download isn't a GlassDeck %s package." % info["version"]
+            return False, tr("The download isn't a GlassDeck %s package.") % info["version"]
         if not have("pkexec"):
-            return False, "pkexec is missing: install %s by hand." % path
+            return False, tr("pkexec is missing: install %s by hand.") % path
         try:
             r = subprocess.run(["pkexec", "apt-get", "install", "-y", path],
                                capture_output=True, text=True, timeout=600)
             if r.returncode in (126, 127):
-                return False, "Update cancelled."
+                return False, tr("Update cancelled.")
             if r.returncode != 0:
                 last = (r.stderr or r.stdout or "").strip().splitlines()
-                return False, "Install failed: " + (last[-1][:120] if last else "unknown error")
-            return True, "GlassDeck %s installed." % info["version"]
+                return False, tr("Install failed: ") + (last[-1][:120] if last else tr("unknown error"))
+            return True, tr("GlassDeck %s installed.") % info["version"]
         except (OSError, subprocess.SubprocessError):
-            return False, "Couldn't start the installer."
+            return False, tr("Couldn't start the installer.")
         finally:
             try:
                 os.remove(path)

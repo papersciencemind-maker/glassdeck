@@ -9,6 +9,8 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk
 
+from .i18n import tr
+
 BASE = "org.cinnamon.desktop.keybindings"
 CUSTOM = BASE + ".custom-keybinding"
 PATH = "/org/cinnamon/desktop/keybindings/custom-keybindings/"
@@ -18,17 +20,17 @@ OTHERS = (BASE, BASE + ".wm", BASE + ".media-keys", "org.cinnamon.muffin.keybind
 
 # (id, group, title, glassdeck arguments, suggested shortcut)
 ACTIONS = (
-    ("panel", "GlassDeck", "Open / close the panel", "--toggle", "<Super><Shift>a"),
-    ("displays", "GlassDeck", "Displays (projector…)", "--page display", "<Super><Shift>p"),
-    ("filter", "Screen colors", "Color filter on / off", "--grayscale", "<Super><Alt>c"),
-    ("grayscale", "Screen colors", "Grayscale", "--filter grayscale", "<Super><Alt>g"),
-    ("deutan", "Screen colors", "Red–Green (deuteranomaly)", "--filter deutan", "<Super><Alt>d"),
-    ("protan", "Screen colors", "Red–Green (protanomaly)", "--filter protan", "<Super><Alt>r"),
-    ("tritan", "Screen colors", "Blue–Yellow (tritanomaly)", "--filter tritan", "<Super><Alt>b"),
-    ("night", "Screen colors", "Night Light", "--do night", "<Super><Alt>n"),
-    ("dark", "Screen colors", "Dark Mode", "--do dark", "<Super><Alt>m"),
-    ("focus", "System", "Focus (do not disturb)", "--do focus", "<Super><Alt>f"),
-    ("awake", "System", "Keep Awake", "--do awake", "<Super><Alt>k"),
+    ("panel", "GlassDeck", tr("Open / close the panel"), "--toggle", "<Super><Shift>a"),
+    ("displays", "GlassDeck", tr("Displays (projector…)"), "--page display", "<Super><Shift>p"),
+    ("filter", tr("Screen colors"), tr("Color filter on / off"), "--grayscale", "<Super><Alt>c"),
+    ("grayscale", tr("Screen colors"), tr("Grayscale"), "--filter grayscale", "<Super><Alt>g"),
+    ("deutan", tr("Screen colors"), tr("Red–Green (deuteranomaly)"), "--filter deutan", "<Super><Alt>d"),
+    ("protan", tr("Screen colors"), tr("Red–Green (protanomaly)"), "--filter protan", "<Super><Alt>r"),
+    ("tritan", tr("Screen colors"), tr("Blue–Yellow (tritanomaly)"), "--filter tritan", "<Super><Alt>b"),
+    ("night", tr("Screen colors"), tr("Night Light"), "--do night", "<Super><Alt>n"),
+    ("dark", tr("Screen colors"), tr("Dark Mode"), "--do dark", "<Super><Alt>m"),
+    ("focus", tr("System"), tr("Focus (do not disturb)"), "--do focus", "<Super><Alt>f"),
+    ("awake", tr("System"), tr("Keep Awake"), "--do awake", "<Super><Alt>k"),
 )
 
 MODS = (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK |
@@ -62,7 +64,7 @@ def key_of(event):
 def label(accel):
     p = parse(accel)
     if not p:
-        return "Not set"
+        return tr("Not set")
     return Gtk.accelerator_get_label(p[0], Gdk.ModifierType(p[1]))
 
 
@@ -140,7 +142,7 @@ def conflict(accel, action):
         e = _entry(ident)
         if (_action_of(e.get_string("command")) is None
                 and any(parse(a) == want for a in e.get_strv("binding"))):
-            return e.get_string("name") or "a custom shortcut"
+            return e.get_string("name") or tr("a custom shortcut")
     return None
 
 

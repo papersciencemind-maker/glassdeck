@@ -2,6 +2,8 @@
 import json
 import os
 
+from .i18n import CODES, tr
+
 CONFIG_DIR = os.path.join(
     os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "glassdeck")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
@@ -20,12 +22,12 @@ SECTIONS = ("display", "sound", "microphone", "media", "actions")
 ITEMS = ("airplane", "focus", "dark_mode", "night_light",
          "keyboard", "caffeine", "grayscale", "displays", "screenshot", "lock", "battery", "signature")
 LABELS = {
-    "display": "Display", "sound": "Sound", "microphone": "Microphone",
-    "media": "Now Playing", "actions": "Quick actions",
-    "airplane": "Airplane Mode", "focus": "Focus", "dark_mode": "Dark Mode",
-    "night_light": "Night Light", "keyboard": "Keyboard Brightness",
-    "caffeine": "Keep Awake", "grayscale": "Color Filters", "displays": "Displays", "screenshot": "Screenshot", "lock": "Lock Screen",
-    "battery": "Battery", "signature": "Love note",
+    "display": tr("Display"), "sound": tr("Sound"), "microphone": tr("Microphone"),
+    "media": tr("Now Playing"), "actions": tr("Quick actions"),
+    "airplane": tr("Airplane Mode"), "focus": tr("Focus"), "dark_mode": tr("Dark Mode"),
+    "night_light": tr("Night Light"), "keyboard": tr("Keyboard Brightness"),
+    "caffeine": tr("Keep Awake"), "grayscale": tr("Color Filters"), "displays": tr("Displays"), "screenshot": tr("Screenshot"), "lock": tr("Lock Screen"),
+    "battery": tr("Battery"), "signature": tr("Love note"),
 }
 
 DEFAULTS = {
@@ -46,6 +48,7 @@ DEFAULTS = {
     "modules": list(SECTIONS),   # order of the movable modules
     "hidden": [],                # section / item ids that are switched off
     "slider_style": "thick",     # thick (macOS-like) or thin
+    "language": "auto",          # auto = the system language, or en / vi / zh / ja / ko
     "check_updates": True,       # ask GitHub once a day for a newer release
     "config_version": 2,
 }
@@ -86,6 +89,8 @@ class Config:
                        if h in SECTIONS or h in ITEMS]
         if d.get("mode") == "transparent":      # renamed
             d["mode"] = "glass"
+        if d.get("language") not in CODES:
+            d["language"] = DEFAULTS["language"]
         if d.get("slider_style") not in SLIDER_STYLES:
             d["slider_style"] = DEFAULTS["slider_style"]
         if d["mode"] not in MODES:

@@ -6,6 +6,8 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, Gtk, Pango
 
+from .i18n import tr
+
 
 # ------------------------------------------------------------ squircles
 # GTK's CSS can only round corners with circular arcs. macOS and iOS use
@@ -207,7 +209,7 @@ class ConnRow(Gtk.Box):
             btn.set_relief(Gtk.ReliefStyle.NONE)
             btn.add(texts)
             btn.connect("clicked", lambda *_: on_open())
-            btn.set_tooltip_text("Show %s details" % title)
+            btn.set_tooltip_text(tr("Show %s details") % title)
             self.pack_start(btn, True, True, 0)
         else:
             self.pack_start(texts, True, True, 0)
@@ -230,7 +232,7 @@ class SliderTile(Gtk.Box):
             more.set_relief(Gtk.ReliefStyle.NONE)
             add_class(more, "icon-btn")
             more.add(image(("go-next-symbolic",), 12))
-            more.set_tooltip_text("More %s options" % title)
+            more.set_tooltip_text(tr("More %s options") % title)
             more.connect("clicked", lambda *_: on_more())
             head.pack_end(more, False, False, 0)
         self.pack_start(head, False, False, 0)
@@ -318,13 +320,15 @@ class SmallToggleTile(Gtk.Button):
         if not vertical:
             self.img_btn.set_halign(Gtk.Align.START)
         box.pack_start(self.img_btn, False, False, 0)
+        if vertical:
+            add_class(self, "small-tile")
         self.title = label(title, "title" if not vertical else "subtitle",
                            xalign=0.5 if vertical else 0.0)
         if vertical:
             self.title.set_line_wrap(True)
             self.title.set_ellipsize(0)
             self.title.set_justify(Gtk.Justification.CENTER)
-            self.title.set_max_width_chars(10)
+            self.title.set_max_width_chars(14)
             self.title.get_style_context().remove_class("subtitle")
             self.title.get_style_context().add_class("small-caption")
         texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -492,7 +496,7 @@ class AppVolumeRow(Gtk.Box):
         self.mute_btn = Gtk.Button()
         self.mute_btn.set_relief(Gtk.ReliefStyle.NONE)
         add_class(self.mute_btn, "icon-btn")
-        self.mute_btn.set_tooltip_text("Mute / unmute")
+        self.mute_btn.set_tooltip_text(tr("Mute / unmute"))
         self.icon = image((icon + "-symbolic", icon, "applications-multimedia-symbolic",
                            "audio-x-generic-symbolic"), 16)
         self.mute_btn.add(self.icon)

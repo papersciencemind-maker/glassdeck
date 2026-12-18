@@ -12,6 +12,7 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 
+from .i18n import LANGUAGES, tr
 from . import __version__
 from . import backends as be
 from . import shortcuts
@@ -256,6 +257,12 @@ class Panel(Gtk.Window):
             if key == "modules":
                 GLib.idle_add(lambda: (self._fill_edit(), False)[1])
 
+    def _language_picked(self, combo):
+        code = combo.get_active_id()
+        if code and code != self.config["language"]:
+            self.config.set("language", code)
+            GLib.timeout_add(200, self.app.restart)     # texts are built once: start again
+
     def _apply_slider_style(self):
         thin = self.config["slider_style"] == "thin"
         for t in (self.bright_tile, self.sound_tile, self.mic_tile):
@@ -276,9 +283,9 @@ class Panel(Gtk.Window):
                                    "network-wireless-symbolic"), "Wi‑Fi",
                                   self._toggle_wifi, lambda: self.open_page("wifi"))
         self.bt_row = w.ConnRow(("bluetooth-active-symbolic", "bluetooth-symbolic"),
-                                "Bluetooth", self._toggle_bt,
+                                tr("Bluetooth"), self._toggle_bt,
                                 lambda: self.open_page("bluetooth"))
-        self.air_row = w.ConnRow(("airplane-mode-symbolic",), "Airplane Mode",
+        self.air_row = w.ConnRow(("airplane-mode-symbolic",), tr("Airplane Mode"),
                                  self._toggle_airplane)
         for r, ok in ((self.wifi_row, be.WiFi.available),
                       (self.bt_row, be.Bluetooth.available),
@@ -291,15 +298,15 @@ class Panel(Gtk.Window):
         right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.focus_tile = w.SmallToggleTile(("notifications-disabled-symbolic",
                                              "preferences-system-notifications-symbolic"),
-                                            "Focus", self._toggle_focus, vertical=False)
+                                            tr("Focus"), self._toggle_focus, vertical=False)
         self.focus_tile.set_vexpand(True)
         right.pack_start(self.focus_tile, True, True, 0)
         small = Gtk.Box(spacing=10, homogeneous=True)
         self.dark_tile = w.SmallToggleTile(("dark-mode-symbolic", "weather-clear-night-symbolic"),
-                                           "Dark Mode", self._toggle_dark)
+                                           tr("Dark Mode"), self._toggle_dark)
         self.night_tile = w.SmallToggleTile(("night-light-symbolic", "redshift-status-on-symbolic",
                                              "weather-few-clouds-night-symbolic"),
-                                            "Night Light", self._toggle_night)
+                                            tr("Night Light"), self._toggle_night)
         small.pack_start(self.dark_tile, True, True, 0)
         small.pack_start(self.night_tile, True, True, 0)
         right.pack_start(small, False, False, 0)
@@ -308,15 +315,15 @@ class Panel(Gtk.Window):
         box.pack_start(row, False, False, 0)
 
         # --- display + sound
-        self.bright_tile = w.SliderTile("Display", ("display-brightness-symbolic",),
+        self.bright_tile = w.SliderTile(tr("Display"), ("display-brightness-symbolic",),
                                         self.set_brightness,
                                         on_more=lambda: self.open_page("display"))
         box.pack_start(self.bright_tile, False, False, 0)
-        self.sound_tile = w.SliderTile("Sound", ("audio-volume-high-symbolic",),
+        self.sound_tile = w.SliderTile(tr("Sound"), ("audio-volume-high-symbolic",),
                                        self._volume_changed, on_icon=self._toggle_mute,
                                        on_more=lambda: self.open_page("sound"))
         box.pack_start(self.sound_tile, False, False, 0)
-        self.mic_tile = w.SliderTile("Microphone", ("audio-input-microphone-symbolic",),
+        self.mic_tile = w.SliderTile(tr("Microphone"), ("audio-input-microphone-symbolic",),
                                      self._mic_changed, on_icon=self._toggle_mic_mute,
                                      on_more=lambda: self.open_page("mic"))
         box.pack_start(self.mic_tile, False, False, 0)
@@ -367,7 +374,7 @@ class Panel(Gtk.Window):
         w.add_class(close, "icon-btn")
         w.add_class(close, "np-close")
         close.add(w.image(("window-close-symbolic",), 10))
-        close.set_tooltip_text("Hide until something plays")
+        close.set_tooltip_text(tr("Hide until something plays"))
         close.connect("clicked", self._dismiss_media)
         np_top.pack_start(close, False, False, 0)
         # the playing app's own volume (its sound streams, not the system volume)
@@ -375,7 +382,7 @@ class Panel(Gtk.Window):
         self.np_mute = Gtk.Button()
         self.np_mute.set_relief(Gtk.ReliefStyle.NONE)
         w.add_class(self.np_mute, "icon-btn")
-        self.np_mute.set_tooltip_text("Mute this app")
+        self.np_mute.set_tooltip_text(tr("Mute this app"))
         self.np_mute_img = w.image(("audio-volume-high-symbolic",), 14)
         self.np_mute.add(self.np_mute_img)
         self.np_mute.connect("clicked", self._media_mute)
@@ -396,27 +403,27 @@ class Panel(Gtk.Window):
 
         # --- bottom modules
         grid = Gtk.Box(spacing=10, homogeneous=True)
-        self.kbd_tile = w.ActionTile(("keyboard-brightness-symbolic",), "Keyboard Brightness",
+        self.kbd_tile = w.ActionTile(("keyboard-brightness-symbolic",), tr("Keyboard Brightness"),
                                      self._toggle_kbd)
         grid.pack_start(self.kbd_tile, True, True, 0)
         self.caf_tile = w.ActionTile(("caffeine-cup-full-symbolic", "preferences-system-time-symbolic",
                                       "weather-clear-symbolic"),
-                                     "Keep Awake (Caffeine)", self._toggle_caffeine)
+                                     tr("Keep Awake (Caffeine)"), self._toggle_caffeine)
         grid.pack_start(self.caf_tile, True, True, 0)
         self.gray_tile = w.ActionTile(("glassdeck-grayscale-symbolic", "preferences-color-symbolic"),
-                                      "Color Filters", self._toggle_gray)
+                                      tr("Color Filters"), self._toggle_gray)
         # right-click: choose the filter (Grayscale, colour-blindness correction)
         self.gray_tile.connect("button-press-event", lambda t, ev: (
             ev.button == 3 and (self.open_page("filters"), True)[1]))
         grid.pack_start(self.gray_tile, True, True, 0)
         self.disp_tile = w.ActionTile(("video-display-symbolic", "preferences-desktop-display-symbolic"),
-                                      "Displays: Duplicate, Extend, Projector…",
+                                      tr("Displays: Duplicate, Extend, Projector…"),
                                       lambda *_: self.open_page("display"))
         grid.pack_start(self.disp_tile, True, True, 0)
         shot = w.ActionTile(("applets-screenshooter-symbolic", "camera-photo-symbolic"),
-                            "Screenshot", self._screenshot)
+                            tr("Screenshot"), self._screenshot)
         grid.pack_start(shot, True, True, 0)
-        lock = w.ActionTile(("system-lock-screen-symbolic",), "Lock Screen",
+        lock = w.ActionTile(("system-lock-screen-symbolic",), tr("Lock Screen"),
                             lambda *_: (self.hide_panel(), be.lock_screen()))
         grid.pack_start(lock, True, True, 0)
         box.pack_start(grid, False, False, 0)
@@ -437,7 +444,7 @@ class Panel(Gtk.Window):
         gear.set_relief(Gtk.ReliefStyle.NONE)
         w.add_class(gear, "flat-row")
         gb = Gtk.Box(spacing=5)
-        gb.pack_start(w.label("Edit GlassDeck…", "subtitle"), False, False, 0)
+        gb.pack_start(w.label(tr("Edit GlassDeck…"), "subtitle"), False, False, 0)
         gear.add(gb)
         gear.connect("clicked", lambda *_: self.open_page("settings"))
         foot.pack_end(gear, False, False, 0)
@@ -453,7 +460,7 @@ class Panel(Gtk.Window):
         ubox.pack_start(w.image(("software-update-available-symbolic",
                                  "system-software-update-symbolic"), 16), False, False, 0)
         utexts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.update_bar_title = w.label("Update available", "title")
+        self.update_bar_title = w.label(tr("Update available"), "title")
         w.add_class(self.update_bar_title, "accent")
         self.update_bar_sub = w.label("", "subtitle")
         utexts.pack_start(self.update_bar_title, False, False, 0)
@@ -467,7 +474,7 @@ class Panel(Gtk.Window):
         close.set_relief(Gtk.ReliefStyle.NONE)
         w.add_class(close, "icon-btn")
         close.add(w.image(("window-close-symbolic",), 12))
-        close.set_tooltip_text("Hide until the next version")
+        close.set_tooltip_text(tr("Hide until the next version"))
         close.set_valign(Gtk.Align.CENTER)
         close.connect("clicked", self._dismiss_update)
         self.update_bar.pack_end(close, False, False, 0)
@@ -544,20 +551,20 @@ class Panel(Gtk.Window):
         back.add(w.image(("go-previous-symbolic",), 14))
         back.connect("clicked", lambda *_: self.open_page("settings"))
         head.pack_start(back, False, False, 0)
-        head.pack_start(w.label("Edit Controls", "heading"), True, True, 0)
+        head.pack_start(w.label(tr("Edit Controls"), "heading"), True, True, 0)
         reset = Gtk.Button()
         reset.set_relief(Gtk.ReliefStyle.NONE)
         w.add_class(reset, "flat-row")
-        reset.add(w.label("Reset", "subtitle"))
+        reset.add(w.label(tr("Reset"), "subtitle"))
         reset.connect("clicked", lambda *_: (self.config.set("modules", list(SECTIONS)),
                                              self.config.set("hidden", [])))
         head.pack_end(reset, False, False, 0)
         page.pack_start(head, False, False, 0)
         page.pack_start(Gtk.Separator(), False, False, 0)
-        page.pack_start(w.label("MODULES", "section"), False, False, 0)
+        page.pack_start(w.label(tr("MODULES"), "section"), False, False, 0)
         self.edit_modules = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         page.pack_start(self.edit_modules, False, False, 0)
-        page.pack_start(w.label("CONTROLS", "section"), False, False, 0)
+        page.pack_start(w.label(tr("CONTROLS"), "section"), False, False, 0)
         self.edit_items = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         page.pack_start(self.edit_items, False, False, 0)
         self._fill_edit()
@@ -573,11 +580,11 @@ class Panel(Gtk.Window):
         row.pack_start(sw, False, False, 0)
         text = LABELS.get(mid, mid)
         if not self.avail.get(mid, True):
-            text += "  (not available)"
+            text += tr("  (not available)")
         row.pack_start(w.label(text), True, True, 0)
         if movable:
-            for icon, delta, tip in (("go-up-symbolic", -1, "Move up"),
-                                     ("go-down-symbolic", 1, "Move down")):
+            for icon, delta, tip in (("go-up-symbolic", -1, tr("Move up")),
+                                     ("go-down-symbolic", 1, tr("Move down"))):
                 b = Gtk.Button()
                 b.set_relief(Gtk.ReliefStyle.NONE)
                 w.add_class(b, "icon-btn")
@@ -626,7 +633,7 @@ class Panel(Gtk.Window):
         back.set_relief(Gtk.ReliefStyle.NONE)
         w.add_class(back, "icon-btn")
         back.add(w.image(("go-previous-symbolic",), 14))
-        back.set_tooltip_text("Back")
+        back.set_tooltip_text(tr("Back"))
         back.connect("clicked", lambda *_: self.open_page("main"))
         head.pack_start(back, False, False, 0)
         head.pack_start(w.label(title, "heading"), True, True, 0)
@@ -662,7 +669,7 @@ class Panel(Gtk.Window):
 
     def _build_wifi(self):
         self.wifi_page = self._page("Wi‑Fi", self._toggle_wifi,
-                                    ("Network Settings…", lambda: be.open_settings("network")))
+                                    (tr("Network Settings…"), lambda: be.open_settings("network")))
         self.wifi_pw_for = None
         return self.wifi_page
 
@@ -672,48 +679,48 @@ class Panel(Gtk.Window):
                 be.spawn(["blueman-manager"])
             else:
                 be.open_settings("bluetooth")
-        self.bt_page = self._page("Bluetooth", self._toggle_bt,
-                                  ("Bluetooth Settings…", bt_settings))
+        self.bt_page = self._page(tr("Bluetooth"), self._toggle_bt,
+                                  (tr("Bluetooth Settings…"), bt_settings))
         return self.bt_page
 
     def _build_sound(self):
         self.app_rows, self._sound_sig, self.app_setters = {}, None, {}
-        self.sound_page = self._page("Sound", None,
-                                     ("Sound Settings…", lambda: be.open_settings("sound")))
+        self.sound_page = self._page(tr("Sound"), None,
+                                     (tr("Sound Settings…"), lambda: be.open_settings("sound")))
         return self.sound_page
 
     def _build_mic(self):
-        self.mic_page = self._page("Microphone", None,
-                                   ("Sound Settings…", lambda: be.open_settings("sound")))
+        self.mic_page = self._page(tr("Microphone"), None,
+                                   (tr("Sound Settings…"), lambda: be.open_settings("sound")))
         return self.mic_page
 
     def _build_shot(self):
         pics = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) \
             or os.path.expanduser("~")
-        page = self._page("Screenshot", None,
-                          ("Open Pictures Folder", lambda: be.spawn(["xdg-open", pics])))
+        page = self._page(tr("Screenshot"), None,
+                          (tr("Open Pictures Folder"), lambda: be.spawn(["xdg-open", pics])))
         for icons, text, kind in (
-                (("video-display-symbolic", "computer-symbolic"), "Entire Screen", "screen"),
+                (("video-display-symbolic", "computer-symbolic"), tr("Entire Screen"), "screen"),
                 (("focus-windows-symbolic", "window-new-symbolic", "view-restore-symbolic"),
-                 "Window", "window"),
+                 tr("Window"), "window"),
                 (("edit-select-all-symbolic", "image-crop-symbolic", "zoom-fit-best-symbolic"),
-                 "Selection", "area")):
+                 tr("Selection"), "area")):
             page.list.pack_start(w.ListRow(icons, text, lambda k=kind: self._take_shot(k)),
                                  False, False, 0)
-        note = w.label("Saved to Pictures and copied to the clipboard.", "subtitle")
+        note = w.label(tr("Saved to Pictures and copied to the clipboard."), "subtitle")
         note.set_margin_start(8)
         page.list.pack_start(note, False, False, 4)
         return page
 
     def _build_filters(self):
-        page = self._page("Color Filters", self._filter_switch)
+        page = self._page(tr("Color Filters"), self._filter_switch)
         self.filter_rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
         page.list.pack_start(self.filter_rows, False, False, 0)
         head = Gtk.Box(spacing=6)
         head.set_margin_start(8)
         head.set_margin_end(8)
         head.set_margin_top(6)
-        head.pack_start(w.label("Intensity", "title"), True, True, 0)
+        head.pack_start(w.label(tr("Intensity"), "title"), True, True, 0)
         self.filter_pct = w.label("", "subtitle")
         head.pack_end(self.filter_pct, False, False, 0)
         page.list.pack_start(head, False, False, 0)
@@ -723,8 +730,8 @@ class Panel(Gtk.Window):
         self.filter_scale.set_margin_end(4)
         self.filter_scale.connect("value-changed", self._filter_strength)
         page.list.pack_start(self.filter_scale, False, False, 0)
-        note = w.label("Correction moves colours that look alike apart so they are "
-                       "easier to tell. Display calibration is not touched.", "subtitle",
+        note = w.label(tr("Correction moves colours that look alike apart so they are "
+                       "easier to tell. Display calibration is not touched."), "subtitle",
                        ellipsize=False)
         note.set_line_wrap(True)
         note.set_max_width_chars(40)
@@ -802,14 +809,14 @@ class Panel(Gtk.Window):
             on = not be.Focus.enabled()
             if not on:
                 be.Focus.set_enabled(False)
-            note = ("Focus " + ("on" if on else "off"),
-                    "Notifications are " + ("hidden" if on else "shown"))
+            note = (tr("Focus on") if on else tr("Focus off"),
+                    tr("Notifications are hidden") if on else tr("Notifications are shown"))
             if on:      # show the note first, or Focus would hide it
                 GLib.timeout_add(2500, lambda: (be.Focus.set_enabled(True), False)[1])
         elif action == "awake":
             on = self.app.toggle_caffeine()
-            note = ("Keep Awake " + ("on" if on else "off"),
-                    "The screen stays on" if on else "The screen can sleep again")
+            note = (tr("Keep Awake on") if on else tr("Keep Awake off"),
+                    tr("The screen stays on") if on else tr("The screen can sleep again"))
         if note:
             be.spawn(["notify-send", "-a", "GlassDeck", "-t", "2000", "-i", "glassdeck"] + list(note))
         GLib.timeout_add(300, lambda: (self.refresh(), False)[1])
@@ -833,7 +840,7 @@ class Panel(Gtk.Window):
 
     # ----------------------------------------------------- Shortcuts page
     def _build_shortcuts(self):
-        page = self._page("Keyboard Shortcuts")
+        page = self._page(tr("Keyboard Shortcuts"))
         page.status.set_line_wrap(True)
         page.status.set_max_width_chars(40)
         page.status.set_ellipsize(0)       # Pango.EllipsizeMode.NONE
@@ -854,7 +861,7 @@ class Panel(Gtk.Window):
             box = Gtk.Box(spacing=8)
             box.set_margin_end(6)           # room for the overlay scrollbar
             box.pack_start(w.label(title), True, True, 0)
-            keys = w.label("Press keys…" if waiting else shortcuts.label(have.get(ident)),
+            keys = w.label(tr("Press keys…") if waiting else shortcuts.label(have.get(ident)),
                            "subtitle", ellipsize=False)
             if waiting:
                 w.add_class(keys, "accent")
@@ -862,9 +869,9 @@ class Panel(Gtk.Window):
             row.add(box)
             row.connect("clicked", lambda _b, i=ident: self._capture_start(i))
             rows.append(row)
-        rows.append(self._section("Screenshots"))
-        names = {("screen", False): "Whole screen", ("area", False): "Area",
-                 ("window", False): "Window"}
+        rows.append(self._section(tr("Screenshots")))
+        names = {("screen", False): tr("Whole screen"), ("area", False): tr("Area"),
+                 ("window", False): tr("Window")}
         for accel, kind, clip in be.Screenshot.shortcuts():
             if (kind, clip) in names and shortcuts.parse(accel):
                 line = Gtk.Box(spacing=8)
@@ -874,9 +881,9 @@ class Panel(Gtk.Window):
                 line.pack_end(w.label(shortcuts.label(accel), "subtitle", ellipsize=False),
                               False, False, 0)
                 rows.append(line)
-        for text, action in (("Use suggested shortcuts", self._keys_suggested),
-                             ("Remove all GlassDeck shortcuts", self._keys_clear),
-                             ("Cinnamon keyboard settings…", self._keys_system)):
+        for text, action in ((tr("Use suggested shortcuts"), self._keys_suggested),
+                             (tr("Remove all GlassDeck shortcuts"), self._keys_clear),
+                             (tr("Cinnamon keyboard settings…"), self._keys_system)):
             b = Gtk.Button()
             b.set_relief(Gtk.ReliefStyle.NONE)
             w.add_class(b, "flat-row")
@@ -884,9 +891,9 @@ class Panel(Gtk.Window):
             b.connect("clicked", lambda _b, a=action: a())
             rows.append(b)
         self._fill(self.keys_page, rows, status or (
-            "Press the new shortcut. Esc cancels, Backspace removes it."
+            tr("Press the new shortcut. Esc cancels, Backspace removes it.")
             if self._capturing else
-            "Click an action to set its shortcut. They work with the panel closed."))
+            tr("Click an action to set its shortcut. They work with the panel closed.")))
 
     def _capture_start(self, ident):
         self._capturing = None if self._capturing == ident else ident
@@ -905,10 +912,10 @@ class Panel(Gtk.Window):
         if accel is None:
             return                      # still holding only Ctrl / Super…
         if not accel:
-            return self._load_shortcuts("Add Ctrl, Alt or Super to the key.")
+            return self._load_shortcuts(tr("Add Ctrl, Alt or Super to the key."))
         taken = shortcuts.conflict(accel, ident)
         if taken:
-            return self._load_shortcuts("%s is already used by “%s”. Try another."
+            return self._load_shortcuts(tr("%s is already used by “%s”. Try another.")
                                         % (shortcuts.label(accel), taken))
         shortcuts.assign(ident, accel)
         self._capturing = None
@@ -917,7 +924,7 @@ class Panel(Gtk.Window):
     def _keys_suggested(self):
         self._capturing = None
         skipped = shortcuts.assign_suggested()
-        self._load_shortcuts("Already taken, not set: %s." % ", ".join(skipped)
+        self._load_shortcuts(tr("Already taken, not set: %s.") % ", ".join(skipped)
                              if skipped else None)
 
     def _keys_clear(self):
@@ -930,7 +937,7 @@ class Panel(Gtk.Window):
         self.hide_panel()
 
     def _build_display(self):
-        page = self._page("Displays", footer=("Display Settings…",
+        page = self._page(tr("Displays"), footer=(tr("Display Settings…"),
                                                lambda: be.open_settings("display")))
         page.status.set_line_wrap(True)
         page.status.set_max_width_chars(40)
@@ -953,20 +960,20 @@ class Panel(Gtk.Window):
                                   active=sel, trailing=("object-select-symbolic",) if sel else None,
                                   subtitle=sub, dim=not many))
         if not state:
-            status = "Display settings are not available."
+            status = tr("Display settings are not available.")
         elif not many:
-            status = "Only one screen is connected. Plug in a monitor or projector."
+            status = tr("Only one screen is connected. Plug in a monitor or projector.")
         else:
-            status = "Connected: " + ", ".join(s[1] for s in screens)
+            status = tr("Connected: ") + ", ".join(s[1] for s in screens)
         self._fill(self.display_page, rows, status)
 
     def _display_pick(self, mode):
         def done(err):
             if isinstance(err, Exception):
-                err = str(err) or "Couldn't change the displays."
+                err = str(err) or tr("Couldn't change the displays.")
             if err:
                 be.spawn(["notify-send", "-a", "GlassDeck", "-i", "video-display",
-                          "Couldn't change the displays", err])
+                          tr("Couldn't change the displays"), err])
         # the panel holds the keyboard; hide it so Cinnamon's
         # "Keep these display settings?" dialog can be answered
         self.hide_panel(then=lambda: be.in_thread(be.Displays.apply, done, mode))
@@ -991,11 +998,11 @@ class Panel(Gtk.Window):
                 os.remove(path)
             except OSError:
                 pass
-            be.spawn(["notify-send", "-a", "GlassDeck", "-i", "camera-photo", "Screenshot copied",
-                      "Copied to the clipboard"])
+            be.spawn(["notify-send", "-a", "GlassDeck", "-i", "camera-photo", tr("Screenshot copied"),
+                      tr("Copied to the clipboard")])
             return
-        be.spawn(["notify-send", "-a", "GlassDeck", "-i", path, "Screenshot saved",
-                  os.path.basename(path) + " · copied to the clipboard"])
+        be.spawn(["notify-send", "-a", "GlassDeck", "-i", path, tr("Screenshot saved"),
+                  os.path.basename(path) + tr(" · copied to the clipboard")])
 
     def _build_settings(self):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
@@ -1015,30 +1022,38 @@ class Panel(Gtk.Window):
             page.pack_start(w.label(text.upper(), "section"), False, False, 0)
 
         cfg = self.config
-        self.seg_mode = w.Segmented([(m, m.capitalize()) for m in MODES],
+        self.seg_mode = w.Segmented([(m, tr(m.capitalize())) for m in MODES],
                                     cfg["mode"], lambda v: cfg.set("mode", v))
         self.mode_note = w.label("", "subtitle", ellipsize=False)
         self.mode_note.set_line_wrap(True)
         self.mode_note.set_max_width_chars(40)
         if len(MODES) > 1:      # only Matte for now: no point showing a 1-way choice
-            section("Material (experimental)")
+            section(tr("Material (experimental)"))
             page.pack_start(self.seg_mode, False, False, 0)
             page.pack_start(self.mode_note, False, False, 0)
 
-        section("Appearance")
-        self.seg_ap = w.Segmented([("auto", "Auto"), ("light", "Light"), ("dark", "Dark")],
+        section(tr("Language"))
+        self.lang_combo = Gtk.ComboBoxText()
+        for code, name in LANGUAGES:
+            self.lang_combo.append(code, name or tr("System language"))
+        self.lang_combo.set_active_id(cfg["language"])
+        self.lang_combo.connect("changed", self._language_picked)
+        page.pack_start(self.lang_combo, False, False, 0)
+
+        section(tr("Appearance"))
+        self.seg_ap = w.Segmented([("auto", tr("Auto")), ("light", tr("Light")), ("dark", tr("Dark"))],
                                   cfg["appearance"], lambda v: cfg.set("appearance", v))
         page.pack_start(self.seg_ap, False, False, 0)
 
-        section("Sliders")
-        self.seg_slider = w.Segmented([("thick", "Thick"), ("thin", "Thin")],
+        section(tr("Sliders"))
+        self.seg_slider = w.Segmented([("thick", tr("Thick")), ("thin", tr("Thin"))],
                                       cfg["slider_style"],
                                       lambda v: cfg.set("slider_style", v))
         page.pack_start(self.seg_slider, False, False, 0)
 
-        section("Open with top-right corner")
-        self.seg_trig = w.Segmented([("hotcorner", "Instant"), ("dwell", "Hold"),
-                                     ("off", "Off")],
+        section(tr("Open with top-right corner"))
+        self.seg_trig = w.Segmented([("hotcorner", tr("Instant")), ("dwell", tr("Hold")),
+                                     ("off", tr("Off"))],
                                     cfg["trigger"], lambda v: cfg.set("trigger", v))
         page.pack_start(self.seg_trig, False, False, 0)
         drow = Gtk.Box(spacing=8)
@@ -1067,18 +1082,18 @@ class Panel(Gtk.Window):
             return sw
 
         page.pack_start(Gtk.Separator(), False, False, 0)
-        self.sw_tray = switch_row("Show icon in panel", cfg["show_tray_icon"],
+        self.sw_tray = switch_row(tr("Show icon in panel"), cfg["show_tray_icon"],
                                   lambda st: cfg.set("show_tray_icon", st))
-        self.sw_login = switch_row("Open at login", self.app.autostart_enabled(),
+        self.sw_login = switch_row(tr("Open at login"), self.app.autostart_enabled(),
                                    self.app.set_autostart)
-        self.sw_full = switch_row("Ignore corner in full-screen apps",
+        self.sw_full = switch_row(tr("Ignore corner in full-screen apps"),
                                   cfg["ignore_fullscreen"],
                                   lambda st: cfg.set("ignore_fullscreen", st))
         edit_btn = Gtk.Button()
         edit_btn.set_relief(Gtk.ReliefStyle.NONE)
         w.add_class(edit_btn, "flat-row")
         eb = Gtk.Box(spacing=6)
-        eb.pack_start(w.label("Edit Controls…"), True, True, 0)
+        eb.pack_start(w.label(tr("Edit Controls…")), True, True, 0)
         eb.pack_end(w.image(("go-next-symbolic",), 12), False, False, 0)
         edit_btn.add(eb)
         edit_btn.connect("clicked", lambda *_: self.open_page("edit"))
@@ -1088,7 +1103,7 @@ class Panel(Gtk.Window):
             keys_btn.set_relief(Gtk.ReliefStyle.NONE)
             w.add_class(keys_btn, "flat-row")
             kb = Gtk.Box(spacing=6)
-            kb.pack_start(w.label("Keyboard Shortcuts…"), True, True, 0)
+            kb.pack_start(w.label(tr("Keyboard Shortcuts…")), True, True, 0)
             kb.pack_end(w.image(("go-next-symbolic",), 12), False, False, 0)
             keys_btn.add(kb)
             keys_btn.connect("clicked", lambda *_: self.open_page("shortcuts"))
@@ -1115,23 +1130,23 @@ class Panel(Gtk.Window):
 
         # Cinnamon's own top-right hot corner would fire first – offer to turn it off
         self.clash = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        note = w.label("Cinnamon's own top-right hot corner is on and will fire "
-                       "before GlassDeck.", "subtitle", ellipsize=False)
+        note = w.label(tr("Cinnamon's own top-right hot corner is on and will fire "
+                       "before GlassDeck."), "subtitle", ellipsize=False)
         note.set_line_wrap(True)
         note.set_max_width_chars(40)
         self.clash.pack_start(note, False, False, 0)
         fix = Gtk.Button()
         fix.set_relief(Gtk.ReliefStyle.NONE)
         w.add_class(fix, "pill")
-        fix.add(w.label("Turn off Cinnamon's top-right corner", xalign=0.5))
+        fix.add(w.label(tr("Turn off Cinnamon's top-right corner"), xalign=0.5))
         fix.connect("clicked", self._disable_cinnamon_corner)
         self.clash.pack_start(fix, False, False, 0)
         self.clash.set_no_show_all(True)
         page.pack_start(self.clash, False, False, 0)
 
         # updates: a hand-installed .deb gets none from the Update Manager
-        section("Updates")
-        self.sw_updates = switch_row("Check for updates daily", cfg["check_updates"],
+        section(tr("Updates"))
+        self.sw_updates = switch_row(tr("Check for updates daily"), cfg["check_updates"],
                                      lambda st: cfg.set("check_updates", st))
         urow = Gtk.Box(spacing=8)
         self.update_label = w.label("", "subtitle", ellipsize=False)
@@ -1141,7 +1156,7 @@ class Panel(Gtk.Window):
         self.update_btn = Gtk.Button()
         self.update_btn.set_relief(Gtk.ReliefStyle.NONE)
         w.add_class(self.update_btn, "pill")
-        self.update_btn_label = w.label("Check Now", xalign=0.5)
+        self.update_btn_label = w.label(tr("Check Now"), xalign=0.5)
         self.update_btn.add(self.update_btn_label)
         self.update_btn.connect("clicked", self._update_clicked)
         urow.pack_end(self.update_btn, False, False, 0)
@@ -1151,7 +1166,7 @@ class Panel(Gtk.Window):
         quit_btn = Gtk.Button()
         quit_btn.set_relief(Gtk.ReliefStyle.NONE)
         w.add_class(quit_btn, "flat-row")
-        quit_btn.add(w.label("Quit GlassDeck"))
+        quit_btn.add(w.label(tr("Quit GlassDeck")))
         quit_btn.connect("clicked", lambda *_: self.app.quit())
         page.pack_start(quit_btn, False, False, 0)
         self._sync_settings()
@@ -1185,29 +1200,29 @@ class Panel(Gtk.Window):
         installing = getattr(self.app, "update_installing", False)
         bar = bool(info) and not be.Updates.dismissed(info["version"])
         if bar:
-            self.update_bar_title.set_text("Updating…" if installing else "Update available")
-            self.update_bar_sub.set_text("GlassDeck %s · click to install" % info["version"])
+            self.update_bar_title.set_text(tr("Updating…") if installing else tr("Update available"))
+            self.update_bar_sub.set_text(tr("GlassDeck %s · click to install") % info["version"])
             self.update_bar_btn.set_sensitive(not installing)
         if bar != self.update_bar.get_visible():
             self.update_bar.set_visible(bar)
             self._fit()
         if info:
-            self.update_label.set_text("GlassDeck %s is available (you have %s)."
+            self.update_label.set_text(tr("GlassDeck %s is available (you have %s).")
                                        % (info["version"], __version__))
-            self.update_btn_label.set_text("Updating…" if installing else "Update Now")
+            self.update_btn_label.set_text(tr("Updating…") if installing else tr("Update Now"))
             self.update_btn.set_sensitive(not installing)
             return
         else:
             if busy:
-                text = "Checking…"
+                text = tr("Checking…")
             elif getattr(self.app, "update_error", False):
-                text = "Couldn't reach GitHub. You have %s." % __version__
+                text = tr("Couldn't reach GitHub. You have %s.") % __version__
             elif be.Updates.state().get("checked"):
-                text = "GlassDeck %s is up to date." % __version__
+                text = tr("GlassDeck %s is up to date.") % __version__
             else:
                 text = "GlassDeck %s" % __version__
             self.update_label.set_text(text)
-            self.update_btn_label.set_text("Check Now")
+            self.update_btn_label.set_text(tr("Check Now"))
         self.update_btn.set_sensitive(not busy)
 
     def _sync_settings(self):
@@ -1220,7 +1235,7 @@ class Panel(Gtk.Window):
         bridge = getattr(self.app, "bridge", None)
         names = bridge.connected_browsers() if bridge else []
         if names:
-            self.ext_status.set_text("Connected: " + ", ".join(n.capitalize() for n in names))
+            self.ext_status.set_text(tr("Connected: ") + ", ".join(n.capitalize() for n in names))
         elif bridge is not None and bridge.error:
             self.ext_status.set_text("Unavailable (%s)" % bridge.error[:40])
         else:
@@ -1229,15 +1244,15 @@ class Panel(Gtk.Window):
         self.seg_ap.set_value(cfg["appearance"])
         self.seg_trig.set_value(cfg["trigger"])
         notes = {
-            "glass": "Frosted glass: the desktop and windows behind blur live.",
-            "clear": "No panel background: only the tiles float over the desktop.",
-            "matte": "Solid, opaque surface – best legibility.",
+            "glass": tr("Frosted glass: the desktop and windows behind blur live."),
+            "clear": tr("No panel background: only the tiles float over the desktop."),
+            "matte": tr("Solid, opaque surface – best legibility."),
         }
         text = notes.get(cfg["mode"], "")
         if not self.composited and cfg["mode"] != "matte":
-            text += " (No compositor running – showing Matte.)"
+            text += tr(" (No compositor running – showing Matte.)")
         self.mode_note.set_text(text)
-        self.dwell_label.set_text("Hold for %.1f s" % cfg["dwell_seconds"])
+        self.dwell_label.set_text(tr("Hold for %.1f s") % cfg["dwell_seconds"])
         self.dwell_row.set_sensitive(cfg["trigger"] == "dwell")
         clash = cfg["trigger"] != "off" and be.CinnamonHotCorner.top_right_enabled()
         self.clash.set_no_show_all(False)
@@ -1325,11 +1340,11 @@ class Panel(Gtk.Window):
                                              "network-wireless-symbolic"), wi["ssid"],
                                             lambda n=net: self._wifi_pick(n), active=True)])
             else:
-                self._fill(page, [], "Searching…")
+                self._fill(page, [], tr("Searching…"))
 
         def done(res):
             if isinstance(res, Exception):
-                self._fill(page, [], "Could not list networks.")
+                self._fill(page, [], tr("Could not list networks."))
                 return
             enabled, nets, vpns, eths = res
             self._set_switch(page, enabled)
@@ -1337,7 +1352,7 @@ class Panel(Gtk.Window):
             if not enabled:
                 if quiet and self.stack.get_visible_child_name() != "wifi":
                     return
-                self._fill(page, extras, "Wi‑Fi is off.")
+                self._fill(page, extras, tr("Wi‑Fi is off."))
                 return
             rows = []
             for n in nets:
@@ -1354,7 +1369,7 @@ class Panel(Gtk.Window):
             if quiet and self.stack.get_visible_child_name() != "wifi":
                 return
             self._fill(page, rows + extras, None if rows else
-                       ("Searching…" if then_rescan else "No networks found."))
+                       (tr("Searching…") if then_rescan else tr("No networks found.")))
             if then_rescan:
                 self._load_wifi(rescan=True, quiet=True)
 
@@ -1371,12 +1386,12 @@ class Panel(Gtk.Window):
         """VPN + Ethernet rows (what the Cinnamon network applet offered)."""
         rows = []
         if eths:
-            rows.append(self._section("Ethernet"))
+            rows.append(self._section(tr("Ethernet")))
             for e in eths:
-                sub = ("Connected" + (" · " + e["connection"] if e["connection"] else "")
+                sub = (tr("Connected") + (" · " + e["connection"] if e["connection"] else "")
                        if e["connected"] else
-                       "Cable unplugged" if not e["plugged"] else "Disconnected")
-                rows.append(w.SwitchRow(("network-wired-symbolic",), "Ethernet (%s)" % e["device"],
+                       tr("Cable unplugged") if not e["plugged"] else tr("Disconnected"))
+                rows.append(w.SwitchRow(("network-wired-symbolic",), tr("Ethernet (%s)") % e["device"],
                                         sub, e["connected"],
                                         lambda on, d=e["device"]: self._net_action(
                                             be.Network.set_ethernet, d, on),
@@ -1385,20 +1400,20 @@ class Panel(Gtk.Window):
             rows.append(self._section("VPN"))
             for v in vpns:
                 rows.append(w.SwitchRow(("network-vpn-symbolic",), v["name"],
-                                        "Connected" if v["active"] else None, v["active"],
+                                        tr("Connected") if v["active"] else None, v["active"],
                                         lambda on, u=v["uuid"]: self._net_action(
                                             be.Network.set_vpn, u, on)))
         return rows
 
     def _net_action(self, func, key, on):
         page = self.wifi_page
-        page.status.set_text("Connecting…" if on else "Disconnecting…")
+        page.status.set_text(tr("Connecting…") if on else tr("Disconnecting…"))
         page.status.show()
 
         def done(res):
             ok, msg = (False, "") if isinstance(res, Exception) else res
             if not ok:
-                page.status.set_text("Failed. %s" % (msg.splitlines()[-1] if msg else ""))
+                page.status.set_text(tr("Failed. %s") % (msg.splitlines()[-1] if msg else ""))
                 page.status.get_style_context().add_class("error")
                 GLib.timeout_add(3000, lambda: (
                     page.status.get_style_context().remove_class("error"),
@@ -1415,12 +1430,12 @@ class Panel(Gtk.Window):
         box.set_margin_bottom(4)
         entry = Gtk.Entry()
         entry.set_visibility(False)
-        entry.set_placeholder_text("Password")
+        entry.set_placeholder_text(tr("Password"))
         entry.set_hexpand(True)
         join = Gtk.Button()
         join.set_relief(Gtk.ReliefStyle.NONE)
         w.add_class(join, "pill")
-        join.add(w.label("Join", xalign=0.5))
+        join.add(w.label(tr("Join"), xalign=0.5))
 
         def go(*_):
             pw = entry.get_text()
@@ -1437,7 +1452,7 @@ class Panel(Gtk.Window):
     def _wifi_pick(self, net):
         if net["active"]:
             be.in_thread(be.WiFi.disconnect, lambda r: self._load_wifi())
-            self._fill(self.wifi_page, [], "Disconnecting…")
+            self._fill(self.wifi_page, [], tr("Disconnecting…"))
             return
         if net["secure"] and not net["known"]:
             self.wifi_pw_for = None if self.wifi_pw_for == net["ssid"] else net["ssid"]
@@ -1447,12 +1462,12 @@ class Panel(Gtk.Window):
 
     def _wifi_connect(self, ssid, password):
         page = self.wifi_page
-        self._fill(page, [], "Connecting to “%s”…" % ssid)
+        self._fill(page, [], tr("Connecting to “%s”…") % ssid)
 
         def done(res):
             if isinstance(res, Exception) or not res[0]:
                 msg = "" if isinstance(res, Exception) else res[1]
-                page.status.set_text("Could not join “%s”. %s" % (ssid, msg.splitlines()[-1]
+                page.status.set_text(tr("Could not join “%s”. %s") % (ssid, msg.splitlines()[-1]
                                                                    if msg else ""))
                 page.status.get_style_context().add_class("error")
                 GLib.timeout_add(2500, lambda: (
@@ -1475,16 +1490,16 @@ class Panel(Gtk.Window):
                                             lambda d=d: self._bt_pick(d), active=True)
                                   for d in conn])
             else:
-                self._fill(page, [], "Loading devices…")
+                self._fill(page, [], tr("Loading devices…"))
 
         def done(res):
             if isinstance(res, Exception):
-                self._fill(page, [], "Bluetooth is unavailable.")
+                self._fill(page, [], tr("Bluetooth is unavailable."))
                 return
             on, devs = res
             self._set_switch(page, on)
             if not on:
-                self._fill(page, [], "Bluetooth is off.")
+                self._fill(page, [], tr("Bluetooth is off."))
                 return
             devs, found = devs
             rows = []
@@ -1492,17 +1507,17 @@ class Panel(Gtk.Window):
                 rows.append(w.ListRow(be.Bluetooth.icon_for(d), be.Bluetooth.describe(d),
                                       lambda d=d: self._bt_pick(d), active=d["connected"]))
             if not rows:
-                rows.append(self._note("No paired devices."))
+                rows.append(self._note(tr("No paired devices.")))
             # nearby devices (only while scanning: the list goes stale otherwise)
             if self.bt_scanning or self.bt_pairing:
-                rows.append(self._section("Other Devices"))
+                rows.append(self._section(tr("Other Devices")))
                 for d in found:
                     pairing = self.bt_pairing == d["path"]
                     rows.append(w.ListRow(be.Bluetooth.icon_for(d),
-                                          d["name"] + (" · Pairing…" if pairing else ""),
+                                          d["name"] + (tr(" · Pairing…") if pairing else ""),
                                           lambda d=d: self._bt_pair(d), dim=pairing))
                 if not found:
-                    rows.append(self._note("Searching…"))
+                    rows.append(self._note(tr("Searching…")))
             rows.append(self._scan_button())
             msg, self.bt_msg = self.bt_msg, None
             self._fill(page, rows, msg)
@@ -1534,10 +1549,10 @@ class Panel(Gtk.Window):
             sp = Gtk.Spinner()
             sp.start()
             box.pack_start(sp, False, False, 0)
-            box.pack_start(w.label("Stop Scanning"), False, False, 0)
+            box.pack_start(w.label(tr("Stop Scanning")), False, False, 0)
         else:
             box.pack_start(w.image(("view-refresh-symbolic",), 14), False, False, 0)
-            box.pack_start(w.label("Scan for Devices"), False, False, 0)
+            box.pack_start(w.label(tr("Scan for Devices")), False, False, 0)
         b.add(box)
         b.set_margin_top(4)
         b.connect("clicked", lambda *_: self._set_scan(not self.bt_scanning))
@@ -1561,7 +1576,7 @@ class Panel(Gtk.Window):
         def done(ok):
             if on and ok is not True:
                 self.bt_scanning = False
-                self.bt_msg = "Couldn't start scanning."
+                self.bt_msg = tr("Couldn't start scanning.")
             if self.stack.get_visible_child_name() == "bluetooth":
                 self._load_bt(quiet=True)
         be.in_thread(be.Bluetooth.set_discovery, done, on)
@@ -1574,7 +1589,7 @@ class Panel(Gtk.Window):
         self._load_bt(quiet=True)
 
         def done(res):
-            ok, msg = (False, "Couldn't pair with the device.") \
+            ok, msg = (False, tr("Couldn't pair with the device.")) \
                 if isinstance(res, Exception) else res
             self.bt_pairing = None
             self.bt_msg = (msg or None) if ok else "%s: %s" % (dev["name"], msg)
@@ -1584,8 +1599,8 @@ class Panel(Gtk.Window):
         be.in_thread(be.Bluetooth.pair, done, dev["path"])
 
     def _bt_pick(self, dev):
-        self._fill(self.bt_page, [], ("Disconnecting from %s…" if dev["connected"]
-                                      else "Connecting to %s…") % dev["name"])
+        self._fill(self.bt_page, [], (tr("Disconnecting from %s…") if dev["connected"]
+                                      else tr("Connecting to %s…")) % dev["name"])
         be.in_thread(be.Bluetooth.set_connected,
                      lambda r: (self._load_bt(), self.refresh()),
                      dev["mac"], not dev["connected"])
@@ -1606,13 +1621,13 @@ class Panel(Gtk.Window):
                         row.update(a["volume"], a["muted"])
                 return
             self._sound_sig = sig
-            rows = [self._section("Output")]
+            rows = [self._section(tr("Output"))]
             rows += [w.ListRow(("audio-speakers-symbolic", "audio-card-symbolic"), o["label"],
                                lambda o=o: self._pick_output(o["name"]), active=o["active"])
                      for o in outs]
             self.app_rows = {}
             if apps:
-                rows.append(self._section("Applications"))
+                rows.append(self._section(tr("Applications")))
                 for a in apps:
                     idx = a["index"]
                     if idx not in self.app_setters:
@@ -1624,7 +1639,7 @@ class Panel(Gtk.Window):
                                                                     None, i))
                     self.app_rows[idx] = row
                     rows.append(row)
-            self._fill(page, rows, None if outs else "No outputs found.")
+            self._fill(page, rows, None if outs else tr("No outputs found."))
         be.in_thread(lambda: (be.Sound.outputs(), be.Sound.apps()), done)
 
     def _pick_output(self, name):
@@ -1639,7 +1654,7 @@ class Panel(Gtk.Window):
             rows = [w.ListRow(("audio-input-microphone-symbolic",), i["label"],
                               lambda i=i: self._pick_input(i["name"]), active=i["active"])
                     for i in ins]
-            self._fill(page, rows, None if rows else "No microphones found.")
+            self._fill(page, rows, None if rows else tr("No microphones found."))
         be.in_thread(be.Sound.inputs, done)
 
     def _pick_input(self, name):
@@ -1654,7 +1669,7 @@ class Panel(Gtk.Window):
     def _toggle_wifi(self, on):
         if getattr(self, "_lock_switch", False):
             return
-        self.wifi_row.update(on, "Turning on…" if on else "Off")
+        self.wifi_row.update(on, tr("Turning on…") if on else tr("Off"))
         self._settle("wifi", 3500)
         be.in_thread(be.WiFi.set_enabled,
                      lambda r: self.stack.get_visible_child_name() == "wifi"
@@ -1663,14 +1678,14 @@ class Panel(Gtk.Window):
     def _toggle_bt(self, on):
         if getattr(self, "_lock_switch", False):
             return
-        self.bt_row.update(on, "On" if on else "Off")
+        self.bt_row.update(on, tr("On") if on else tr("Off"))
         self._settle("bt", 3500)
         be.in_thread(be.Bluetooth.set_enabled,
                      lambda r: self.stack.get_visible_child_name() == "bluetooth"
                      and self._load_bt(), on)
 
     def _toggle_airplane(self, on):
-        self.air_row.update(on, "On" if on else "Off")
+        self.air_row.update(on, tr("On") if on else tr("Off"))
         self._settle("air", 3000)
         self._settle("wifi", 3000)
         self._settle("bt", 3000)
@@ -1678,7 +1693,7 @@ class Panel(Gtk.Window):
 
     def _toggle_focus(self, on):
         be.Focus.set_enabled(on)
-        self.focus_tile.set_active(on, "Do Not Disturb" if on else "Off")
+        self.focus_tile.set_active(on, tr("Do Not Disturb") if on else tr("Off"))
 
     def _toggle_dark(self, on):
         be.Appearance.set_dark(on)
@@ -1698,8 +1713,8 @@ class Panel(Gtk.Window):
         w.set_class(self.gray_tile, "on", st["on"])
         name = be.ColorFilter.title(st["mode"])
         self.gray_tile.set_tooltip_text(
-            ("Color Filters: %s" % name if st["on"] else "Color Filters (%s)" % name)
-            + "\nRight-click to choose a filter")
+            (tr("Color Filters: %s") % name if st["on"] else tr("Color Filters (%s)") % name)
+            + tr("\nRight-click to choose a filter"))
 
     def _toggle_kbd(self, tile):
         cur = be.Brightness.keyboard_get() or 0
@@ -1709,7 +1724,7 @@ class Panel(Gtk.Window):
     def _toggle_caffeine(self, tile):
         on = self.app.toggle_caffeine()
         w.set_class(tile, "on", on)
-        tile.set_tooltip_text("Keep Awake: on" if on else "Keep Awake (Caffeine)")
+        tile.set_tooltip_text(tr("Keep Awake: on") if on else tr("Keep Awake (Caffeine)"))
 
     def _screenshot(self, *_):
         if be.Screenshot.available():
@@ -1854,20 +1869,20 @@ class Panel(Gtk.Window):
         if "wifi" in st and "wifi" not in self._busy:
             wi = st["wifi"]
             self._last_wifi = wi
-            sub = "Off" if not wi["enabled"] else (wi["ssid"] or "Not connected")
+            sub = tr("Off") if not wi["enabled"] else (wi["ssid"] or tr("Not connected"))
             if wi.get("eth") and not wi["ssid"]:
-                sub = "Ethernet"
+                sub = tr("Ethernet")
             if wi.get("vpn"):
                 sub += " · VPN"
             self.wifi_row.update(wi["enabled"], sub)
         if "bt" in st and "bt" not in self._busy:
             bt = st["bt"]
             self._last_bt = bt
-            sub = "Off" if not bt["enabled"] else (
-                ", ".join(be.Bluetooth.describe(d) for d in bt["connected"]) or "On")
+            sub = tr("Off") if not bt["enabled"] else (
+                ", ".join(be.Bluetooth.describe(d) for d in bt["connected"]) or tr("On"))
             self.bt_row.update(bt["enabled"], sub)
         if "air" in st and "air" not in self._busy:
-            self.air_row.update(st["air"], "On" if st["air"] else "Off")
+            self.air_row.update(st["air"], tr("On") if st["air"] else tr("Off"))
         if "sound" in st:
             vol, muted = st["sound"]
             self.sound_tile.set_value(min(vol, 100))
@@ -1881,7 +1896,7 @@ class Panel(Gtk.Window):
         """Cheap state read directly on the main loop (gsettings / D-Bus)."""
         if be.Focus.available:
             on = be.Focus.enabled()
-            self.focus_tile.set_active(on, "Do Not Disturb" if on else "Off")
+            self.focus_tile.set_active(on, tr("Do Not Disturb") if on else tr("Off"))
         self.dark_tile.set_active(be.Appearance.is_dark())
         self._update_night()
         b = be.Brightness.get()
@@ -1901,7 +1916,7 @@ class Panel(Gtk.Window):
             name = "battery-%s%s-symbolic" % (level, "-charging" if charging else "")
             self.batt_icon.set_from_icon_name(w.icon_name(name, "battery-good-symbolic"),
                                               Gtk.IconSize.MENU)
-            self.batt_label.set_text("%d%%%s" % (pct, " · Charging" if charging else ""))
+            self.batt_label.set_text("%d%%%s" % (pct, tr(" · Charging") if charging else ""))
 
     def _update_night(self):
         on = be.NightLight.enabled() if be.NightLight.available else False
@@ -1935,7 +1950,7 @@ class Panel(Gtk.Window):
                 return
             self.player_bus = info["bus"]
             self.player_title = info["title"]
-            self.np_open.set_tooltip_text("Open %s" % info["app"])
+            self.np_open.set_tooltip_text(tr("Open %s") % info["app"])
             self.np_title.set_text(info["title"])
             self.np_artist.set_text(info["artist"] or info["app"])
             self.np_play.set_from_icon_name(
