@@ -994,11 +994,21 @@ class Snip(Gtk.Window):
         self.hl_box.pack_start(self.hl_seg, False, False, 0)
         card.pack_start(self.hl_box, False, False, 0)
         self.card = card
+        self._card_size = None
+        card.connect("size-allocate", self._card_resized)
         self.fixed.put(card, 0, 0)
         card.show_all()
         self.picker_rev.set_reveal_child(False)
         card.hide()
         self._sync_tools()
+
+    def _card_resized(self, _w, alloc):
+        """The card grows and shrinks (colour picker sliding open, layer list):
+        arrange the panels again for its new size."""
+        size = (alloc.width, alloc.height)
+        if size != self._card_size:
+            self._card_size = size
+            GLib.idle_add(self._place_toolbar)
 
     def _sync_tools(self):
         for k, b in self.tool_btns.items():
@@ -1151,23 +1161,85 @@ class Snip(Gtk.Window):
             self.size_sl.set_value(self.size)
             return True
 
+    # --- where the panels go. Positions are of the widgets, which carry a
+    # Glass.PAD margin for their shadow; overlaps are judged on the visible part.
+    def _clamp_spot(self, x, y, wd, ht):
+        P = Glass.PAD
+        return (int(min(max(x, -P), self.W - wd + P)), int(min(max(y, -P), self.H - ht + P)))
+
+    @staticmethod
+    def _visible(spot, size, grow=0):
+        P = Glass.PAD
+        return (spot[0] + P - grow, spot[1] + P - grow, size[0] - 2 * P + 2 * grow, size[1] - 2 * P + 2 * grow)
+
+    @staticmethod
+    def _overlap(a, b):
+        wd = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+        ht = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+        return wd * ht if wd > 0 and ht > 0 else 0
+
     def _bar_spots(self, bw, bh):
-        """Places for the toolbar, nearest to the selection's bottom-right first."""
+        """Places for the toolbar, the natural ones (by the selection) first."""
         x, y, w, h = self.sel
         P = Glass.PAD
-        W, H = self.W, self.H
-        right = x + w - bw + P
-        left = x - P
+        right, left = x + w - bw + P, x - P
         spots = []
-        for yy, ok in ((y + h + 2, y + h + 2 + bh <= H), (y - bh - 2, y - bh - 2 >= 0)):
+        for yy, ok in ((y + h + 2 - P + 8, y + h + bh - 2 * P + 10 <= self.H),
+                       (y - bh + P - 8, y - bh + 2 * P - 10 >= 0)):
             if ok:
                 spots += [(right, yy), (left, yy)]
-        ins_b, ins_t = y + h - bh - 6, y + 6 - P
+        ins_b, ins_t = y + h - bh + P - 8, y + 8 - P
         spots += [(right - 8, ins_b), (left + 8, ins_b), (right - 8, ins_t), (left + 8, ins_t)]
-        out = []
-        for sx, sy in spots:
-            out.append((int(min(max(sx, -P), W - bw + P)), int(min(max(sy, -P), H - bh + P))))
-        return out
+        mid = (self.W - bw) // 2                        # last resort: along the screen edges
+        low, high = self.H - bh + P - 8, 8 - P
+        spots += [(mid, low), (-P + 8, low), (self.W - bw + P - 8, low), (mid, high)]
+        return [self._clamp_spot(sx, sy, bw, bh) for sx, sy in spots]
+
+    def _card_spots(self, cw, ch, under):
+        """Beside the selection if there is room, otherwise on a screen edge."""
+        x, y, w, h = self.sel
+        P = Glass.PAD
+        spots = []
+        if x + w + 8 + cw - 2 * P <= self.W:
+            spots += [(x + w + 8 - P, y - P), (x + w + 8 - P, y + h - ch + P)]
+        if x - 8 - cw + 2 * P >= 0:
+            spots += [(x - 8 - cw + P, y - P), (x - 8 - cw + P, y + h - ch + P)]
+        # under or over the selection, leaving room for the toolbar
+        for yy, ok in ((y + h + under + 16 - P, y + h + under + 16 + ch - 2 * P <= self.H),
+                       (y - under - 16 - ch + P, y - under - 16 - ch + 2 * P >= 0)):
+            if ok:
+                spots += [(x + w - cw + P, yy), (x - P, yy)]
+        lx, rx = 8 - P, self.W - cw + P - 8
+        mid, low, high = (self.H - ch) // 2, self.H - ch + P - 8, 8 - P
+        spots += [(lx, mid), (rx, mid), (lx, high), (rx, high), (lx, low), (rx, low)]
+        return [self._clamp_spot(sx, sy, cw, ch) for sx, sy in spots]
+
+    def _arrange(self, bar, card):
+        """-> (bar spot, card spot) that do not cover each other, stay off the
+        selection where possible and off the last stroke."""
+        sel = tuple(self.sel)
+        near = None
+        if self.avoid:
+            ax, ay = self.avoid
+            near = (ax - 70, ay - 70, 140, 140)
+        def gap(v):                                     # how far the card is from the selection
+            dx = max(sel[0] - (v[0] + v[2]), v[0] - (sel[0] + sel[2]), 0)
+            dy = max(sel[1] - (v[1] + v[3]), v[1] - (sel[1] + sel[3]), 0)
+            return math.hypot(dx, dy)
+        cards = [(i, c, self._visible(c, card))
+                 for i, c in enumerate(self._card_spots(card[0], card[1], bar[1] - 2 * Glass.PAD))]
+        best = None
+        for bi, b in enumerate(self._bar_spots(*bar)):
+            bv = self._visible(b, bar)
+            apart = self._visible(b, bar, 6)            # keep a little air between them
+            hit = bool(near and self._overlap(bv, near))
+            bar_sel = self._overlap(bv, sel)
+            for ci, c, cv in cards:
+                score = (self._overlap(apart, cv), hit, self._overlap(cv, sel), bar_sel,
+                         bi * 120 + gap(cv), ci)
+                if best is None or score < best[0]:
+                    best = (score, b, c)
+        return best[1], best[2]
 
     def _place_toolbar(self):
         if not self.sel or not self.show_card:
@@ -1176,34 +1248,29 @@ class Snip(Gtk.Window):
             self.tips.hide()
             return False
         self.bar.show()
-        _m, nat = self.bar.get_preferred_size()
-        bw, bh = nat.width, nat.height
-        spots = self._bar_spots(bw, bh)
-        bx, by = spots[0]
-        if self.avoid:                                  # step aside from where you are drawing
-            ax, ay = self.avoid
-            for sx, sy in spots:
-                P, m = Glass.PAD, 70
-                if not (sx + P - m <= ax <= sx + bw - P + m and sy + P - m <= ay <= sy + bh - P + m):
-                    bx, by = sx, sy
-                    break
-        self.fixed.move(self.bar, bx, by)
         self.card.show()
+        _m, nat = self.bar.get_preferred_size()
         _m, cn = self.card.get_preferred_size()
-        cw, ch = cn.width, cn.height
-        x, y, w, h = self.sel
-        P = Glass.PAD
-        if x + w + 4 + cw - 2 * P <= self.W:            # beside the selection, right ...
-            cx, cy = x + w + 4 - P, min(max(y - P, -P), self.H - ch + P)
-        elif x - 4 - cw + 2 * P >= 0:                   # ... or left
-            cx, cy = x - 4 - cw + P, min(max(y - P, -P), self.H - ch + P)
-        else:                                           # selection too big: dock on the screen's left
-            cx, cy = 6 - P, max(0, (self.H - ch) // 2)
-        self.fixed.move(self.card, int(cx), int(cy))
+        bar, card = (nat.width, nat.height), (cn.width, cn.height)
+        bspot, cspot = self._arrange(bar, card)
+        self.fixed.move(self.bar, *bspot)
+        self.fixed.move(self.card, *cspot)
         if self.show_hint and not self.entry:
             self.tips.show()
             _m, tn = self.tips.get_preferred_size()
-            self.fixed.move(self.tips, (self.W - tn.width) // 2, -Glass.PAD + 6)
+            tip = (tn.width, tn.height)
+            taken = (self._visible(bspot, bar, 6), self._visible(cspot, card, 6))
+            mid = (self.W - tn.width) // 2
+            options = [(mid, 6 - Glass.PAD), (mid, self.H - tn.height + Glass.PAD - 6)]
+
+            def cost(spot):
+                v = self._visible(spot, tip)
+                return (sum(self._overlap(v, r) for r in taken), self._overlap(v, tuple(self.sel)))
+            spot = min(options, key=cost)
+            if cost(spot)[0]:                           # no free place: better no tips than covered buttons
+                self.tips.hide()
+            else:
+                self.fixed.move(self.tips, *spot)
         else:
             self.tips.hide()
         return False
@@ -1953,6 +2020,8 @@ def start(app, on_close=None):
     win = Snip(app, pix, sc, on_close)
     win.move(0, 0)
     win.show_all()
+    win._sync_tools()      # show_all() revealed the parts only some tools use
     win.bar.hide()
     win.card.hide()
+    win.tips.hide()
     return True
