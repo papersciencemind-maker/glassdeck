@@ -579,7 +579,8 @@ class Panel(Gtk.Window):
         """Keep a page's header and separator in place and scroll the rest, so
         nothing is cut off on low screens."""
         body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=page.get_spacing())
-        body.set_margin_end(6)                  # room for the overlay scrollbar
+        body.set_margin_end(14)                 # keeps the scrollbar clear of the switches
+        w.add_class(page, "scrolled")           # scrollbar sits nearer the edge
         for child in page.get_children()[2:]:
             page.remove(child)
             body.pack_start(child, False, False, 0)

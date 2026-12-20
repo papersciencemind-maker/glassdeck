@@ -127,6 +127,7 @@ window.glassdeck, window.glassdeck-indicator { background: transparent; }
     border-radius: 16px; border: 1px solid transparent;
     padding: 10px;
 }
+.glassdeck .tile.scrolled { padding-right: 2px; }
 .glassdeck button.tile:hover, .glassdeck button.tile:active,
 .glassdeck .tile.on { background: none; background-color: transparent; }
 .glassdeck .tile.on * { color: #ffffff; }
