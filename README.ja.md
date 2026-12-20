@@ -14,7 +14,7 @@
 [最新リリース](https://github.com/papersciencemind-maker/glassdeck/releases/latest) から `.deb` をダウンロードしてインストールします。
 
 ```bash
-sudo apt install ./glassdeck_1.17.2_all.deb
+sudo apt install ./glassdeck_1.18.0_all.deb
 ```
 
 マウスポインタを画面の右上隅に移動するか、パネルの GlassDeck アイコンをクリックすると開きます。
@@ -55,7 +55,7 @@ macOS Ventura / Sonoma / Sequoia をもとにした比較です。
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb を作成
-sudo apt install ./dist/glassdeck_1.17.2_all.deb
+sudo apt install ./dist/glassdeck_1.18.0_all.deb
 ```
 
 パッケージは `/usr/lib/glassdeck` にインストールされ、`/usr/bin/glassdeck` コマンドを提供し、`/etc/xdg/autostart` によりログイン時に起動します。削除は `sudo apt remove glassdeck`。カラーフィルタがオンの場合は先にオフにしてください（または *システム設定 › エクステンション* で *GlassDeck Color Filters* を無効にします）。そうしないとフィルタがかかったままになります。
@@ -113,6 +113,8 @@ glassdeck --quit
 コマンドでも実行できます：`glassdeck --filter grayscale|deutan|protan|tritan`、`glassdeck --do dark|night|focus|awake`、`glassdeck --page display`。
 
 **エディタ付きスクリーンショット。** スクリーンショットのタイルをクリック（または `glassdeck --snip`、ショートカット設定で*エディタ付きスクリーンショット*に割り当てたキー。システムのスクリーンショットキーはそのままです）すると画面が静止します。矩形をドラッグし、すりガラスのツールバーで描き込めます：直線、矢印、四角、塗りつぶし、楕円、ペン、蛍光ペン（**ブラシ**または**図形**）、テキスト、番号、モザイク。選択範囲の横のサイドカードには18色のプリセット、フルカラーピッカー、**不透明度**と**サイズ**のスライダー（ホイールでもサイズ変更）、**レイヤー**スイッチ、**角丸**スイッチ（保存・コピー・ピン留めの画像をスクワークルの角丸に。既定は直角）、レイヤー一覧があります。レイヤーをオンにすると各図形が独立し、一覧で非表示・削除・選択・順序変更ができ、**Ctrl を押しながらドラッグ**で図形を移動、*図形を編集*でスタイル変更ができます。オフにすると Flameshot のように画像へ直接描きます。Enter でコピー、Ctrl+S で Pictures に保存、ピンで画面上に固定、Ctrl+Z / Ctrl+Shift+Z で取り消し・やり直し、Ctrl+A で全画面選択、Space または右クリックでパネルを隠し、F1 で画面上のヒントを切り替え、Esc でキャンセル。描画中はツールバーが避け、選択範囲が大きすぎるときサイドカードは画面端に固定されます。タイルを右クリックすると全画面 / ウィンドウ / 範囲を選べます。設定の *Area screenshots open the editor* をオフにすると通常の範囲スクリーンショットに戻ります。
+
+**エディタ。** *エディタで開く*（撮影画面のサイドカード、またはピン留め画像のメニュー）で別ウィンドウに開き、レイヤーは編集可能なままです。背景（カラフルな抽象、黒、グレー、白、任意の色、なし、選んだフォルダーの自分の画像）を付け、余白と角丸を調整し、タイトルとキャプションを追加して、コピー・保存・名前を付けて保存・ピン留めできます。Ctrl を押すと図形に移動アイコンが表示され、選択した図形はハンドルでサイズ変更できます。ピン留め画像には右クリックメニューがあります。
 
 ### Color Filters
 

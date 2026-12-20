@@ -14,7 +14,7 @@
 [최신 릴리스](https://github.com/papersciencemind-maker/glassdeck/releases/latest)에서 `.deb` 파일을 내려받아 설치합니다.
 
 ```bash
-sudo apt install ./glassdeck_1.17.2_all.deb
+sudo apt install ./glassdeck_1.18.0_all.deb
 ```
 
 그런 다음 마우스 포인터를 화면 오른쪽 위 모서리로 옮기거나, 패널의 GlassDeck 아이콘을 클릭하면 열립니다.
@@ -55,7 +55,7 @@ macOS Ventura / Sonoma / Sequoia를 기준으로 한 비교입니다.
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb 생성
-sudo apt install ./dist/glassdeck_1.17.2_all.deb
+sudo apt install ./dist/glassdeck_1.18.0_all.deb
 ```
 
 패키지는 `/usr/lib/glassdeck`에 설치되고 `/usr/bin/glassdeck` 명령을 제공하며, `/etc/xdg/autostart`를 통해 로그인할 때 실행됩니다. 제거는 `sudo apt remove glassdeck`. 색상 필터가 켜져 있다면 먼저 끄세요(또는 *시스템 설정 › 확장* 에서 *GlassDeck Color Filters* 를 끄세요). 그렇지 않으면 필터가 그대로 남습니다.
@@ -113,6 +113,8 @@ glassdeck --quit
 터미널에서도 실행할 수 있습니다: `glassdeck --filter grayscale|deutan|protan|tritan`, `glassdeck --do dark|night|focus|awake`, `glassdeck --page display`.
 
 **편집기가 있는 스크린샷.** 스크린샷 타일을 누르면(또는 `glassdeck --snip`, 단축키 설정에서 *편집기가 있는 스크린샷*에 지정한 키. 시스템 캡처 단축키는 그대로입니다) 화면이 바로 멈춥니다. 사각형을 드래그한 뒤 반투명 유리 도구 막대로 그릴 수 있습니다: 직선, 화살표, 사각형, 채운 상자, 타원, 펜, 형광펜(**브러시** 또는 **도형**), 텍스트, 단계 번호, 모자이크. 선택 영역 옆 카드에는 기본 18색, 전체 색상 선택기, **불투명도**와 **크기** 슬라이더(마우스 휠로도 크기 조절), **레이어** 스위치, **둥근 모서리** 스위치(저장·복사·고정한 스크린샷에 스쿼클 모서리 적용, 기본은 직각), 레이어 목록이 있습니다. 레이어를 켜면 모든 도형이 따로 유지되어 목록에서 숨기기·삭제·선택·순서 변경이 가능하고, **Ctrl을 누른 채 드래그**해 도형을 이동하거나 *도형 편집*으로 스타일을 바꿀 수 있습니다. 끄면 Flameshot처럼 이미지에 바로 그립니다. Enter 복사, Ctrl+S 사진 폴더에 저장, 핀 버튼으로 화면에 고정, Ctrl+Z / Ctrl+Shift+Z 실행 취소·다시 실행, Ctrl+A 전체 화면 선택, Space 또는 오른쪽 클릭으로 패널 숨김, F1로 화면 도움말 전환, Esc 취소. 그리는 동안 도구 막대가 비켜나며, 선택 영역이 너무 크면 옆 카드가 화면 가장자리에 붙습니다. 타일을 오른쪽 클릭하면 전체 화면 / 창 / 영역을 고를 수 있습니다. 설정의 *Area screenshots open the editor*를 끄면 일반 영역 캡처로 돌아갑니다.
+
+**편집기.** *편집기에서 열기*(캡처 화면의 옆 카드 또는 고정 이미지 메뉴)로 별도 창에서 열며 레이어는 계속 편집할 수 있습니다. 배경(화려한 추상, 검정, 회색, 흰색, 사용자 색, 없음, 선택한 폴더의 내 이미지)을 넣고 여백과 둥근 모서리를 조절하고 제목과 설명을 추가한 뒤 복사, 저장, 다른 이름으로 저장, 고정할 수 있습니다. Ctrl을 누르면 도형에 이동 아이콘이 나타나고, 선택한 도형은 손잡이로 크기를 바꿀 수 있습니다. 고정 이미지에는 오른쪽 클릭 메뉴가 있습니다.
 
 ### Color Filters
 

@@ -110,6 +110,13 @@ class HotCorner:
             return (g.x + g.width, g.y), 0, g
         return None, dist, g
 
+    @staticmethod
+    def _button_down():
+        root = Gdk.get_default_root_window()
+        seat = Gdk.Display.get_default().get_default_seat()
+        mask = root.get_device_position(seat.get_pointer())[3]
+        return bool(mask & (Gdk.ModifierType.BUTTON1_MASK | Gdk.ModifierType.BUTTON3_MASK))
+
     def _interval(self, dist):
         for limit, ms in self.STEPS:
             if dist <= limit:
@@ -135,6 +142,11 @@ class HotCorner:
             self.armed, self.since = True, None
             self._hide_indicator()
             return self.OFF_MS
+        if panel is not None and getattr(panel, "_snip_on", False) and self._button_down():
+            # an area is being dragged or a shape drawn: don't pop up under it
+            self.armed, self.since = False, None
+            self._hide_indicator()
+            return self.PANEL_OPEN_MS
         if panel is not None and panel.visible_now:
             self.since = None
             self._hide_indicator()

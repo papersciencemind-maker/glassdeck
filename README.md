@@ -14,7 +14,7 @@ A macOS-style Control Center for **Linux Mint (Cinnamon, X11)**. Written in Pyth
 Download the `.deb` from the [latest release](https://github.com/papersciencemind-maker/glassdeck/releases/latest) and install it:
 
 ```bash
-sudo apt install ./glassdeck_1.17.2_all.deb
+sudo apt install ./glassdeck_1.18.0_all.deb
 ```
 
 Then move the pointer into the top-right corner of the screen, or click the GlassDeck icon in the panel.
@@ -57,7 +57,7 @@ From the release `.deb` (system-wide), see [Install](#install) above. To build t
 
 ```bash
 ./packaging/build-deb.sh                      # writes dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.17.2_all.deb
+sudo apt install ./dist/glassdeck_1.18.0_all.deb
 ```
 
 The package installs to `/usr/lib/glassdeck`, provides `/usr/bin/glassdeck`, and starts at login via `/etc/xdg/autostart`. Remove it with `sudo apt remove glassdeck`. If a Color Filter is on, turn it off first (or disable *GlassDeck Color Filters* in *System Settings › Extensions*): the screen would otherwise stay filtered.
@@ -111,6 +111,8 @@ While the panel is open, everything updates live from system events: volume keys
 ### Keyboard shortcuts
 
 **Screenshot with editor.** Click the Screenshot tile (or run `glassdeck --snip`, or give *Screenshot with editor* a key in Keyboard Shortcuts; the system's own screenshot keys stay as they are) and the screen freezes: drag a rectangle, then draw on it with a frosted-glass toolbar: line, arrow, rectangle, filled box, ellipse, pen, highlighter (**Brush** or **Shape**), text, step numbers and pixelate. A side card beside the selection has 18 preset colours, a full colour picker, **opacity** and **size** sliders (the mouse wheel changes size too), a **Layers** switch, a **Rounded corners** switch (squircle corners on saved, copied and pinned shots; square by default) and the layer list. With Layers on, every shape stays separate: hide, delete, select and reorder them in the list, hold **Ctrl and drag** a shape to move it, or use *Edit shapes* to restyle one; switch Layers off to draw flat like Flameshot. Enter copies, Ctrl+S saves to Pictures, the pin button leaves it floating on the screen, Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl+A selects the whole screen, Space or right-click hides the panels, F1 toggles the on-screen tips, Esc cancels. The toolbar steps aside while you draw, and the side card docks on the screen edge when the selection is too big. Right-click the tile for Entire Screen / Window / Selection. Turn the editor off in Settings › *Area screenshots open the editor* to get the plain area screenshot back.
+
+**Editor.** *Open in editor* (in the capture screen's side card, or a pinned picture's menu) opens the shot in its own window with the layers still editable: put it on a backdrop (colourful abstract, black, grey, white, a custom colour, none, or your own images from a folder you choose), set the margin and the corner rounding, add a title and a caption, then copy, save, save as or pin it. Hold Ctrl to see move badges on your shapes; a selected shape has handles to resize it. Pinned pictures have a right-click menu (copy, save as, keep on top or not, hide, close all).
 
 *Edit GlassDeck… › Keyboard Shortcuts…* sets a key for: open / close the panel, the Displays page, color filter on / off, each filter (Grayscale and the three color-blindness corrections), Night Light, Dark Mode, Focus and Keep Awake. Click an action and press the keys (with Ctrl, Alt or Super); Backspace removes it. **Use suggested shortcuts** fills in the unset ones and skips any that are taken. Nothing is bound until you choose to. They are ordinary Cinnamon custom shortcuts, so they work with the panel closed. The same page shows your screenshot keys (Print and friends, which belong to Cinnamon).
 

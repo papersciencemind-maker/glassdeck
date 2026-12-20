@@ -1011,25 +1011,31 @@ class Panel(Gtk.Window):
         from . import snip as _snip
         if getattr(self, "_snip_on", False):
             return
-        reopen = keep_panel and self.visible_now
+        frozen_with_panel = keep_panel and self.visible_now
+        self._snip_on = True        # from now on, not only once the screen is frozen
 
         def go():
-            self._snip_on = True
-
             def closed():
-                self._snip_on = False
-                if reopen and self.visible_now:
-                    self._grab()
-            if not _snip.start(self.app, closed):
-                self._snip_on = False
-                return False
+                self._snip_on, self._snip_win = False, None
+            win = None
+            try:
+                win = _snip.start(self.app, closed)
+            finally:                # never leave the panel thinking a capture is up
+                if not win:
+                    self._snip_on = False
+            if win:
+                self._snip_win = win
+                if frozen_with_panel:
+                    self.hide_panel()       # it is in the frozen picture already
             return False
-        if reopen:
+        if frozen_with_panel:
             self._ungrab()
-            GLib.timeout_add(60, go)
-        else:
+            GLib.timeout_add(30, go)
+        elif self.visible_now:
             self.hide_panel()
-            GLib.timeout_add(350, go)
+            GLib.timeout_add(350, go)       # let it fade out of the picture
+        else:
+            GLib.timeout_add(10, go)        # freeze the screen as it is now
 
     def _take_shot(self, kind):
         if kind == "area" and self.config["snip_editor"]:
@@ -2158,6 +2164,8 @@ class Panel(Gtk.Window):
         self.get_child().show_all()
         self._apply_layout()
         self.show()
+        if getattr(self, "_snip_on", False):
+            self.get_window().raise_()          # above the capture screen
         self._animate(0.0, 1.0, 170, y - 10, y)
         self.live.start()
         # events drive updates now; a slow full refresh is only a safety net
@@ -2175,6 +2183,9 @@ class Panel(Gtk.Window):
             GLib.source_remove(self.refresh_id)
             self.refresh_id = 0
         self._ungrab()
+        snip_win = getattr(self, "_snip_win", None)
+        if snip_win is not None:
+            snip_win.take_back()            # the capture screen needs mouse and keys again
         y = self.origin[1]
 
         def finished():

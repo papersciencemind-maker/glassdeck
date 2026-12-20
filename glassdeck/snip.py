@@ -30,7 +30,7 @@ HANDLE = 6
 ACCENT = (0.04, 0.52, 1.0)
 _pins = []                  # pinned screenshots stay alive while open
 # what you last chose is kept while GlassDeck runs
-STATE = {"color": "#ff3b30", "alpha": 1.0, "size": 5, "layers": True, "hl": "brush", "hint": True}
+STATE = {"color": "#ff3b30", "alpha": 1.0, "size": 5, "layers": True, "hl": "shape", "hint": True}
 
 
 def _rgb(hexcolor):
@@ -169,6 +169,12 @@ def _icon(cr, kind, w, h, fg):
         cr.stroke()
     elif kind == "round":
         squircle(cr, cx - r * 1.1, cy - r * 1.1, r * 2.2, r * 2.2, r * 0.9)
+        cr.stroke()
+    elif kind == "editor":
+        cr.rectangle(cx - r, cy - r, r * 2, r * 2)
+        cr.stroke()
+        cr.move_to(cx - r * 0.45, cy + r * 0.45)
+        cr.line_to(cx + r * 0.6, cy - r * 0.6)
         cr.stroke()
     elif kind == "help":
         cr.arc(cx, cy, r * 1.15, 0, 2 * math.pi)
@@ -810,8 +816,8 @@ def hit_item(it, x, y):
 
 
 class Snip(Gtk.Window):
-    def __init__(self, app, pixbuf, scale=1, on_close=None):
-        super().__init__(type=Gtk.WindowType.POPUP)
+    def __init__(self, app, pixbuf, scale=1, on_close=None, wtype=Gtk.WindowType.POPUP):
+        super().__init__(type=wtype)
         self.app, self.on_close = app, on_close
         self.sc = scale
         self.pix = pixbuf
@@ -840,6 +846,7 @@ class Snip(Gtk.Window):
         self.drag = None
         self.entry = None
         self._closed = False
+        self.ctrl = False               # Ctrl held: shapes show a move badge
         self._blur = None
         self.show_card = True
         self.avoid = None               # where the last stroke ended: the toolbar keeps clear of it
@@ -865,7 +872,13 @@ class Snip(Gtk.Window):
         self.tips.hide()
         self.add(self.fixed)
         self.connect("key-press-event", self._key)
+        self.connect("key-release-event", self._key_up)
         self.connect("map-event", lambda *a: GLib.idle_add(self._grab))
+        # sees every click before the toolbar and canvas do
+        self._first = Gtk.GestureMultiPress.new(self)
+        self._first.set_button(0)
+        self._first.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        self._first.connect("pressed", self._first_press)
 
         css = Gtk.CssProvider()
         css.load_from_data(b"""
@@ -986,6 +999,10 @@ class Snip(Gtk.Window):
         self.round_chip = Chip(tr("Rounded corners"), tr("Give the screenshot squircle corners"),
                                self._toggle_round, "round")
         card.pack_start(self.round_chip, False, False, 0)
+        self.editor_chip = Chip(tr("Open in editor"),
+                                tr("Backgrounds, title and caption; your layers stay editable"),
+                                self._open_editor, "editor")
+        card.pack_start(self.editor_chip, False, False, 0)
         self.layer_list = LayerList(self)
         card.pack_start(self.layer_list, False, False, 0)
         self.hl_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
@@ -1276,6 +1293,19 @@ class Snip(Gtk.Window):
         return False
 
     # ------------------------------------------------------------ input
+    def _first_press(self, gesture, *_):
+        """A click on the capture screen while the control panel is open over it
+        only closes the panel, as a click outside the panel always does."""
+        panel = getattr(self.app, "panel", None)
+        if panel is not None and panel.visible_now:
+            gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+            panel.hide_panel()
+
+    def take_back(self):
+        if not self._closed:
+            self._grab_tries = 0
+            GLib.idle_add(self._grab)
+
     def _grab(self):
         win = self.get_window()
         if win is None or self._closed:
@@ -1343,9 +1373,22 @@ class Snip(Gtk.Window):
         x, y = self._clamp(ev.x, ev.y)
         self.bar.hide()                         # the toolbar and tips step aside while you draw
         self.tips.hide()
-        if ev.state & Gdk.ModifierType.CONTROL_MASK and self.layers and self._inside(x, y) \
-                and self._pick_at(x, y):                 # Ctrl + drag moves a shape, like Photoshop
+        grip = self._grip_at(x, y)
+        if grip:                                        # resize the selected shape
+            self._start_grip(grip, x, y)
+            self.area.queue_draw()
             return True
+        if ev.state & Gdk.ModifierType.CONTROL_MASK and self.layers and self._inside(x, y):
+            it = self._badge_at(x, y)
+            if it is not None:                          # its move badge
+                self.sel_item = it
+                self._push()
+                self.drag = ("item", x, y, copy.deepcopy(it["pts"]))
+                self._load_style(it)
+                self.area.queue_draw()
+                return True
+            if self._pick_at(x, y):                     # Ctrl + drag moves a shape, like Photoshop
+                return True
         if self.tool == "pick" and self.sel:
             self._pick_at(x, y)
             return True
@@ -1366,6 +1409,103 @@ class Snip(Gtk.Window):
             self.drag = ("new", x, y)
         self.area.queue_draw()
         return True
+
+    def _set_ctrl(self, on):
+        if on != self.ctrl:
+            self.ctrl = on
+            self.area.queue_draw()
+
+    def _key_up(self, _w, ev):
+        if ev.keyval in (Gdk.KEY_Control_L, Gdk.KEY_Control_R):
+            self._set_ctrl(False)
+        return False
+
+    @staticmethod
+    def _centre(it):
+        x0, y0, x1, y1 = bbox(it)
+        return (x0 + x1) / 2, (y0 + y1) / 2
+
+    def _badge_at(self, x, y):
+        for it in reversed(self.items):
+            if not it.get("hidden"):
+                cx, cy = self._centre(it)
+                if math.hypot(x - cx, y - cy) <= 15:
+                    return it
+        return None
+
+    def _grips(self, it):
+        """[(name, x, y)] handles of a selected shape: the ends of a line or
+        arrow, a box around the others, one corner for text and step numbers."""
+        k, pts = it["kind"], it["pts"]
+        if k in ("line", "arrow") and len(pts) >= 2:
+            return [("p0",) + tuple(pts[0]), ("p1",) + tuple(pts[-1])]
+        if k in ("text", "number"):
+            x0, y0, x1, y1 = bbox(it)
+            return [("size", x1, y1)]
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        l, r, t, b = min(xs), max(xs), min(ys), max(ys)
+        mx, my = (l + r) / 2, (t + b) / 2
+        return [("nw", l, t), ("n", mx, t), ("ne", r, t), ("w", l, my), ("e", r, my),
+                ("sw", l, b), ("s", mx, b), ("se", r, b)]
+
+    def _grip_at(self, x, y):
+        it = self.sel_item
+        if it is None or it.get("hidden") or it not in self.items:
+            return None
+        return next((n for n, gx, gy in self._grips(it) if math.hypot(x - gx, y - gy) <= 9), None)
+
+    def _start_grip(self, name, x, y):
+        it = self.sel_item
+        self._push()
+        self.drag = ("grip", name, list(it["pts"]), bbox(it), it["size"])
+
+    def _drag_grip(self, x, y):
+        _k, name, pts, box, size = self.drag
+        it = self.sel_item
+        if name == "p0":
+            it["pts"] = [(x, y), pts[-1]]
+        elif name == "p1":
+            it["pts"] = [pts[0], (x, y)]
+        elif name == "size" and it["kind"] == "number":
+            cx, cy = pts[0]
+            it["size"] = int(min(40, max(1, round((max(abs(x - cx), abs(y - cy)) - 8) / 1.3))))
+        elif name == "size":
+            ratio = max(0.05, (x - box[0]) / max(1.0, box[2] - box[0]))
+            it["size"] = int(min(60, max(1, round(((8 + size * 1.1) * ratio - 8) / 1.1))))
+        else:
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            l, r, t, b = min(xs), max(xs), min(ys), max(ys)
+            nl, nr = (x if "w" in name else l), (x if "e" in name else r)
+            nt, nb = (y if "n" in name else t), (y if "s" in name else b)
+            sx = (nr - nl) / (r - l) if r > l else 1.0
+            sy = (nb - nt) / (b - t) if b > t else 1.0
+            it["pts"] = [(nl + (px - l) * sx, nt + (py - t) * sy) for px, py in pts]
+
+    def _draw_shape_controls(self, cr):
+        if self.ctrl and self.layers:
+            for it in self.items:
+                if it.get("hidden"):
+                    continue
+                cx, cy = self._centre(it)
+                cr.arc(cx, cy, 13, 0, 2 * math.pi)
+                cr.set_source_rgba(*ACCENT, 0.95)
+                cr.fill_preserve()
+                cr.set_source_rgb(1, 1, 1)
+                cr.set_line_width(1.5)
+                cr.stroke()
+                cr.save()
+                cr.translate(cx - 13, cy - 13)
+                _icon(cr, "select", 26, 26, (1, 1, 1, 1))
+                cr.restore()
+        it = self.sel_item
+        if it is not None and not it.get("hidden") and it in self.items:
+            for _n, gx, gy in self._grips(it):
+                cr.rectangle(gx - 4.5, gy - 4.5, 9, 9)
+                cr.set_source_rgb(1, 1, 1)
+                cr.fill_preserve()
+                cr.set_source_rgba(*ACCENT, 1)
+                cr.set_line_width(1.6)
+                cr.stroke()
 
     def _pick_at(self, x, y):
         for it in reversed(self.items):
@@ -1391,11 +1531,14 @@ class Snip(Gtk.Window):
 
     def _motion(self, _w, ev):
         x, y = self._clamp(ev.x, ev.y)
+        self._set_ctrl(bool(ev.state & Gdk.ModifierType.CONTROL_MASK))
         if self.cur:
             self._extend_item(x, y)
         elif self.drag:
             kind = self.drag[0]
-            if kind == "item":
+            if kind == "grip":
+                self._drag_grip(x, y)
+            elif kind == "item":
                 _k, x0, y0, pts0 = self.drag
                 self.sel_item["pts"] = [(px + x - x0, py + y - y0) for px, py in pts0]
             elif kind == "new":
@@ -1428,6 +1571,15 @@ class Snip(Gtk.Window):
         return True
 
     def _hover(self, x, y):
+        grip = self._grip_at(x, y)
+        if grip:
+            return self._set_cursor({"n": "ns-resize", "s": "ns-resize", "e": "ew-resize",
+                                     "w": "ew-resize", "nw": "nwse-resize", "se": "nwse-resize",
+                                     "ne": "nesw-resize", "sw": "nesw-resize",
+                                     "size": "nwse-resize"}.get(grip, "crosshair"))
+        if self.ctrl and self.layers and (self._badge_at(x, y) is not None or any(
+                hit_item(it, x, y) for it in self.items if not it.get("hidden"))):
+            return self._set_cursor("move")
         if self.tool == "pick" and self.sel:
             over = any(hit_item(it, x, y) for it in self.items if not it.get("hidden"))
             return self._set_cursor("move" if over else "default")
@@ -1555,6 +1707,9 @@ class Snip(Gtk.Window):
             self.area.queue_draw()
 
     def _key(self, _w, ev):
+        if ev.keyval in (Gdk.KEY_Control_L, Gdk.KEY_Control_R):
+            self._set_ctrl(True)
+            return False
         ctrl = ev.state & Gdk.ModifierType.CONTROL_MASK
         shift = ev.state & Gdk.ModifierType.SHIFT_MASK
         if ev.keyval == Gdk.KEY_Escape:
@@ -1788,6 +1943,7 @@ class Snip(Gtk.Window):
         cr.stroke()
         if self.tool == "select" and not (self.drag and self.drag[0] == "new"):
             self._handles(cr)
+        self._draw_shape_controls(cr)
         self._size_label(cr)
         return True
 
@@ -1897,15 +2053,39 @@ class Snip(Gtk.Window):
                   os.path.basename(path) + tr(" · copied to the clipboard")])
         self.finish()
 
+    def _source(self):
+        """The selection without drawings, and the drawings moved to match: what
+        the editor needs to keep the layers editable."""
+        x, y, w, h = self.sel
+        sc = self.sc
+        clean = self.pix.new_subpixbuf(round(x * sc), round(y * sc),
+                                       max(1, min(round(w * sc), self.pix.get_width() - round(x * sc))),
+                                       max(1, min(round(h * sc), self.pix.get_height() - round(y * sc)))).copy()
+        items = copy.deepcopy(self.items)
+        for it in items:
+            it["pts"] = [(px - x, py - y) for px, py in it["pts"]]
+        return clean, items
+
+    def _open_editor(self):
+        self._commit_text()
+        if not self.sel:
+            return
+        from . import editor
+        clean, items = self._source()
+        app, sc, rad = self.app, self.sc, self.radius
+        self.finish()
+        GLib.idle_add(lambda: (editor.open_editor(app, clean, sc, items, rad), False)[1])
+
     def _pin(self):
         self._commit_text()
         pix = self._result()
         if pix is None:
             return
         pos = (round(self.sel[0]), round(self.sel[1]))
+        source = self._source() + (self.app,)
+        rad, sc, corner = self.radius * self.sc, self.sc, self.radius
         self.finish()
-        rad = self.radius * self.sc
-        GLib.idle_add(lambda: (Pinned(pix, self.sc, pos, rad), False)[1])
+        GLib.idle_add(lambda: (Pinned(pix, sc, pos, rad, source, corner), False)[1])
 
     def finish(self):
         if self._closed:
@@ -1923,11 +2103,15 @@ class Snip(Gtk.Window):
 
 class Pinned(Gtk.Window):
     """A screenshot left floating on top: drag to move, scroll to resize,
-    double-click or Esc to close."""
+    right-click for the menu, double-click or Esc to close. Any number can be
+    pinned at once."""
 
-    def __init__(self, pixbuf, scale, pos, radius=0):
+    def __init__(self, pixbuf, scale, pos, radius=0, source=None, corner=0):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
         self.pix, self.zoom, self.radius = pixbuf, 1.0 / scale, radius
+        self.sc, self.source, self.corner = scale, source, corner
+        self.on_top = True
+        self.see_through = pixbuf.get_has_alpha() and pixbuf.get_pixels()[3] == 0   # its corner
         vis = Gdk.Screen.get_default().get_rgba_visual()
         if vis is not None:
             self.set_visual(vis)
@@ -1940,7 +2124,8 @@ class Pinned(Gtk.Window):
                         | Gdk.EventMask.KEY_PRESS_MASK)
         self.surface = Gdk.cairo_surface_create_from_pixbuf(pixbuf, 1, None)
         self._size()
-        self.move(*pos)
+        n = len(_pins) % 8                      # don't stack new pins exactly on old ones
+        self.move(pos[0] + n * 18, pos[1] + n * 18)
         self.connect("draw", self._draw)
         self.connect("button-press-event", self._press)
         self.connect("scroll-event", self._scroll)
@@ -1967,12 +2152,71 @@ class Pinned(Gtk.Window):
         W, H = self.get_allocated_width(), self.get_allocated_height()
         if self.radius:
             squircle(cr, 0.5, 0.5, W - 1, H - 1, self.radius * self.zoom)
+        elif self.see_through:
+            return True             # rounded or transparent picture: no square frame around it
         else:
             cr.rectangle(0.5, 0.5, W - 1, H - 1)
-        cr.set_source_rgba(*ACCENT, 0.9)
+        cr.set_source_rgba(*ACCENT, 0.9 if self.on_top else 0.35)
         cr.set_line_width(1)
         cr.stroke()
         return True
+
+    def menu(self):
+        m = Gtk.Menu()
+
+        def item(text, fn):
+            mi = Gtk.MenuItem(label=text)
+            mi.connect("activate", lambda *_: fn())
+            m.append(mi)
+
+        def sep():
+            m.append(Gtk.SeparatorMenuItem())
+        item(tr("Copy"), self._copy)
+        item(tr("Save"), self._save)
+        item(tr("Save as…"), self._save_as)
+        if self.source:
+            item(tr("Open in editor"), self._edit)
+        sep()
+        item(tr("Unpin (normal window)") if self.on_top else tr("Keep on top"), self._toggle_top)
+        item(tr("Hide (to the taskbar)"), self._hide)
+        sep()
+        item(tr("Close"), self.destroy)
+        if len(_pins) > 1:
+            item(tr("Close all pinned pictures"), lambda: [p.destroy() for p in list(_pins)])
+        m.show_all()
+        return m
+
+    def _copy(self):
+        clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+        clip.set_image(self.pix)
+        clip.store()
+
+    def _save(self):
+        path = be.Screenshot.new_path()
+        try:
+            self.pix.savev(path, "png", [], [])
+        except GLib.Error:
+            return
+        be.spawn(["notify-send", "-a", "GlassDeck", "-i", path, tr("Screenshot saved"),
+                  os.path.basename(path)])
+
+    def _save_as(self):
+        save_as(self, self.pix)
+
+    def _edit(self):
+        from . import editor
+        clean, items, app = self.source
+        editor.open_editor(app, clean, self.sc, copy.deepcopy(items), self.corner)
+
+    def _toggle_top(self):
+        self.on_top = not self.on_top
+        self.set_keep_above(self.on_top)
+        self.set_skip_taskbar_hint(self.on_top)
+        self.queue_draw()
+
+    def _hide(self):
+        self.set_skip_taskbar_hint(False)       # so it can be brought back
+        self.iconify()
 
     def _press(self, _w, ev):
         if ev.button == 1 and ev.type == Gdk.EventType._2BUTTON_PRESS:
@@ -1980,7 +2224,8 @@ class Pinned(Gtk.Window):
         elif ev.button == 1:
             self.begin_move_drag(1, int(ev.x_root), int(ev.y_root), ev.time)
         elif ev.button == 3:
-            self.destroy()
+            self._menu = self.menu()
+            self._menu.popup_at_pointer(ev)
         return True
 
     def _scroll(self, _w, ev):
@@ -1997,6 +2242,31 @@ class Pinned(Gtk.Window):
         if ev.keyval == Gdk.KEY_Escape:
             self.destroy()
         return True
+
+
+def save_as(parent, pix):
+    """Ask where to put pix. -> True when it was written."""
+    dlg = Gtk.FileChooserDialog(title=tr("Save as…"), transient_for=parent,
+                                action=Gtk.FileChooserAction.SAVE)
+    dlg.add_buttons(tr("Cancel"), Gtk.ResponseType.CANCEL, tr("Save"), Gtk.ResponseType.OK)
+    dlg.set_do_overwrite_confirmation(True)
+    dlg.set_keep_above(True)
+    start = be.Screenshot.new_path()
+    dlg.set_current_folder(os.path.dirname(start))
+    dlg.set_current_name(os.path.basename(start))
+    ok = False
+    if dlg.run() == Gtk.ResponseType.OK:
+        path = dlg.get_filename()
+        kind = "jpeg" if path.lower().endswith((".jpg", ".jpeg")) else "png"
+        if kind == "png" and not path.lower().endswith(".png"):
+            path += ".png"
+        try:
+            pix.savev(path, kind, [], [])
+            ok = True
+        except GLib.Error as err:
+            be.spawn(["notify-send", "-a", "GlassDeck", tr("Couldn't save the picture"), str(err)])
+    dlg.destroy()
+    return ok
 
 
 def grab_screen():
@@ -2024,4 +2294,4 @@ def start(app, on_close=None):
     win.bar.hide()
     win.card.hide()
     win.tips.hide()
-    return True
+    return win

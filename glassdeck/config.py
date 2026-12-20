@@ -50,6 +50,19 @@ DEFAULTS = {
     "slider_style": "thick",     # thick (macOS-like) or thin
     "text_scale": 100,           # panel text size in percent
     "text_follow_system": True,  # also grow / shrink with the system text-scaling factor
+    "snip_pad_x": 64,            # editor: backdrop margin left and right
+    "snip_pad_y": 64,            # editor: backdrop margin above and below
+    "snip_ratio": "auto",        # editor: shape of the whole picture
+    "snip_img_round": True,
+    "snip_shadow": True,
+    "snip_shadow_size": 10,
+    "snip_shadow_alpha": 35,     # percent
+    "snip_img_radius": 16,       # editor: corners of the picture
+    "snip_bg_radius": 0,         # editor: corners of the backdrop
+    "snip_bg": "sunset",         # editor: backdrop (a preset, plain colour, "image" or "none")
+    "snip_bg_color": "#2f6fed",
+    "snip_bg_image": "",
+    "snip_bg_folders": [],       # editor: picture folders offered as backdrops
     "snip_round": False,         # screenshots from the editor get squircle corners
     "snip_editor": True,         # area screenshots open the editor (draw, copy, save, pin)
     "language": "auto",          # auto = the system language, or en / vi / zh / ja / ko
@@ -99,6 +112,8 @@ class Config:
             d["text_scale"] = max(70, min(150, int(d.get("text_scale", 100))))
         except (TypeError, ValueError):
             d["text_scale"] = 100
+        folders = d.get("snip_bg_folders")
+        d["snip_bg_folders"] = [f for f in folders if isinstance(f, str)] if isinstance(folders, list) else []
         d["text_follow_system"] = bool(d.get("text_follow_system", True))
         if d.get("slider_style") not in SLIDER_STYLES:
             d["slider_style"] = DEFAULTS["slider_style"]
