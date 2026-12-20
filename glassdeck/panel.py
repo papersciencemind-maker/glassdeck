@@ -166,7 +166,8 @@ class Panel(Gtk.Window):
         outer.pack_start(self.stack, True, True, 0)
         self.add(outer)
 
-        self.stack.add_named(self._build_main(), "main")
+        self._scrollers = []        # (ScrolledWindow, height taken by what stays above it)
+        self.stack.add_named(self._scroller(self._build_main(), 0), "main")
         self.stack.add_named(self._build_wifi(), "wifi")
         self.stack.add_named(self._build_bluetooth(), "bluetooth")
         self.stack.add_named(self._build_sound(), "sound")
@@ -565,6 +566,33 @@ class Panel(Gtk.Window):
         if self.visible_now:
             self._fit()
 
+    def _scroller(self, child, above):
+        """Scrolls child once it is taller than the screen leaves room for."""
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_propagate_natural_height(True)
+        scroller.add(child)
+        self._scrollers.append((scroller, above))
+        return scroller
+
+    def _scroll_below_header(self, page):
+        """Keep a page's header and separator in place and scroll the rest, so
+        nothing is cut off on low screens."""
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=page.get_spacing())
+        body.set_margin_end(6)                  # room for the overlay scrollbar
+        for child in page.get_children()[2:]:
+            page.remove(child)
+            body.pack_start(child, False, False, 0)
+        page.pack_start(self._scroller(body, 76), True, True, 0)
+        return page
+
+    def _limit_height(self, workarea_height):
+        room = workarea_height - 2 * EDGE_GAP - 20      # 20: the margins inside the panel
+        for scroller, above in self._scrollers:
+            scroller.set_min_content_height(-1)         # never above the maximum
+            scroller.set_max_content_height(max(160, room - above))
+            scroller.get_vadjustment().set_value(0)
+
     def _build_edit(self):
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         w.add_class(page, "tile")
@@ -592,7 +620,7 @@ class Panel(Gtk.Window):
         self.edit_items = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         page.pack_start(self.edit_items, False, False, 0)
         self._fill_edit()
-        return page
+        return self._scroll_below_header(page)
 
     def _edit_row(self, mid, movable, index=0, count=0):
         row = Gtk.Box(spacing=8)
@@ -1263,7 +1291,7 @@ class Panel(Gtk.Window):
         quit_btn.connect("clicked", lambda *_: self.app.quit())
         page.pack_start(quit_btn, False, False, 0)
         self._sync_settings()
-        return page
+        return self._scroll_below_header(page)
 
     def _open_extension_folder(self, *_):
         folder = getattr(self.app, "ext_dir", None)
@@ -1389,6 +1417,15 @@ class Panel(Gtk.Window):
         """Resize the popup to its *natural* size (popups never shrink on their
         own, and resize(1, 1) would clamp scrollable lists to their minimum)."""
         def do():
+            # a scroller guesses its child's height without the width, which cuts
+            # off wrapped text: ask for the height at the real width instead
+            for scroller, _above in self._scrollers:
+                scroller.set_min_content_height(-1)
+                child = scroller.get_child()
+                width = scroller.get_allocated_width()
+                _m, tall = child.get_preferred_height_for_width(
+                    width if width > 1 else PANEL_WIDTH - 20)
+                scroller.set_min_content_height(min(tall, scroller.get_max_content_height()))
             _min, nat = self.get_preferred_size()
             self.resize(PANEL_WIDTH + 2 * MARGIN, nat.height)
             self.queue_draw()
@@ -2153,6 +2190,7 @@ class Panel(Gtk.Window):
         self.refresh()
 
         _geo, wa = self._geometry()
+        self._limit_height(wa.height)
         width = PANEL_WIDTH + 2 * MARGIN
         x = wa.x + wa.width - EDGE_GAP - PANEL_WIDTH - MARGIN
         y = wa.y + EDGE_GAP - MARGIN
