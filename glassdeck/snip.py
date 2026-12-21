@@ -557,7 +557,7 @@ class Tips(Glass):
             l.set_line_wrap(True)
             l.set_width_chars(64)
             l.set_max_width_chars(110)
-            l.set_size_request(min(760, win.W - 160), -1)
+            l.set_size_request(min(900, win.W - 160), -1)
             box.pack_start(l, False, False, 0)
         self.pack_start(box, False, False, 0)
         close = IconButton("close", tr("Hide tips") + "  F1", lambda _k: win._toggle_hint())
@@ -815,12 +815,30 @@ def hit_item(it, x, y):
     return True
 
 
+def _black_corners(data, w, h, reach=18):
+    """Pure black pixels of a BGRX image that touch one of its four corners."""
+    found = set()
+    for cx, cy, dx, dy in ((0, 0, 1, 1), (w - 1, 0, -1, 1), (0, h - 1, 1, -1), (w - 1, h - 1, -1, -1)):
+        todo = [(0, 0)]
+        while todo:
+            i, j = todo.pop()
+            x, y = cx + i * dx, cy + j * dy
+            if not (0 <= i < reach and 0 <= j < reach and 0 <= x < w and 0 <= y < h) or (x, y) in found:
+                continue
+            o = (y * w + x) * 4
+            if data[o:o + 3] != b"\0\0\0":
+                continue
+            found.add((x, y))
+            todo += [(i + 1, j), (i, j + 1)]
+    return found
+
+
 class Snip(Gtk.Window):
     def __init__(self, app, pixbuf, scale=1, on_close=None, wtype=Gtk.WindowType.POPUP):
         super().__init__(type=wtype)
         self.app, self.on_close = app, on_close
         self.sc = scale
-        self.pix = pixbuf
+        self.pix = self.frozen = pixbuf
         self.surface = Gdk.cairo_surface_create_from_pixbuf(pixbuf, 1, None)
         self.W = pixbuf.get_width() // scale
         self.H = pixbuf.get_height() // scale
@@ -847,6 +865,10 @@ class Snip(Gtk.Window):
         self.entry = None
         self._closed = False
         self.ctrl = False               # Ctrl held: shapes show a move badge
+        self.alt = False                # Alt held: the window under the pointer lights up
+        self.pointer = None
+        self.windows = []               # [x, y, w, h] of the frozen windows, topmost first
+        self.window_frames = []         # the same as (x, y, w, h, id) in screen pixels
         self._blur = None
         self.show_card = True
         self.avoid = None               # where the last stroke ended: the toolbar keeps clear of it
@@ -1105,7 +1127,7 @@ class Snip(Gtk.Window):
     def _update_tips(self):
         t = self.tool
         if t == "select":
-            first = tr("Drag inside to move the selection  ·  drag a dot to resize  ·  pick a tool to draw")
+            first = tr("Drag inside to move the selection  ·  drag a dot to resize  ·  Alt+click a window  ·  pick a tool to draw")
         elif t == "pick":
             first = tr("Click a shape to edit it  ·  drag to move it  ·  Delete removes it  ·  [ and ] change its order")
         elif t == "text":
@@ -1373,6 +1395,14 @@ class Snip(Gtk.Window):
         x, y = self._clamp(ev.x, ev.y)
         self.bar.hide()                         # the toolbar and tips step aside while you draw
         self.tips.hide()
+        if ev.state & Gdk.ModifierType.MOD1_MASK:       # Alt + click: that whole window
+            rect = self._window_at(x, y)
+            if rect:
+                self._commit_text()
+                self.sel, self.sel_item, self.drag = rect, None, None
+                self._bring_forward(x, y)
+                self.area.queue_draw()
+                return True
         grip = self._grip_at(x, y)
         if grip:                                        # resize the selected shape
             self._start_grip(grip, x, y)
@@ -1402,6 +1432,7 @@ class Snip(Gtk.Window):
         elif hit:
             self.drag = ("resize", hit, list(self.sel))
         else:
+            self._use_pixels(self.frozen)
             self.sel = [x, y, 0, 0]
             self.avoid = None
             self.items, self.hist, self.redo = [], [], []
@@ -1418,7 +1449,68 @@ class Snip(Gtk.Window):
     def _key_up(self, _w, ev):
         if ev.keyval in (Gdk.KEY_Control_L, Gdk.KEY_Control_R):
             self._set_ctrl(False)
+        elif ev.keyval in (Gdk.KEY_Alt_L, Gdk.KEY_Alt_R, Gdk.KEY_Meta_L, Gdk.KEY_Meta_R):
+            self._set_alt(False)
         return False
+
+    def _set_alt(self, on):
+        if on != self.alt and self.windows:
+            self.alt = on
+            self.area.queue_draw()
+
+    def _window_at(self, x, y):
+        """The part on screen of the topmost window under (x, y), or None."""
+        for wx, wy, ww, wh in self.windows:
+            if wx <= x < wx + ww and wy <= y < wy + wh:
+                l, t = max(0, wx), max(0, wy)
+                return [l, t, min(self.W, wx + ww) - l, min(self.H, wy + wh) - t]
+        return None
+
+    def _use_pixels(self, pix):
+        if pix is not self.pix:
+            self.pix = pix
+            self.surface = Gdk.cairo_surface_create_from_pixbuf(pix, 1, None)
+            self.__dict__.pop("_base_s", None)
+
+    def _bring_forward(self, x, y):
+        """Show the picked window whole: paint its own pixels over whatever
+        was covering it on the frozen screen."""
+        self._use_pixels(self.frozen)
+        for (wx, wy, ww, wh), frame in zip(self.windows, self.window_frames):
+            if wx <= x < wx + ww and wy <= y < wy + wh:
+                got = be.X11Windows.pixels(frame[4], *frame[:4])
+                break
+        else:
+            return
+        if not got:
+            return
+        gx, gy, gw, gh, depth, data = got
+        fmt = cairo.FORMAT_ARGB32 if depth == 32 else cairo.FORMAT_RGB24
+        own = cairo.ImageSurface.create_for_data(bytearray(data), fmt, gw, gh, gw * 4)
+        width, height = self.frozen.get_width(), self.frozen.get_height()
+        surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, height)
+        cr = cairo.Context(surf)
+        screen = Gdk.cairo_surface_create_from_pixbuf(self.frozen, 1, None)
+        cr.set_source_surface(screen, 0, 0)
+        cr.paint()
+        cr.set_source_surface(own, gx, gy)
+        cr.paint()
+        if depth == 24:             # no alpha: outside the rounded corners is plain black
+            for px, py in _black_corners(data, gw, gh):
+                cr.rectangle(gx + px, gy + py, 1, 1)
+            cr.set_source_surface(screen, 0, 0)
+            cr.fill()
+        self._use_pixels(Gdk.pixbuf_get_from_surface(surf, 0, 0, width, height))
+
+    def _draw_window_pick(self, cr):
+        rect = self._window_at(*self.pointer) if self.alt and self.pointer else None
+        if rect:
+            cr.rectangle(*rect)
+            cr.set_source_rgba(*ACCENT, 0.22)
+            cr.fill_preserve()
+            cr.set_source_rgba(*ACCENT, 1)
+            cr.set_line_width(3)
+            cr.stroke()
 
     @staticmethod
     def _centre(it):
@@ -1531,7 +1623,9 @@ class Snip(Gtk.Window):
 
     def _motion(self, _w, ev):
         x, y = self._clamp(ev.x, ev.y)
+        self.pointer = (x, y)
         self._set_ctrl(bool(ev.state & Gdk.ModifierType.CONTROL_MASK))
+        self._set_alt(bool(ev.state & Gdk.ModifierType.MOD1_MASK))
         if self.cur:
             self._extend_item(x, y)
         elif self.drag:
@@ -1710,6 +1804,9 @@ class Snip(Gtk.Window):
         if ev.keyval in (Gdk.KEY_Control_L, Gdk.KEY_Control_R):
             self._set_ctrl(True)
             return False
+        if ev.keyval in (Gdk.KEY_Alt_L, Gdk.KEY_Alt_R, Gdk.KEY_Meta_L, Gdk.KEY_Meta_R):
+            self._set_alt(True)
+            return False
         ctrl = ev.state & Gdk.ModifierType.CONTROL_MASK
         shift = ev.state & Gdk.ModifierType.SHIFT_MASK
         if ev.keyval == Gdk.KEY_Escape:
@@ -1727,6 +1824,7 @@ class Snip(Gtk.Window):
             self._redo()
             return True
         if ctrl and ev.keyval in (Gdk.KEY_a, Gdk.KEY_A):
+            self._use_pixels(self.frozen)
             self.sel = [0, 0, self.W, self.H]
             self.avoid = None
             self.items, self.hist, self.redo = [], [], []
@@ -1919,6 +2017,7 @@ class Snip(Gtk.Window):
         if not self.sel:
             cr.set_source_rgba(0, 0, 0, 0.35)
             cr.paint()
+            self._draw_window_pick(cr)
             self._hint(cr)
             return True
         x, y, w, h = self.sel
@@ -1944,6 +2043,7 @@ class Snip(Gtk.Window):
         if self.tool == "select" and not (self.drag and self.drag[0] == "new"):
             self._handles(cr)
         self._draw_shape_controls(cr)
+        self._draw_window_pick(cr)
         self._size_label(cr)
         return True
 
@@ -1992,7 +2092,7 @@ class Snip(Gtk.Window):
     def _hint(self, cr):
         lay = PangoCairo.create_layout(cr)
         lay.set_font_description(Pango.FontDescription("Sans 13"))
-        lay.set_text(tr("Drag to select an area  ·  Ctrl+A for the whole screen  ·  Esc to cancel"), -1)
+        lay.set_text(tr("Drag to select an area  ·  Alt+click a window  ·  Ctrl+A for the whole screen  ·  Esc to cancel"), -1)
         tw, th = lay.get_pixel_size()
         x, y = (self.W - tw) / 2, self.H * 0.08
         squircle(cr, x - 16, y - 8, tw + 32, th + 16, 12)
@@ -2288,6 +2388,8 @@ def start(app, on_close=None):
     if pix is None:
         return False
     win = Snip(app, pix, sc, on_close)
+    win.window_frames = be.X11Windows.frames()
+    win.windows = [[v // sc for v in frame[:4]] for frame in win.window_frames]
     win.move(0, 0)
     win.show_all()
     win._sync_tools()      # show_all() revealed the parts only some tools use

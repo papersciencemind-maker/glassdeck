@@ -946,7 +946,12 @@ class MediaPlayers:
 
     def current(self):
         """-> dict(name,title,artist,art,playing) for the most relevant player."""
-        best = None
+        found = self.players()
+        return next((p for p in found if p["playing"]), found[0] if found else None)
+
+    def players(self):
+        """Every player that has something loaded, as the dicts of current()."""
+        found = []
         for name in self._names():
             props = self._props(name)
             if not props:
@@ -966,11 +971,18 @@ class MediaPlayers:
                     "volume": (float(props["Volume"]) if "Volume" in props
                                and props.get("CanControl", True)
                                and not self.is_browser(name) else None)}
-            if not info["title"]:
-                continue
-            if best is None or (info["playing"] and not best["playing"]):
-                best = info
-        return best
+            if info["title"]:
+                found.append(info)
+        return found
+
+    @staticmethod
+    def pick(found, shown):
+        """The player for the big tile: the one already shown while it plays,
+        else one that is playing, else the one already shown."""
+        mine = next((p for p in found if p["bus"] == shown), None)
+        if mine and mine["playing"]:
+            return mine
+        return next((p for p in found if p["playing"]), mine or (found[0] if found else None))
 
     BROWSERS = set(BUS_TO_BROWSERS) | {"firefox", "librewolf", "zen", "floorp"}
 
@@ -1133,6 +1145,91 @@ class X11Windows:
         except Exception:
             cls._disp = None        # reconnect next time
             return False
+
+    @classmethod
+    def frames(cls):
+        """[(x, y, w, h, id)] in screen pixels of the windows visible on this
+        workspace, topmost first: the frame as seen, without invisible shadows.
+        id is the window the compositor draws (the WM frame), for pixels()."""
+        try:
+            from Xlib import X, display
+            d = display.Display()
+        except Exception:
+            return []
+        try:
+            root = d.screen().root
+            atom = d.intern_atom
+
+            def prop(win, name):
+                got = win.get_full_property(atom(name), X.AnyPropertyType)
+                return list(got.value) if got else []
+            desk = (prop(root, "_NET_CURRENT_DESKTOP") or [0])[0]
+            skip_types = {atom("_NET_WM_WINDOW_TYPE_DESKTOP"), atom("_NET_WM_WINDOW_TYPE_DOCK")}
+            out = []
+            for wid in reversed(prop(root, "_NET_CLIENT_LIST_STACKING")):
+                try:
+                    win = d.create_resource_object("window", wid)
+                    if atom("_NET_WM_STATE_HIDDEN") in prop(win, "_NET_WM_STATE") \
+                            or skip_types & set(prop(win, "_NET_WM_WINDOW_TYPE")) \
+                            or (prop(win, "_NET_WM_DESKTOP") or [desk])[0] not in (desk, 0xFFFFFFFF):
+                        continue
+                    geo = win.get_geometry()
+                    pos = win.translate_coords(root, 0, 0)
+                    x, y, w, h = -pos.x, -pos.y, geo.width, geo.height
+                    shadow = prop(win, "_GTK_FRAME_EXTENTS")          # left, right, top, bottom
+                    frame = prop(win, "_NET_FRAME_EXTENTS")
+                    if len(shadow) == 4:
+                        x, y = x + shadow[0], y + shadow[2]
+                        w, h = w - shadow[0] - shadow[1], h - shadow[2] - shadow[3]
+                    elif len(frame) == 4:
+                        x, y = x - frame[0], y - frame[2]
+                        w, h = w + frame[0] + frame[1], h + frame[2] + frame[3]
+                    if w > 1 and h > 1:
+                        top = win
+                        for _ in range(8):
+                            parent = top.query_tree().parent
+                            if parent.id == root.id:
+                                break
+                            top = parent
+                        out.append((x, y, w, h, top.id))
+                except Exception:               # closed while we were looking
+                    continue
+            return out
+        except Exception:
+            return []
+        finally:
+            d.close()
+
+    @staticmethod
+    def pixels(wid, x, y, w, h):
+        """That window's own pixels inside the screen rectangle, even where
+        other windows cover it (the compositor keeps them).
+        -> (x, y, w, h, depth, BGRA bytes) or None."""
+        try:
+            from Xlib import X, display
+            d = display.Display()
+        except Exception:
+            return None
+        try:
+            screen = d.screen()
+            win = d.create_resource_object("window", wid)
+            geo = win.get_geometry()
+            pos = win.translate_coords(screen.root, 0, 0)
+            ox, oy = -pos.x, -pos.y
+            left, top = max(x, ox, 0), max(y, oy, 0)
+            right = min(x + w, ox + geo.width, screen.width_in_pixels)
+            bottom = min(y + h, oy + geo.height, screen.height_in_pixels)
+            if right <= left or bottom <= top or geo.depth not in (24, 32):
+                return None
+            got = win.get_image(left - ox, top - oy, right - left, bottom - top,
+                                X.ZPixmap, 0xffffffff)
+            if len(got.data) != (right - left) * (bottom - top) * 4:
+                return None
+            return left, top, right - left, bottom - top, geo.depth, got.data
+        except Exception:
+            return None
+        finally:
+            d.close()
 
     @staticmethod
     def _ancestors(pid):

@@ -14,7 +14,7 @@
 从[最新版本](https://github.com/papersciencemind-maker/glassdeck/releases/latest)下载 `.deb` 并安装：
 
 ```bash
-sudo apt install ./glassdeck_1.18.2_all.deb
+sudo apt install ./glassdeck_1.19.0_all.deb
 ```
 
 然后把鼠标指针移到屏幕右上角，或点击面板上的 GlassDeck 图标即可打开。
@@ -55,7 +55,7 @@ sudo apt install ./glassdeck_1.18.2_all.deb
 
 ```bash
 ./packaging/build-deb.sh                      # 生成 dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.18.2_all.deb
+sudo apt install ./dist/glassdeck_1.19.0_all.deb
 ```
 
 软件包安装到 `/usr/lib/glassdeck`，提供 `/usr/bin/glassdeck` 命令，并通过 `/etc/xdg/autostart` 在登录时启动。卸载：`sudo apt remove glassdeck`。如果色彩滤镜已开启，请先关闭（或在 *系统设置 › 扩展* 中停用 *GlassDeck Color Filters*），否则屏幕会一直保持滤镜效果。
@@ -113,6 +113,8 @@ glassdeck --quit
 也可以在终端使用：`glassdeck --filter grayscale|deutan|protan|tritan`、`glassdeck --do dark|night|focus|awake`、`glassdeck --page display`。
 
 **带编辑器的截图。** 点击截图图块（或运行 `glassdeck --snip`，或在快捷键中为*带编辑器的截图*设置按键；系统自带的截图快捷键保持不变）即刻冻结屏幕：拖出矩形后用毛玻璃工具栏绘制：直线、箭头、矩形、实心框、椭圆、画笔、荧光笔（**画笔**或**形状**）、文字、步骤编号和马赛克。选区旁的侧边卡片提供 18 种预设颜色、完整取色器、**不透明度**和**大小**滑块（鼠标滚轮也可调整大小）、**图层**开关、**圆角**开关（保存、复制和固定的截图使用 squircle 圆角，默认直角）以及图层列表。开启图层后，每个图形独立保留：可在列表中隐藏、删除、选择和调整顺序，按住 **Ctrl 并拖动**图形即可移动，或用*编辑图形*修改样式；关闭图层则像 Flameshot 一样直接画在图上。Enter 复制，Ctrl+S 保存到图片文件夹，图钉按钮将截图悬浮在屏幕上，Ctrl+Z / Ctrl+Shift+Z 撤销与重做，Ctrl+A 选择整个屏幕，空格或右键隐藏面板，F1 切换屏幕提示，Esc 取消。绘制时工具栏会自动让开，选区过大时侧边卡片会停靠在屏幕边缘。右键图块可选择全屏 / 窗口 / 选区。可在设置中关闭*区域截图使用编辑器*，恢复普通区域截图。
+
+**窗口截图。** 在截图界面按住 **Alt** 单击某个窗口即可选中它（截取该窗口本身，即使部分被其他窗口遮挡）。
 
 **编辑器。** 通过*在编辑器中打开*（截图界面的侧边卡片，或固定图片的菜单）在独立窗口中打开截图，图层仍可编辑：添加背景（彩色抽象、黑、灰、白、自定义颜色、无背景，或您所选文件夹中的图片），调整边距和圆角，添加标题和说明，然后复制、保存、另存为或固定。按住 Ctrl 会在图形上显示移动图标；选中的图形带有缩放手柄。固定图片提供右键菜单（复制、另存为、置顶/取消置顶、隐藏、全部关闭）。
 

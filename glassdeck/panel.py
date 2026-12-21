@@ -11,7 +11,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, PangoCairo
 
 from .i18n import LANGUAGES, tr
 from . import __version__
@@ -66,8 +66,9 @@ class Throttle:
 class AlbumArt(Gtk.DrawingArea):
     SIZE = 42
 
-    def __init__(self):
+    def __init__(self, size=None):
         super().__init__()
+        self.SIZE = size or AlbumArt.SIZE
         self.set_size_request(self.SIZE, self.SIZE)
         self.pixbuf = None
         self.connect("draw", self._draw)
@@ -83,11 +84,13 @@ class AlbumArt(Gtk.DrawingArea):
         if self.pixbuf is None:
             cr.set_source_rgba(0.5, 0.5, 0.55, 0.35)
             cr.paint()
-            cr.set_source_rgba(1, 1, 1, 0.8)
-            cr.select_font_face("Sans", 0, 0)
-            cr.set_font_size(20)
-            cr.move_to(s / 2 - 6, s / 2 + 7)
-            cr.show_text("♪")
+            cr.set_source_rgba(1, 1, 1, 0.9)
+            note = PangoCairo.create_layout(cr)          # Pango finds a font that has the note
+            note.set_font_description(Pango.FontDescription("Sans %d" % max(9, s * 0.36)))
+            note.set_text("♪", -1)
+            nw, nh = note.get_pixel_size()
+            cr.move_to((s - nw) / 2, (s - nh) / 2)
+            PangoCairo.show_layout(cr, note)
             return
         pb = self.pixbuf
         sc = max(s / pb.get_width(), s / pb.get_height())
@@ -420,6 +423,25 @@ class Panel(Gtk.Window):
         self.np_player_vol = False   # True: the slider drives the app's own (MPRIS) volume
         self.np_setter = Throttle(self._set_media_volume)
         self.np_dismissed, self.np_paused_since = None, False
+        # the other players, folded away until asked for
+        self.np_more = Gtk.Button()
+        self.np_more.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(self.np_more, "flat-row")
+        head = Gtk.Box(spacing=6)
+        head.set_halign(Gtk.Align.CENTER)
+        self.np_more_label = w.label("", "subtitle")
+        self.np_more_arrow = w.image(("pan-down-symbolic",), 12)
+        head.pack_start(self.np_more_label, False, False, 0)
+        head.pack_start(self.np_more_arrow, False, False, 0)
+        head.show_all()
+        self.np_more.add(head)
+        self.np_more.connect("clicked", self._toggle_players)
+        self.np_more.set_no_show_all(True)
+        self.np_tile.pack_start(self.np_more, False, False, 0)
+        self.np_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.np_list.set_no_show_all(True)
+        self.np_tile.pack_start(self.np_list, False, False, 0)
+        self.np_expanded, self.np_others, self.np_others_drawn = False, [], None
         box.pack_start(self.np_tile, False, False, 0)
 
         # --- bottom modules
@@ -1926,8 +1948,9 @@ class Panel(Gtk.Window):
                  if muted or vol == 0 else ("audio-input-microphone-symbolic",))
         self.mic_tile.set_icon(names)
 
-    def _open_player(self, *_):
-        bus, title = self.player_bus, getattr(self, "player_title", "")
+    def _open_player(self, _btn=None, bus=None, title=""):
+        if not bus:
+            bus, title = self.player_bus, getattr(self, "player_title", "")
         if not bus:
             return
         # release our pointer/keyboard grab first so the WM can focus the player
@@ -1965,8 +1988,67 @@ class Panel(Gtk.Window):
                                             Gtk.IconSize.MENU)
         self.np_mute_img.set_pixel_size(14)
 
-    def _media_cmd(self, _btn, method):
-        self.media.command(self.player_bus, method)
+    def _toggle_players(self, *_):
+        self.np_expanded = not self.np_expanded
+        self._show_others(self.np_others)
+        self._fit()
+
+    def _show_others(self, others):
+        """The "other players" line and, when unfolded, one row for each."""
+        self.np_others = others
+        open_ = self.np_expanded and bool(others)
+        drawn = (open_, tuple((p["bus"], p["title"], p["artist"], p["playing"], p["art"])
+                              for p in others))
+        if drawn == self.np_others_drawn:
+            return False
+        self.np_others_drawn = drawn
+        self.np_more_label.set_text(tr("Other players (%d)") % len(others))
+        self.np_more_arrow.set_from_icon_name(
+            w.icon_name("pan-up-symbolic" if open_ else "pan-down-symbolic", "pan-down-symbolic"),
+            Gtk.IconSize.MENU)
+        self.np_more.set_visible(bool(others))
+        for child in self.np_list.get_children():
+            child.destroy()
+        for p in others if open_ else []:
+            row = self._player_row(p)
+            row.show_all()
+            self.np_list.pack_start(row, False, False, 0)
+        self.np_list.set_visible(open_)
+        return True
+
+    def _player_row(self, p):
+        row = Gtk.Box(spacing=6)
+        jump = Gtk.Button()
+        jump.set_relief(Gtk.ReliefStyle.NONE)
+        w.add_class(jump, "np-open")
+        jump.set_tooltip_text(tr("Open %s") % p["app"])
+        jump.connect("clicked", lambda *_: self._open_player(None, p["bus"], p["title"]))
+        inner = Gtk.Box(spacing=8)
+        art = AlbumArt(30)
+        self._load_art(p["art"], art)
+        inner.pack_start(art, False, False, 0)
+        texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        texts.set_valign(Gtk.Align.CENTER)
+        texts.pack_start(w.label(p["title"], "title"), False, False, 0)
+        texts.pack_start(w.label(p["artist"] or p["app"], "subtitle"), False, False, 0)
+        inner.pack_start(texts, True, True, 0)
+        jump.add(inner)
+        row.pack_start(jump, True, True, 0)
+        for icon, method in (("media-skip-backward-symbolic", "Previous"),
+                             ("media-playback-pause-symbolic" if p["playing"]
+                              else "media-playback-start-symbolic", "PlayPause"),
+                             ("media-skip-forward-symbolic", "Next")):
+            b = Gtk.Button()
+            b.set_relief(Gtk.ReliefStyle.NONE)
+            b.set_valign(Gtk.Align.CENTER)
+            w.add_class(b, "icon-btn")
+            b.add(w.image((icon,), 14 if method == "PlayPause" else 11))
+            b.connect("clicked", self._media_cmd, method, p["bus"])
+            row.pack_start(b, False, False, 0)
+        return row
+
+    def _media_cmd(self, _btn, method, bus=None):
+        self.media.command(bus or self.player_bus, method)
         GLib.timeout_add(300, lambda: (self._refresh_media(), False)[1])
 
     # ============================================================== refresh
@@ -2081,12 +2163,16 @@ class Panel(Gtk.Window):
         self.night_tile.set_active(on)
 
     def _refresh_media(self):
+        shown = self.player_bus
+
         def fetch():
-            info = self.media.current()
-            return info, (self.media.streams(info["bus"]) if info else [])
+            found = self.media.players()
+            info = self.media.pick(found, shown)
+            others = [p for p in found if p is not info]
+            return info, (self.media.streams(info["bus"]) if info else []), others
 
         def done(res):
-            info, streams = (None, []) if isinstance(res, Exception) else res
+            info, streams, others = (None, [], []) if isinstance(res, Exception) else res
             if info and self.np_dismissed is not None:
                 # hidden with x: back as soon as something (re)starts playing
                 key = (info["bus"], info["title"])
@@ -2108,6 +2194,8 @@ class Panel(Gtk.Window):
                 return
             self.player_bus = info["bus"]
             self.player_title = info["title"]
+            if self._show_others(others):
+                self._fit()
             self.np_open.set_tooltip_text(tr("Open %s") % info["app"])
             self.np_title.set_text(info["title"])
             self.np_artist.set_text(info["artist"] or info["app"])
@@ -2137,12 +2225,13 @@ class Panel(Gtk.Window):
                 self._fit()
         be.in_thread(fetch, done)
 
-    def _load_art(self, url):
+    def _load_art(self, url, target=None):
+        target = target or self.np_art
         if not url:
-            self.np_art.set_pixbuf(None)
+            target.set_pixbuf(None)
             return
         if url in self.art_cache:
-            self.np_art.set_pixbuf(self.art_cache[url])
+            target.set_pixbuf(self.art_cache[url])
             return
 
         def fetch():
@@ -2164,7 +2253,7 @@ class Panel(Gtk.Window):
             if len(self.art_cache) > 20:
                 self.art_cache.clear()
             self.art_cache[url] = pb
-            self.np_art.set_pixbuf(pb)
+            target.set_pixbuf(pb)
         be.in_thread(fetch, done)
 
     # ======================================================== show / hide
