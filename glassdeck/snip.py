@@ -19,6 +19,7 @@ gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango, PangoCairo
 
 from . import backends as be
+from . import strokes
 from .i18n import tr
 from .widgets import squircle
 
@@ -29,8 +30,11 @@ PALETTE = (
 HANDLE = 6
 ACCENT = (0.04, 0.52, 1.0)
 _pins = []                  # pinned screenshots stay alive while open
+STYLED = ("line", "arrow", "rect", "ellipse", "pen")       # take a line style
+SQUARE = ("rect", "box", "ellipse", "disc", "pixelate")    # Ctrl keeps them square / round
 # what you last chose is kept while GlassDeck runs
-STATE = {"color": "#ff3b30", "alpha": 1.0, "size": 5, "layers": True, "hl": "shape", "hint": True}
+STATE = {"color": "#ff3b30", "alpha": 1.0, "size": 5, "layers": True, "hl": "shape", "line": "solid",
+         "hint": True}
 
 
 def _rgb(hexcolor):
@@ -100,6 +104,13 @@ def _icon(cr, kind, w, h, fg):
         cr.arc(0, 0, r, 0, 2 * math.pi)
         cr.restore()
         cr.stroke()
+    elif kind == "disc":
+        cr.save()
+        cr.translate(cx, cy)
+        cr.scale(1.0, 0.78)
+        cr.arc(0, 0, r, 0, 2 * math.pi)
+        cr.restore()
+        cr.fill()
     elif kind == "pen":
         cr.move_to(cx - r, cy + r * 0.6)
         cr.curve_to(cx - r * 0.4, cy - r * 1.2, cx + r * 0.1, cy + r * 1.2, cx + r, cy - r * 0.6)
@@ -574,7 +585,8 @@ def item_name(it):
     if k == "marker":
         return "%s · %s" % (tr("Highlighter"), tr("Shape") if it.get("mode") == "shape" else tr("Brush"))
     return {"line": tr("Line"), "arrow": tr("Arrow"), "rect": tr("Rectangle"), "box": tr("Filled box"),
-            "ellipse": tr("Ellipse"), "pen": tr("Pen"), "pixelate": tr("Pixelate")}.get(k, k)
+            "ellipse": tr("Ellipse"), "disc": tr("Filled ellipse"), "pen": tr("Pen"),
+            "pixelate": tr("Pixelate")}.get(k, k)
 
 
 class Segment(Gtk.DrawingArea):
@@ -620,6 +632,58 @@ class Segment(Gtk.DrawingArea):
             cr.set_source_rgb(1, 1, 1)
             cr.move_to(x0 + (w / n - tw) / 2, (h - th) / 2)
             PangoCairo.show_layout(cr, lay)
+        return True
+
+
+def style_name(style):
+    return {"solid": tr("Solid"), "dash": tr("Dashed"), "dot": tr("Dotted"), "dashdot": tr("Dash-dot"),
+            "heart": tr("Hearts"), "flower": tr("Flowers"), "star": tr("Stars"), "sparkle": tr("Sparkles"),
+            "diamond": tr("Diamonds"), "leaf": tr("Leaves"), "paw": tr("Paws"),
+            "note": tr("Music notes")}[style]
+
+
+class StyleButton(Gtk.Button):
+    """One line style in the picker, or (wide) the one in use."""
+
+    def __init__(self, value, on_click, wide=False):
+        super().__init__()
+        self.get_style_context().add_class("snip-btn")
+        self.value, self.wide, self.active = value, wide, False
+        self.set_relief(Gtk.ReliefStyle.NONE)
+        self.set_can_focus(False)
+        self.set_size_request(224 if wide else 37, 30)
+        self.set_tooltip_text(tr("Line style") if wide else style_name(value))
+        self.connect("draw", self._draw)
+        self.connect("clicked", lambda *_: on_click(self.value))
+
+    def show_style(self, value, active=False):
+        self.value, self.active = value, active
+        self.queue_draw()
+
+    def _draw(self, _w, cr):
+        w, h = self.get_allocated_width(), self.get_allocated_height()
+        squircle(cr, 2, 2, w - 4, h - 4, 9)
+        if self.active:
+            cr.set_source_rgba(*ACCENT, 0.95)
+        else:
+            hover = self.get_state_flags() & Gtk.StateFlags.PRELIGHT
+            cr.set_source_rgba(1, 1, 1, 0.22 if hover else 0.11)
+        cr.fill()
+        white = (1.0, 1.0, 1.0)
+        if self.value in strokes.STAMPS and not self.wide:
+            strokes.stamp(cr, self.value, w / 2, h / 2, 9, white)
+            return True
+        cr.set_source_rgb(*white)
+        left, right = (14, w - 30) if self.wide else (8, w - 8)
+        cr.move_to(left, h / 2)
+        cr.line_to(right, h / 2)
+        strokes.stroke(cr, self.value, 3 if self.value in strokes.DASHES else 3.2, white)
+        if self.wide:                               # opens a list
+            cr.set_line_width(1.8)
+            cr.move_to(w - 20, h / 2 - 2)
+            cr.line_to(w - 15, h / 2 + 3)
+            cr.line_to(w - 10, h / 2 - 2)
+            cr.stroke()
         return True
 
 
@@ -756,7 +820,7 @@ def _seg_dist(px, py, ax, ay, bx, by):
     return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
 
 
-TOOLS = ("select", "pick", "line", "arrow", "rect", "box", "ellipse", "pen", "marker",
+TOOLS = ("select", "pick", "line", "arrow", "rect", "box", "ellipse", "disc", "pen", "marker",
          "text", "number", "pixelate")
 _scratch = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 8, 8))
 
@@ -770,6 +834,10 @@ def _text_layout(cr, it):
 
 def _stroke_w(it):
     return it["size"]
+
+
+def _stamped(it):
+    return it["kind"] in STYLED and it.get("style") in strokes.STAMPS
 
 
 def bbox(it):
@@ -786,6 +854,8 @@ def bbox(it):
         pad = 2 if it.get("mode") == "shape" else it["size"] * 3.5 / 2 + 2
     if k == "arrow":
         pad = 8 + it["size"] * 2.5
+    if _stamped(it):
+        pad = max(pad, strokes.stamp_size(it["size"]) / 2 + 2)
     return min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad
 
 
@@ -795,6 +865,8 @@ def hit_item(it, x, y):
     if not (x0 - 4 <= x <= x1 + 4 and y0 - 4 <= y <= y1 + 4):
         return False
     tol = max(7, it["size"] / 2 + 5)
+    if _stamped(it):
+        tol = max(tol, strokes.stamp_size(it["size"]) / 2 + 3)
     if k in ("line", "arrow") and len(pts) >= 2:
         return _seg_dist(x, y, *pts[0], *pts[-1]) <= tol
     if k in ("pen", "marker") and len(pts) >= 2 and not (k == "marker" and it.get("mode") == "shape"):
@@ -807,11 +879,12 @@ def hit_item(it, x, y):
         inside = l - tol <= x <= r + tol and t - tol <= y <= b + tol
         deep = l + tol < x < r - tol and t + tol < y < b - tol
         return inside and not deep
-    if k == "ellipse" and len(pts) >= 2:
+    if k in ("ellipse", "disc") and len(pts) >= 2:
         (ax, ay), (bx, by) = pts[0], pts[-1]
         rx, ry = max(abs(bx - ax) / 2, 1), max(abs(by - ay) / 2, 1)
         n = math.hypot((x - (ax + bx) / 2) / rx, (y - (ay + by) / 2) / ry)
-        return abs(n - 1) * min(rx, ry) <= tol
+        edge = abs(n - 1) * min(rx, ry) <= tol
+        return edge or (k == "disc" and n < 1)
     return True
 
 
@@ -857,6 +930,7 @@ class Snip(Gtk.Window):
         self.size = STATE["size"]
         self.layers = STATE["layers"]
         self.hl = STATE["hl"]
+        self.line_style = STATE["line"]
         self.items = []
         self.hist, self.redo = [], []   # snapshots of items, for undo / redo
         self.sel_item = None            # the shape being edited (layer mode)
@@ -949,9 +1023,17 @@ class Snip(Gtk.Window):
         self.tool_btns = {}
         tips = {"select": tr("Move or resize the selection"), "pick": tr("Edit shapes"),
                 "line": tr("Line"), "arrow": tr("Arrow"), "rect": tr("Rectangle"),
-                "box": tr("Filled box"), "ellipse": tr("Ellipse"), "pen": tr("Pen"),
+                "box": tr("Filled box"), "ellipse": tr("Ellipse"), "disc": tr("Filled ellipse"),
+                "pen": tr("Pen"),
                 "marker": tr("Highlighter"), "text": tr("Text"), "number": tr("Step number"),
                 "pixelate": tr("Pixelate")}
+
+        for kind in ("line", "arrow"):
+            tips[kind] += "  ·  " + tr("Ctrl: straight or 45°")
+        for kind in ("rect", "box"):
+            tips[kind] += "  ·  " + tr("Ctrl: square")
+        for kind in ("ellipse", "disc"):
+            tips[kind] += "  ·  " + tr("Ctrl: circle")
 
         def sep():
             s = Gtk.Box()
@@ -1015,6 +1097,21 @@ class Snip(Gtk.Window):
         self.size_sl = Slider(1, 24, self.size, lambda v: "%d" % round(v),
                               self._pick_size, self._style_begin)
         card.pack_start(self.size_sl, False, False, 0)
+        self.line_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.line_box.pack_start(label(tr("Line style")), False, False, 0)
+        self.line_btn = StyleButton(self.line_style, lambda _v: self._toggle_styles(), wide=True)
+        self.line_box.pack_start(self.line_btn, False, False, 0)
+        self.style_rev = Gtk.Revealer()
+        self.style_rev.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
+        grid = Gtk.Grid(column_spacing=0, row_spacing=0)
+        self.style_btns = []
+        for i, value in enumerate(strokes.STYLES):
+            b = StyleButton(value, self._pick_style)
+            self.style_btns.append(b)
+            grid.attach(b, i % 6, i // 6, 1, 1)
+        self.style_rev.add(grid)
+        self.line_box.pack_start(self.style_rev, False, False, 0)
+        card.pack_start(self.line_box, False, False, 0)
         self.layer_chip = Chip(tr("Layers"), tr("Layers: keep shapes separate so you can move, restyle or delete them. Off: drawing is flat."),
                                self._toggle_layers)
         card.pack_start(self.layer_chip, False, False, 2)
@@ -1038,6 +1135,7 @@ class Snip(Gtk.Window):
         self.fixed.put(card, 0, 0)
         card.show_all()
         self.picker_rev.set_reveal_child(False)
+        self.style_rev.set_reveal_child(False)
         card.hide()
         self._sync_tools()
 
@@ -1060,6 +1158,9 @@ class Snip(Gtk.Window):
             self._update_tips()
         if hasattr(self, "layer_chip"):
             self.layer_list.set_visible(self.layers)
+            kind = self.sel_item["kind"] if self.sel_item is not None else self.tool
+            self.line_box.set_visible(kind in STYLED)
+            self._mark_style()
             self.hl_box.set_visible(self.tool == "marker" or (self.sel_item is not None and self.sel_item["kind"] == "marker"))
             GLib.idle_add(self._place_toolbar)
             self.custom_btn.set_active(self.picker_rev.get_reveal_child())
@@ -1103,7 +1204,30 @@ class Snip(Gtk.Window):
         for s in self.swatches:
             s.set_active(s.value.lower() == c.lower())
 
+    def _mark_style(self):
+        self.line_btn.show_style(self.line_style)
+        for b in self.style_btns:
+            b.show_style(b.value, b.value == self.line_style)
+
+    def _toggle_styles(self):
+        on = not self.style_rev.get_reveal_child()
+        self.style_rev.set_reveal_child(on)
+        if on:                                      # one list open at a time: the card stays short
+            self.picker_rev.set_reveal_child(False)
+            self.custom_btn.set_active(False)
+        GLib.idle_add(self._place_toolbar)
+
+    def _pick_style(self, style):
+        self._style_begin()
+        self.line_style = style
+        STATE["line"] = style
+        self._apply_style(style=style)
+        self.style_rev.set_reveal_child(False)
+        self._mark_style()
+        GLib.idle_add(self._place_toolbar)
+
     def _toggle_picker(self):
+        self.style_rev.set_reveal_child(False)
         self.picker.set_hex(self.color)
         self.picker_rev.set_reveal_child(not self.picker_rev.get_reveal_child())
         self.custom_btn.set_active(self.picker_rev.get_reveal_child())
@@ -1132,6 +1256,10 @@ class Snip(Gtk.Window):
             first = tr("Click a shape to edit it  ·  drag to move it  ·  Delete removes it  ·  [ and ] change its order")
         elif t == "text":
             first = tr("Click where the text goes, type, then press Enter")
+        elif self.layers and t in ("line", "arrow"):
+            first = tr("Drag to draw  ·  hold Ctrl for a straight or 45° line  ·  Ctrl + drag on a shape moves it  ·  wheel: size")
+        elif self.layers and t in SQUARE:
+            first = tr("Drag to draw  ·  hold Ctrl for a square or circle  ·  Ctrl + drag on a shape moves it  ·  wheel: size")
         elif self.layers:
             first = tr("Drag to draw  ·  hold Ctrl and drag a shape to move it  ·  mouse wheel changes the size")
         else:
@@ -1444,7 +1572,33 @@ class Snip(Gtk.Window):
     def _set_ctrl(self, on):
         if on != self.ctrl:
             self.ctrl = on
+            if self.pointer:                    # apply at once, without waiting for the mouse
+                if self.cur and self.cur["kind"] in SQUARE + ("line", "arrow"):
+                    self._extend_item(*self.pointer)
+                elif self.drag and self.drag[0] == "grip":
+                    self._drag_grip(*self.pointer)
             self.area.queue_draw()
+
+    def _constrain(self, a, b, kind):
+        """Where the far end goes while Ctrl is held: a line turns in steps of
+        45 degrees, a box or ellipse keeps equal sides.  Stays in the selection."""
+        ax, ay = a
+        dx, dy = b[0] - ax, b[1] - ay
+        if kind in ("line", "arrow"):
+            angle = round(math.atan2(dy, dx) / (math.pi / 4)) * (math.pi / 4)
+            ex, ey = round(math.cos(angle), 6), round(math.sin(angle), 6)
+            length = max(0.0, (dx * ex + dy * ey) / (ex * ex + ey * ey))
+        else:
+            ex, ey = math.copysign(1, dx), math.copysign(1, dy)
+            length = max(abs(dx), abs(dy))
+        x0, y0, w, h = self.sel
+        for pos, e, lo, hi in ((ax, ex, x0, x0 + w), (ay, ey, y0, y0 + h)):
+            if e > 1e-6:
+                length = min(length, (hi - pos) / e)
+            elif e < -1e-6:
+                length = min(length, (lo - pos) / e)
+        length = max(0.0, length)
+        return ax + ex * length, ay + ey * length
 
     def _key_up(self, _w, ev):
         if ev.keyval in (Gdk.KEY_Control_L, Gdk.KEY_Control_R):
@@ -1554,6 +1708,13 @@ class Snip(Gtk.Window):
     def _drag_grip(self, x, y):
         _k, name, pts, box, size = self.drag
         it = self.sel_item
+        if self.ctrl:
+            if name in ("p0", "p1"):
+                x, y = self._constrain(pts[-1] if name == "p0" else pts[0], (x, y), it["kind"])
+            elif len(name) == 2 and it["kind"] in SQUARE:       # a corner: the opposite one stays
+                xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+                anchor = (max(xs) if "w" in name else min(xs), max(ys) if "n" in name else min(ys))
+                x, y = self._constrain(anchor, (x, y), it["kind"])
         if name == "p0":
             it["pts"] = [(x, y), pts[-1]]
         elif name == "p1":
@@ -1574,7 +1735,7 @@ class Snip(Gtk.Window):
             it["pts"] = [(nl + (px - l) * sx, nt + (py - t) * sy) for px, py in pts]
 
     def _draw_shape_controls(self, cr):
-        if self.ctrl and self.layers:
+        if self.ctrl and self.layers and not self.cur:
             for it in self.items:
                 if it.get("hidden"):
                     continue
@@ -1616,6 +1777,8 @@ class Snip(Gtk.Window):
     def _load_style(self, it):
         self.color, self.alpha, self.size = it["color"], it.get("alpha", 1.0), it["size"]
         self.picker.set_hex(self.color)
+        if it["kind"] in STYLED:
+            self.line_style = it.get("style", "solid")
         if it["kind"] == "marker":
             self.hl = it.get("mode", "brush")
             self.hl_seg.set_value(self.hl)
@@ -1725,6 +1888,8 @@ class Snip(Gtk.Window):
     def _new_item(self, kind, x, y):
         it = {"kind": kind, "color": self.color, "alpha": self.alpha, "size": self.size,
               "pts": [(x, y)]}
+        if kind in STYLED:
+            it["style"] = self.line_style
         if kind == "marker":
             it["mode"] = self.hl
         return it
@@ -1750,6 +1915,8 @@ class Snip(Gtk.Window):
             self.cur["pts"].append((x, y))
         else:
             pts = self.cur["pts"]
+            if self.ctrl and k in SQUARE + ("line", "arrow"):
+                x, y = self._constrain(pts[0], (x, y), k)
             if len(pts) == 1:
                 pts.append((x, y))
             else:
@@ -1884,19 +2051,23 @@ class Snip(Gtk.Window):
         cr.set_line_cap(cairo.LINE_CAP_ROUND)
         cr.set_line_join(cairo.LINE_JOIN_ROUND)
         cr.set_source_rgb(r, g, b)
+        style = it.get("style", "solid")
         if k == "line" and len(pts) >= 2:
-            cr.set_line_width(s)
             cr.move_to(*pts[0])
             cr.line_to(*pts[-1])
-            cr.stroke()
+            strokes.stroke(cr, style, s, (r, g, b))
         elif k == "arrow" and len(pts) >= 2:
             (x0, y0), (x1, y1) = pts[0], pts[-1]
             ang = math.atan2(y1 - y0, x1 - x0)
             head = 8 + s * 2.5
-            cr.set_line_width(s)
+            back = head * 0.6
+            if style in strokes.STAMPS:             # keep the last picture off the head
+                back = head + strokes.stamp_size(s) * 0.4
+            back = min(back, math.hypot(x1 - x0, y1 - y0))
             cr.move_to(x0, y0)
-            cr.line_to(x1 - math.cos(ang) * head * 0.6, y1 - math.sin(ang) * head * 0.6)
-            cr.stroke()
+            cr.line_to(x1 - math.cos(ang) * back, y1 - math.sin(ang) * back)
+            strokes.stroke(cr, style, s, (r, g, b))
+            cr.set_source_rgb(r, g, b)
             cr.move_to(x1, y1)
             for da in (math.pi * 0.86, -math.pi * 0.86):
                 cr.line_to(x1 + math.cos(ang + da) * head, y1 + math.sin(ang + da) * head)
@@ -1904,14 +2075,13 @@ class Snip(Gtk.Window):
             cr.fill()
         elif k == "rect" and len(pts) >= 2:
             (x0, y0), (x1, y1) = pts[0], pts[-1]
-            cr.set_line_width(s)
             cr.rectangle(min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
-            cr.stroke()
+            strokes.stroke(cr, style, s, (r, g, b), closed=True)
         elif k == "box" and len(pts) >= 2:
             (x0, y0), (x1, y1) = pts[0], pts[-1]
             cr.rectangle(min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
             cr.fill()
-        elif k == "ellipse" and len(pts) >= 2:
+        elif k in ("ellipse", "disc") and len(pts) >= 2:
             (x0, y0), (x1, y1) = pts[0], pts[-1]
             rx, ry = abs(x1 - x0) / 2, abs(y1 - y0) / 2
             if rx > 0 and ry > 0:
@@ -1920,14 +2090,15 @@ class Snip(Gtk.Window):
                 cr.scale(rx, ry)
                 cr.arc(0, 0, 1, 0, 2 * math.pi)
                 cr.restore()
-                cr.set_line_width(s)
-                cr.stroke()
+                if k == "disc":
+                    cr.fill()
+                else:
+                    strokes.stroke(cr, style, s, (r, g, b), closed=True)
         elif k == "pen" and len(pts) >= 2:
-            cr.set_line_width(s)
             cr.move_to(*pts[0])
             for p in pts[1:]:
                 cr.line_to(*p)
-            cr.stroke()
+            strokes.stroke(cr, style, s, (r, g, b))
         elif k == "marker" and len(pts) >= 2 and it.get("mode") == "shape":
             (x0, y0), (x1, y1) = pts[0], pts[-1]
             squircle(cr, min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0), min(6, abs(x1 - x0) / 2, abs(y1 - y0) / 2))

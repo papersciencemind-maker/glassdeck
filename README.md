@@ -14,7 +14,7 @@ A macOS-style Control Center for **Linux Mint (Cinnamon, X11)**. Written in Pyth
 Download the `.deb` from the [latest release](https://github.com/papersciencemind-maker/glassdeck/releases/latest) and install it:
 
 ```bash
-sudo apt install ./glassdeck_1.19.0_all.deb
+sudo apt install ./glassdeck_1.20.0_all.deb
 ```
 
 Then move the pointer into the top-right corner of the screen, or click the GlassDeck icon in the panel.
@@ -57,7 +57,7 @@ From the release `.deb` (system-wide), see [Install](#install) above. To build t
 
 ```bash
 ./packaging/build-deb.sh                      # writes dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.19.0_all.deb
+sudo apt install ./dist/glassdeck_1.20.0_all.deb
 ```
 
 The package installs to `/usr/lib/glassdeck`, provides `/usr/bin/glassdeck`, and starts at login via `/etc/xdg/autostart`. Remove it with `sudo apt remove glassdeck`. If a Color Filter is on, turn it off first (or disable *GlassDeck Color Filters* in *System Settings › Extensions*): the screen would otherwise stay filtered.
@@ -110,7 +110,7 @@ While the panel is open, everything updates live from system events: volume keys
 
 ### Keyboard shortcuts
 
-**Screenshot with editor.** Click the Screenshot tile (or run `glassdeck --snip`, or give *Screenshot with editor* a key in Keyboard Shortcuts; the system's own screenshot keys stay as they are) and the screen freezes: drag a rectangle, then draw on it with a frosted-glass toolbar: line, arrow, rectangle, filled box, ellipse, pen, highlighter (**Brush** or **Shape**), text, step numbers and pixelate. A side card beside the selection has 18 preset colours, a full colour picker, **opacity** and **size** sliders (the mouse wheel changes size too), a **Layers** switch, a **Rounded corners** switch (squircle corners on saved, copied and pinned shots; square by default) and the layer list. With Layers on, every shape stays separate: hide, delete, select and reorder them in the list, hold **Ctrl and drag** a shape to move it, or use *Edit shapes* to restyle one; switch Layers off to draw flat like Flameshot. Enter copies, Ctrl+S saves to Pictures, the pin button leaves it floating on the screen, Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl+A selects the whole screen, Space or right-click hides the panels, F1 toggles the on-screen tips, Esc cancels. The toolbar steps aside while you draw, and the side card docks on the screen edge when the selection is too big. Right-click the tile for Entire Screen / Window / Selection. Turn the editor off in Settings › *Area screenshots open the editor* to get the plain area screenshot back.
+**Screenshot with editor.** Click the Screenshot tile (or run `glassdeck --snip`, or give *Screenshot with editor* a key in Keyboard Shortcuts; the system's own screenshot keys stay as they are) and the screen freezes: drag a rectangle, then draw on it with a frosted-glass toolbar: line, arrow, rectangle, filled box, ellipse, filled ellipse, pen, highlighter (**Brush** or **Shape**), text, step numbers and pixelate. Hold **Ctrl** while drawing for a perfect square or circle, or a line or arrow that is straight or at 45°. *Line style* makes lines, arrows, outlines and pen strokes solid, dashed, dotted, dash-dot, or a trail of hearts, flowers, stars and more. A side card beside the selection has 18 preset colours, a full colour picker, **opacity** and **size** sliders (the mouse wheel changes size too), a **Layers** switch, a **Rounded corners** switch (squircle corners on saved, copied and pinned shots; square by default) and the layer list. With Layers on, every shape stays separate: hide, delete, select and reorder them in the list, hold **Ctrl and drag** a shape to move it, or use *Edit shapes* to restyle one; switch Layers off to draw flat like Flameshot. Enter copies, Ctrl+S saves to Pictures, the pin button leaves it floating on the screen, Ctrl+Z / Ctrl+Shift+Z undo and redo, Ctrl+A selects the whole screen, Space or right-click hides the panels, F1 toggles the on-screen tips, Esc cancels. The toolbar steps aside while you draw, and the side card docks on the screen edge when the selection is too big. Right-click the tile for Entire Screen / Window / Selection. Turn the editor off in Settings › *Area screenshots open the editor* to get the plain area screenshot back.
 
 **Window capture.** On the capture screen, hold **Alt** and click a window to select exactly that window (the window itself, even where another window covers it).
 
