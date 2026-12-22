@@ -103,6 +103,42 @@ class _Thumb(Gtk.Button):
         return True
 
 
+def round_window(win, radius):
+    """Give a window a see-through fill with rounded bottom corners (the MacMint radius)."""
+    win.round_bottom = radius
+    vis = Gdk.Screen.get_default().get_rgba_visual()
+    if vis is not None:
+        win.set_visual(vis)
+    win.set_app_paintable(True)
+    win.connect("draw", _paint_round)
+    win.connect("window-state-event", lambda *_: win.queue_draw())
+
+
+def _paint_round(win, cr):
+    w, h = win.get_allocated_width(), win.get_allocated_height()
+    gw = win.get_window()
+    state = gw.get_state() if gw else 0
+    r = 0 if state & (Gdk.WindowState.MAXIMIZED | Gdk.WindowState.FULLSCREEN
+                      | Gdk.WindowState.TILED) else win.round_bottom
+    cr.set_operator(cairo.OPERATOR_SOURCE)
+    cr.set_source_rgba(0, 0, 0, 0)
+    cr.paint()
+    cr.set_operator(cairo.OPERATOR_OVER)
+    cr.new_path()
+    cr.move_to(0, 0)
+    cr.line_to(w, 0)
+    if r:
+        cr.arc(w - r, h - r, r, 0, math.pi / 2)
+        cr.arc(r, h - r, r, math.pi / 2, math.pi)
+    else:
+        cr.line_to(w, h)
+        cr.line_to(0, h)
+    cr.close_path()
+    cr.set_source_rgb(0x20 / 255, 0x20 / 255, 0x24 / 255)
+    cr.fill()
+    return False
+
+
 class Editor(snip.Snip):
     def __init__(self, app, pixbuf, scale, items, corner=0):
         super().__init__(app, pixbuf, scale, None, wtype=Gtk.WindowType.TOPLEVEL)
@@ -124,7 +160,6 @@ class Editor(snip.Snip):
         self.edge = None
         self.sliders = {}
         self._last = {"pad_x": self.pad_x, "pad_y": self.pad_y}      # what each margin slider showed last
-        self.round_bottom = self._macmint_radius()
         self.ratio = self._get("snip_ratio", "auto")
         self.img_round = bool(corner) or self._get("snip_img_round", True)
         self.shadow = self._get("snip_shadow", True)
@@ -233,12 +268,7 @@ class Editor(snip.Snip):
         outer.pack_start(mid, True, True, 0)
         self.add(outer)
         self.get_style_context().add_class("snip-editor-window")
-        vis = Gdk.Screen.get_default().get_rgba_visual()
-        if vis is not None:
-            self.set_visual(vis)
-        self.set_app_paintable(True)
-        self.connect("draw", self._paint_window)
-        self.connect("window-state-event", lambda *_: self.queue_draw())
+        round_window(self, self._macmint_radius())
 
         css = Gtk.CssProvider()
         css.load_from_data(b"""
@@ -253,7 +283,7 @@ class Editor(snip.Snip):
                                  border-radius: 8px; padding: 5px 10px; box-shadow: none; text-shadow: none; }
             .snip-editor button.bg-text:hover { background: #404048; }
             .snip-editor button.bg-text.on, .gallery button.bg-text.on { background: #0a84ff; }
-            .gallery { background-color: #202024; }
+            .gallery { background-color: transparent; }
             .gallery label { color: rgba(255,255,255,0.8); }
             .gallery list, .gallery flowbox { background-color: #28282d; border-radius: 12px; }
             .gallery row { padding: 8px 10px; border-radius: 8px; }
@@ -273,30 +303,6 @@ class Editor(snip.Snip):
         outer.show_all()
         self.bar.show()
         self.card.show()
-
-    def _paint_window(self, _w, cr):
-        """The window's own fill, with the bottom corners rounded like the rest of the desktop."""
-        w, h = self.get_allocated_width(), self.get_allocated_height()
-        state = self.get_window().get_state() if self.get_window() else 0
-        r = 0 if state & (Gdk.WindowState.MAXIMIZED | Gdk.WindowState.FULLSCREEN
-                          | Gdk.WindowState.TILED) else self.round_bottom
-        cr.set_operator(cairo.OPERATOR_SOURCE)
-        cr.set_source_rgba(0, 0, 0, 0)
-        cr.paint()
-        cr.set_operator(cairo.OPERATOR_OVER)
-        cr.new_path()
-        cr.move_to(0, 0)
-        cr.line_to(w, 0)
-        if r:
-            cr.arc(w - r, h - r, r, 0, math.pi / 2)
-            cr.arc(r, h - r, r, math.pi / 2, math.pi)
-        else:
-            cr.line_to(w, h)
-            cr.line_to(0, h)
-        cr.close_path()
-        cr.set_source_rgb(0x20 / 255, 0x20 / 255, 0x24 / 255)
-        cr.fill()
-        return False
 
     def _backdrop_panel(self):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
@@ -1029,6 +1035,7 @@ class Gallery(Gtk.Window):
         self.set_title(tr("Background"))
         self.set_default_size(900, 600)
         self.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
+        round_window(self, editor.round_bottom)
 
         self.folders = Gtk.ListBox()
         self.folders.connect("row-selected", self._show_folder)
