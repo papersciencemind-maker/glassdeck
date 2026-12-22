@@ -1,6 +1,7 @@
 """The screenshot editor window: the capture screen's tools and layers, plus a
 backdrop around the picture (colourful, plain or your own image), rounded
 corners, a title and a caption."""
+import json
 import math
 import os
 
@@ -64,6 +65,7 @@ class _Event:
     def __init__(self, ev, x, y):
         self.x, self.y = x, y
         self.state = ev.state
+        self.type = getattr(ev, "type", None)
         self.button = getattr(ev, "button", 0)
 
 
@@ -106,7 +108,6 @@ class Editor(snip.Snip):
         super().__init__(app, pixbuf, scale, None, wtype=Gtk.WindowType.TOPLEVEL)
         self.set_keep_above(False)
         self.set_decorated(True)
-        self.set_app_paintable(False)
         self.set_title(tr("GlassDeck Editor"))
         self.set_icon_name("glassdeck")
         self.items = items
@@ -115,6 +116,15 @@ class Editor(snip.Snip):
         self.saved = True
         self.pad_x = self._get("snip_pad_x", 64)
         self.pad_y = self._get("snip_pad_y", 64)
+        self.pad_l = self.pad_r = self.pad_x            # each edge of the backdrop on its own
+        self.pad_t = self.pad_b = self.pad_y
+        self.line_gap = self._get("snip_line_gap", 4)
+        self.zoom_mul, self.pan = 1.0, [0.0, 0.0]
+        self._fit_lock = None
+        self.edge = None
+        self.sliders = {}
+        self._last = {"pad_x": self.pad_x, "pad_y": self.pad_y}      # what each margin slider showed last
+        self.round_bottom = self._macmint_radius()
         self.ratio = self._get("snip_ratio", "auto")
         self.img_round = bool(corner) or self._get("snip_img_round", True)
         self.shadow = self._get("snip_shadow", True)
@@ -122,6 +132,8 @@ class Editor(snip.Snip):
         self.shadow_alpha = self._get("snip_shadow_alpha", 35)
         self.img_radius = corner or self._get("snip_img_radius", 16)
         self.bg_radius = self._get("snip_bg_radius", 0)
+        self.use_bg = self._get("snip_use_bg", True)
+        self.dark_picture = self._is_dark(pixbuf)
         self.bg = self._get("snip_bg", "sunset")
         self.bg_color = self._get("snip_bg_color", "#2f6fed")
         self.folders = list(self._get("snip_bg_folders", [])) or self._first_folders()
@@ -135,6 +147,29 @@ class Editor(snip.Snip):
         self.connect("delete-event", self._ask_close)
         self.connect("destroy", lambda *_: _editors.remove(self) if self in _editors else None)
         _editors.append(self)
+
+    @staticmethod
+    def _macmint_radius():
+        """The window corner radius MacMint is set to (0 if it is not in use)."""
+        try:
+            with open(os.path.expanduser("~/.config/macmint/config.json")) as f:
+                return max(0, min(48, int(json.load(f).get("corner_radius", 0))))
+        except (OSError, ValueError, TypeError, AttributeError):
+            return 0
+
+    @staticmethod
+    def _is_dark(pix):
+        """True for a screenshot that is mostly black."""
+        n, stride, data = pix.get_n_channels(), pix.get_rowstride(), pix.get_pixels()
+        w, h = pix.get_width(), pix.get_height()
+        total = count = 0
+        for y in range(0, h, max(1, h // 40)):
+            row = y * stride
+            for x in range(0, w, max(1, w // 40)):
+                i = row + x * n
+                total += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]
+                count += 1
+        return count > 0 and total / count < 45
 
     def _get(self, key, fallback):
         try:
@@ -172,13 +207,23 @@ class Editor(snip.Snip):
         side = Gtk.ScrolledWindow()
         side.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         side.add(self._backdrop_panel())
+        save = Gtk.Button(label=tr("Save as…"))
+        save.get_style_context().add_class("bg-text")
+        save.set_margin_start(14)
+        save.set_margin_end(14)
+        save.set_margin_bottom(12)
+        save.set_margin_top(6)
+        save.connect("clicked", lambda *_: self._save_as())
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        left.pack_start(side, True, True, 0)
+        left.pack_end(save, False, False, 0)
         tools = Gtk.ScrolledWindow()
         tools.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         self.card.set_valign(Gtk.Align.START)
         tools.add(self.card)
 
         mid = Gtk.Box()
-        mid.pack_start(side, False, False, 0)
+        mid.pack_start(left, False, False, 0)
         mid.pack_start(overlay, True, True, 0)
         mid.pack_start(tools, False, False, 0)
         outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -187,13 +232,23 @@ class Editor(snip.Snip):
         outer.pack_start(self.bar, False, False, 0)
         outer.pack_start(mid, True, True, 0)
         self.add(outer)
+        self.get_style_context().add_class("snip-editor-window")
+        vis = Gdk.Screen.get_default().get_rgba_visual()
+        if vis is not None:
+            self.set_visual(vis)
+        self.set_app_paintable(True)
+        self.connect("draw", self._paint_window)
+        self.connect("window-state-event", lambda *_: self.queue_draw())
 
         css = Gtk.CssProvider()
         css.load_from_data(b"""
-            .snip-editor { background-color: #202024; }
+            .snip-editor-window { background-color: transparent; }
+            .snip-editor { background-color: transparent; }
             .snip-editor label { color: rgba(255,255,255,0.85); }
             .snip-editor entry { background: #303036; color: white; border: 1px solid #48484f;
                                  border-radius: 8px; padding: 4px 8px; }
+            .snip-editor .bg-field { background: #303036; border: 1px solid #48484f; border-radius: 8px; }
+            .snip-editor .bg-field textview, .snip-editor .bg-field text { background: #303036; color: white; }
             .snip-editor button.bg-text { background: #34343a; color: white; border: none;
                                  border-radius: 8px; padding: 5px 10px; box-shadow: none; text-shadow: none; }
             .snip-editor button.bg-text:hover { background: #404048; }
@@ -219,25 +274,50 @@ class Editor(snip.Snip):
         self.bar.show()
         self.card.show()
 
+    def _paint_window(self, _w, cr):
+        """The window's own fill, with the bottom corners rounded like the rest of the desktop."""
+        w, h = self.get_allocated_width(), self.get_allocated_height()
+        state = self.get_window().get_state() if self.get_window() else 0
+        r = 0 if state & (Gdk.WindowState.MAXIMIZED | Gdk.WindowState.FULLSCREEN
+                          | Gdk.WindowState.TILED) else self.round_bottom
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(0, 0, 0, 0)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        cr.new_path()
+        cr.move_to(0, 0)
+        cr.line_to(w, 0)
+        if r:
+            cr.arc(w - r, h - r, r, 0, math.pi / 2)
+            cr.arc(r, h - r, r, math.pi / 2, math.pi)
+        else:
+            cr.line_to(w, h)
+            cr.line_to(0, h)
+        cr.close_path()
+        cr.set_source_rgb(0x20 / 255, 0x20 / 255, 0x24 / 255)
+        cr.fill()
+        return False
+
     def _backdrop_panel(self):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         box.set_border_width(14)
+        T = [box]                               # where the helpers below put things
 
         def label(text, into=None):
             lb = Gtk.Label(label=text, xalign=0)
             lb.get_style_context().add_class("snip-label")
-            (into or box).pack_start(lb, False, False, 0)
+            (into or T[0]).pack_start(lb, False, False, 0)
 
         def grid():
             f = Gtk.Grid(column_spacing=2, row_spacing=2)
-            box.pack_start(f, False, False, 0)
+            T[0].pack_start(f, False, False, 0)
             return f
 
         def button(text, fn):
             b = Gtk.Button(label=text)
             b.get_style_context().add_class("bg-text")
             b.connect("clicked", lambda *_: fn())
-            box.pack_start(b, False, False, 0)
+            T[0].pack_start(b, False, False, 0)
 
         self.thumbs = {}
 
@@ -246,7 +326,21 @@ class Editor(snip.Snip):
             self.thumbs[ident] = t
             where.attach(t, i % 4, i // 4, 1, 1)
 
-        label(tr("Background"))
+        bgA = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        bgB = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+
+        def flip_bg():
+            self.use_bg = not self.use_bg
+            self._set("snip_use_bg", self.use_bg)
+            bg_chip.set_active(self.use_bg)
+            for part in (bgA, bgB):
+                part.set_visible(self.use_bg)
+            self._changed()
+        bg_chip = snip.Toggle(tr("Background"), tr("Background"), flip_bg)
+        bg_chip.set_active(self.use_bg)
+        box.pack_start(bg_chip, False, False, 0)
+        box.pack_start(bgA, False, False, 0)
+        T[0] = bgA
         g = grid()
         for i, (ident, _b, _blobs) in enumerate(ABSTRACT):
             thumb(g, i, ident, lambda cr, w, h, k=ident: self._paint_bg(cr, w, h, k), ident.title())
@@ -264,7 +358,8 @@ class Editor(snip.Snip):
             label(text, into)
             sl = snip.Slider(lo, hi, getattr(self, attr), lambda v: fmt % round(v),
                              lambda v: self._slide(attr, key, v))
-            (into or box).pack_start(sl, False, False, 0)
+            self.sliders[attr] = sl
+            (into or T[0]).pack_start(sl, False, False, 0)
 
         def switch(text, attr, key, icon):
             """A toggle; returns the box for its settings, shown only while on."""
@@ -276,10 +371,10 @@ class Editor(snip.Snip):
                 chip.set_active(getattr(self, attr))
                 more.set_visible(getattr(self, attr))
                 self._changed()
-            chip = snip.Chip(text, text, flip, icon)
+            chip = snip.Toggle(text, text, flip)
             chip.set_active(getattr(self, attr))
-            box.pack_start(chip, False, False, 0)
-            box.pack_start(more, False, False, 0)
+            T[0].pack_start(chip, False, False, 0)
+            T[0].pack_start(more, False, False, 0)
             self.switches[attr] = chip
             return more
 
@@ -302,6 +397,7 @@ class Editor(snip.Snip):
         self._mark_ratio()
         slider(tr("Margin left and right"), "pad_x", 0, 400, "snip_pad_x")
         slider(tr("Margin above and below"), "pad_y", 0, 400, "snip_pad_y")
+        T[0] = box
         self.size_label = Gtk.Label(xalign=0)
         self.size_label.get_style_context().add_class("snip-label")
         box.pack_start(self.size_label, False, False, 0)
@@ -309,6 +405,8 @@ class Editor(snip.Snip):
         more = switch(tr("Rounded corners"), "img_round", "snip_img_round", "round")
         slider(tr("Picture corners"), "img_radius", 2, 60, "snip_img_radius", into=more)
         settings_of(more, "img_round")
+        box.pack_start(bgB, False, False, 0)
+        T[0] = bgB
         more = switch(tr("Shadow"), "shadow", "snip_shadow", "rect")
         slider(tr("Shadow size"), "shadow_size", 2, 60, "snip_shadow_size", into=more)
         slider(tr("Shadow opacity"), "shadow_alpha", 5, 90, "snip_shadow_alpha", "%d%%", into=more)
@@ -316,10 +414,31 @@ class Editor(snip.Snip):
         slider(tr("Background corners"), "bg_radius", 0, 80, "snip_bg_radius")
         for text, attr in ((tr("Title"), "title_text"), (tr("Caption"), "caption_text")):
             label(text)
-            e = Gtk.Entry()
-            e.connect("changed", lambda en, a=attr: self._set_text(a, en.get_text()))
-            box.pack_start(e, False, False, 0)
-        button(tr("Save as…"), self._save_as)
+            tv = Gtk.TextView()
+            tv.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+            tv.set_left_margin(8)
+            tv.set_right_margin(8)
+            tv.set_top_margin(5)
+            tv.set_bottom_margin(5)
+            tv.get_buffer().connect("changed", lambda b, a=attr: self._set_text(
+                a, b.get_text(b.get_start_iter(), b.get_end_iter(), False)))
+            frame = Gtk.ScrolledWindow()
+            frame.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            frame.set_size_request(-1, 58)
+            frame.get_style_context().add_class("bg-field")
+            frame.add(tv)
+            T[0].pack_start(frame, False, False, 0)
+        self.gap_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        T[0] = self.gap_box
+        slider(tr("Line spacing"), "line_gap", -12, 30, "snip_line_gap", into=self.gap_box)
+        bgB.pack_start(self.gap_box, False, False, 0)
+        T[0] = box
+        for part in (bgA, bgB):
+            part.show_all()
+            part.set_no_show_all(True)
+            part.set_visible(self.use_bg)
+        self.gap_box.set_no_show_all(True)
+        self._show_gap()
         return box
 
     # ----------------------------------------------------------- backdrop
@@ -330,6 +449,13 @@ class Editor(snip.Snip):
     def _slide(self, attr, key, v):
         setattr(self, attr, round(v))
         self._set(key, round(v))
+        if attr in ("pad_x", "pad_y"):             # the sliders add to the margins, whatever the edges were set to
+            d = round(v) - self._last.get(attr, round(v))
+            self._last[attr] = round(v)
+            if attr == "pad_x":
+                self.pad_l, self.pad_r = max(0, self.pad_l + d), max(0, self.pad_r + d)
+            else:
+                self.pad_t, self.pad_b = max(0, self.pad_t + d), max(0, self.pad_b + d)
         self._changed()
 
     def _pick_ratio(self, name):
@@ -346,7 +472,11 @@ class Editor(snip.Snip):
     def _set_text(self, attr, text):
         setattr(self, attr, text.strip())
         self.saved = False
+        self._show_gap()
         self.area.queue_draw()
+
+    def _show_gap(self):
+        self.gap_box.set_visible(bool(self.title_text or self.caption_text))
 
     def _pick_bg(self, ident, image=None, keep=True):
         """keep=False: a picture opened just this once, not remembered."""
@@ -494,27 +624,21 @@ class Editor(snip.Snip):
         lay.set_width(int(max(40, width) * Pango.SCALE))
         lay.set_alignment(Pango.Alignment.CENTER)
         lay.set_wrap(Pango.WrapMode.WORD_CHAR)
+        lay.set_spacing(int(self.line_gap * Pango.SCALE))
         lay.set_text(text, -1)
         return lay
 
     def _layout(self):
-        """-> (width, height, picture x, picture y, title, caption), logical px."""
-        px, py = self.pad_x, self.pad_y
-        w = self.W + 2 * px
+        """-> (width, height, picture x, picture y, title, caption), logical px.
+        The title and the caption live in the margins: they never change the size."""
+        if not self.use_bg:
+            return self.W, self.H, 0, 0, None, None
+        px, head, foot = self.pad_l, self.pad_t, self.pad_b
+        w = self.W + self.pad_l + self.pad_r
         tsize = max(14, min(44, int(self.W / 38)))
         csize = max(10, int(tsize * 0.6))
-        title = caption = None
-        head = foot = py
-
-        def room(text, size, bold):
-            lay = self._text(snip._scratch, text, size, bold, w - 2 * 16)
-            return lay.get_pixel_size()[1] + max(py, 24)
-        if self.title_text:
-            title = (self.title_text, tsize)
-            head = room(self.title_text, tsize, True)
-        if self.caption_text:
-            caption = (self.caption_text, csize)
-            foot = room(self.caption_text, csize, False)
+        title = (self.title_text, tsize) if self.title_text else None
+        caption = (self.caption_text, csize) if self.caption_text else None
         h = head + self.H + foot
         ratio = dict(RATIOS).get(self.ratio)
         if ratio:                                   # grow the short side, picture stays centred
@@ -553,25 +677,28 @@ class Editor(snip.Snip):
         """The finished picture at logical size. live: also the shape being drawn."""
         w, h, px, py, title, caption = self._layout()
         cr.save()
-        if self.bg_radius:
+        if self.use_bg and self.bg_radius:
             squircle(cr, 0, 0, w, h, self.bg_radius)
         else:
             cr.rectangle(0, 0, w, h)
         cr.clip()
-        self._paint_bg(cr, w, h, self.bg)
         radius = self.img_radius if self.img_round else 0
-        if self.shadow:
-            self._paint_shadow(cr, px, py, radius)
-        for text, ty, bold in ((title, None, True), (caption, "foot", False)):
-            if not text:
-                continue
-            lay = self._text(cr, text[0], text[1], bold, w - 32)
-            th = lay.get_pixel_size()[1]
-            y = (py - th) / 2 if ty is None else py + self.H + (h - py - self.H - th) / 2
-            cr.move_to(16, y)
-            cr.set_source_rgb(*self._ink())
-            PangoCairo.show_layout(cr, lay)
+        if self.use_bg:
+            self._paint_bg(cr, w, h, self.bg)
+            if self.shadow:
+                self._paint_shadow(cr, px, py, radius)
+            for text, ty, bold in ((title, None, True), (caption, "foot", False)):
+                if not text:
+                    continue
+                lay = self._text(cr, text[0], text[1], bold, w - 32)
+                th = lay.get_pixel_size()[1]
+                y = max(4, (py - th) / 2) if ty is None else \
+                    min(h - th - 4, py + self.H + (h - py - self.H - th) / 2)
+                cr.move_to(16, y)
+                cr.set_source_rgb(*self._ink())
+                PangoCairo.show_layout(cr, lay)
         cr.translate(px, py)
+        cr.save()                                   # the screenshot itself
         if radius:
             squircle(cr, 0, 0, self.W, self.H, radius)
         else:
@@ -582,8 +709,9 @@ class Editor(snip.Snip):
         cr.set_source_surface(self.surface, 0, 0)
         cr.paint()
         cr.restore()
-        base = self._base()
-        for it in self.items + ([self.cur] if live and self.cur else []):
+        cr.restore()
+        base = self._base()                         # shapes and text may reach over the backdrop
+        for it in (self._live() if live else self.items):
             self._paint_item(cr, it, base)
         cr.restore()
 
@@ -591,16 +719,28 @@ class Editor(snip.Snip):
         self.layer_list.refresh()
         aw, ah = self.area.get_allocated_width(), self.area.get_allocated_height()
         w, h, px, py, _t, _c = self._layout()
-        z = min((aw - 24) / w, (ah - 24) / h, 1.5)
-        ox, oy = (aw - w * z) / 2, (ah - h * z) / 2
+        fit = self._fit_lock or min((aw - 24) / w, (ah - 24) / h, 1.5)
+        self._fit = fit
+        z = fit * self.zoom_mul
+        ox, oy = (aw - w * z) / 2 + self.pan[0], (ah - h * z) / 2 + self.pan[1]
+        moved = self.view != (z, ox, oy)
         self.view = (z, ox, oy)
-        self.size_label.set_text("%d × %d px" % (round(w * self.sc), round(h * self.sc)))
+        if moved and self.entry:
+            self._place_entry()
+        self.size_label.set_text("%d × %d px  ·  %d%%" % (round(w * self.sc), round(h * self.sc),
+                                                          round(z * 100)))
+        if self.dark_picture:                   # a black screenshot would vanish into the window
+            cr.set_source_rgb(0.27, 0.27, 0.30)
+            cr.paint()
         cr.save()
         cr.translate(ox, oy)
         cr.scale(z, z)
-        if self.bg == "none":
+        if self.use_bg and self.bg == "none":
             cr.save()
-            cr.rectangle(0, 0, w, h)
+            if self.bg_radius:
+                squircle(cr, 0, 0, w, h, self.bg_radius)
+            else:
+                cr.rectangle(0, 0, w, h)
             cr.clip()
             self._paint_none(cr, w, h)
             cr.restore()
@@ -610,16 +750,110 @@ class Editor(snip.Snip):
             self._outline(cr, self.sel_item)
         self._draw_shape_controls(cr)
         cr.restore()
+        if self.use_bg:
+            self._draw_edges(cr)
         return True
 
+    # the backdrop's edges: a small handle in the middle of each, drag to move it
+    def _edge_handles(self):
+        w, h, _px, _py, _t, _c = self._layout()
+        z, ox, oy = self.view
+        return {"left": (ox, oy + h * z / 2, False), "right": (ox + w * z, oy + h * z / 2, False),
+                "top": (ox + w * z / 2, oy, True), "bottom": (ox + w * z / 2, oy + h * z, True)}
+
+    def _draw_edges(self, cr):
+        for side, (x, y, horiz) in self._edge_handles().items():
+            lw, lh = (34, 7) if horiz else (7, 34)
+            inset = 7                               # inside the backdrop, clear of the window edge
+            cx = x + (inset if side == "left" else -inset if side == "right" else 0)
+            cy = y + (inset if side == "top" else -inset if side == "bottom" else 0)
+            squircle(cr, cx - lw / 2, cy - lh / 2, lw, lh, 3.5)
+            on = self.edge and self.edge[0] == side
+            cr.set_source_rgba(1, 1, 1, 0.95 if on else 0.6)
+            cr.fill_preserve()
+            cr.set_source_rgba(0, 0, 0, 0.35)
+            cr.set_line_width(1)
+            cr.stroke()
+
+    def _edge_at(self, x, y):
+        if not self.use_bg:
+            return None
+        for side, (hx, hy, horiz) in self._edge_handles().items():
+            dx, dy = (hx - 24, hy - 12) if horiz else (hx - 12, hy - 24)
+            ww, hh = (48, 26) if horiz else (26, 48)
+            if side in ("left", "right"):
+                dx = hx - 16 if side == "left" else hx - 24
+            if dx <= x <= dx + ww and dy <= y <= dy + hh:
+                return side
+        return None
+
+    def _scroll(self, _w, ev):
+        """The wheel zooms the picture around the pointer."""
+        d = {Gdk.ScrollDirection.UP: 1, Gdk.ScrollDirection.DOWN: -1}.get(ev.direction, 0)
+        if not d:
+            return True
+        z, ox, oy = self.view
+        w, h, _px, _py, _t, _c = self._layout()
+        u, v = (ev.x - ox) / z, (ev.y - oy) / z
+        self.zoom_mul = min(8.0, max(0.2, self.zoom_mul * (1.1 if d > 0 else 1 / 1.1)))
+        z2 = self._fit * self.zoom_mul
+        aw, ah = self.area.get_allocated_width(), self.area.get_allocated_height()
+        self.pan = [ev.x - u * z2 - (aw - w * z2) / 2, ev.y - v * z2 - (ah - h * z2) / 2]
+        if abs(self.zoom_mul - 1) < 0.04:
+            self.zoom_mul, self.pan = 1.0, [0.0, 0.0]
+        self.area.queue_draw()
+        return True
+
+    def _reset_view(self):
+        self.zoom_mul, self.pan = 1.0, [0.0, 0.0]
+        self.area.queue_draw()
+
     # ------------------------------------------------------------- input
+    def _canvas(self):
+        """The whole picture with its backdrop, in picture coordinates."""
+        w, h, px, py, _t, _c = self._layout()
+        return -px, -py, w - px, h - py
+
+    def _room(self):
+        if self.tool == "pixelate":             # blurring only makes sense on the screenshot
+            return 0, 0, self.W, self.H
+        return self._canvas()
+
+    def _clamp(self, x, y):
+        l, t, r, b = self._room()
+        return min(max(x, l), r), min(max(y, t), b)
+
     def _to_picture(self, ev):
         z, ox, oy = self.view
         _w, _h, px, py, _t, _c = self._layout()
         return _Event(ev, (ev.x - ox) / z - px, (ev.y - oy) / z - py)
 
     def _press(self, w, ev):
+        if ev.button == 2:                          # the middle button moves the picture
+            self.edge = ("pan", ev.x, ev.y, list(self.pan))
+            return True
         if ev.button != 1:
+            return True
+        side = self._edge_at(ev.x, ev.y)
+        if side and ev.type == Gdk.EventType._2BUTTON_PRESS:      # double click: back to the middle margin
+            attr, key = ("pad_x", "snip_pad_x") if side in ("left", "right") else ("pad_y", "snip_pad_y")
+            setattr(self, attr, 64)                    # both edges of the pair, back to the default
+            self._set(key, 64)
+            self.sliders[attr].set_value(64)
+            self._last[attr] = 64
+            if attr == "pad_x":
+                self.pad_l = self.pad_r = 64
+            else:
+                self.pad_t = self.pad_b = 64
+            self.saved = False
+            self.area.queue_draw()
+            return True
+        if side:
+            self._commit_text()
+            if self.ratio != "auto":
+                self._pick_ratio("auto")
+            self.edge = (side, ev.x, ev.y, (self.pad_l, self.pad_r, self.pad_t, self.pad_b))
+            self._fit_lock = self._fit
             return True
         had = len(self.hist)
         res = snip.Snip._press(self, w, self._to_picture(ev))
@@ -629,25 +863,69 @@ class Editor(snip.Snip):
         return res
 
     def _motion(self, w, ev):
+        if self.edge:
+            side, x0, y0, start = self.edge
+            if side == "pan":
+                self.pan = [start[0] + ev.x - x0, start[1] + ev.y - y0]
+            else:
+                z = self.view[0]
+                k = 2.0 / z
+                l, r, t, b = start
+                if ev.state & Gdk.ModifierType.MOD1_MASK:       # Alt: both edges of the pair, around the picture
+                    k = 1.0 / z
+                    if side in ("left", "right"):
+                        d = ((ev.x - x0) if side == "right" else (x0 - ev.x)) * k
+                        l, r = l + d, r + d
+                    else:
+                        d = ((ev.y - y0) if side == "bottom" else (y0 - ev.y)) * k
+                        t, b = t + d, b + d
+                elif side == "left":
+                    l = l - (ev.x - x0) * k
+                elif side == "right":
+                    r = r + (ev.x - x0) * k
+                elif side == "top":
+                    t = t - (ev.y - y0) * k
+                else:
+                    b = b + (ev.y - y0) * k
+                self.pad_l, self.pad_r, self.pad_t, self.pad_b = [max(0, round(v)) for v in (l, r, t, b)]
+                self.saved = False
+            self.area.queue_draw()
+            return True
+        side = self._edge_at(ev.x, ev.y)
+        if side:
+            self._set_cursor("ew-resize" if side in ("left", "right") else "ns-resize")
+            return True
         return snip.Snip._motion(self, w, self._to_picture(ev))
 
     def _release(self, w, ev):
+        if self.edge:
+            side = self.edge[0]
+            self.edge, self._fit_lock = None, None
+            if side != "pan":                       # remember the margins, and show them on the sliders
+                self.pad_x = round((self.pad_l + self.pad_r) / 2)
+                self.pad_y = round((self.pad_t + self.pad_b) / 2)
+                for attr, key in (("pad_x", "snip_pad_x"), ("pad_y", "snip_pad_y")):
+                    self._set(key, getattr(self, attr))
+                    sl = self.sliders[attr]
+                    sl.set_value(getattr(self, attr))
+                    self._last[attr] = round(sl.value)
+            self.area.queue_draw()
+            return True
         had = len(self.hist)
         res = snip.Snip._release(self, w, self._to_picture(ev))
         if len(self.hist) != had:
             self.saved = False
         return res
 
-    def _ask_text(self, x, y):
-        super()._ask_text(x, y)
+    def _to_screen(self, x, y):
         z, ox, oy = self.view
         _w, _h, px, py, _t, _c = self._layout()
-        self.fixed.move(self.entry[0], ox + (x + px) * z, oy + (y + py) * z)
+        return ox + (x + px) * z, oy + (y + py) * z, z
 
     def _key(self, w, ev):
         ctrl = ev.state & Gdk.ModifierType.CONTROL_MASK
         focus = self.get_focus()
-        if isinstance(focus, Gtk.Entry) and not (self.entry and focus is self.entry[0]):
+        if isinstance(focus, (Gtk.Entry, Gtk.TextView)) and not (self.entry and focus is self.entry[0]):
             return False                        # typing a title or caption
         if ev.keyval == Gdk.KEY_Escape:
             if self.entry:
@@ -657,6 +935,9 @@ class Editor(snip.Snip):
                 self.area.queue_draw()
             return True
         if not self.entry:
+            if ev.keyval == Gdk.KEY_0 and not ctrl:
+                self._reset_view()
+                return True
             if ctrl and ev.keyval in (Gdk.KEY_a, Gdk.KEY_A, Gdk.KEY_q, Gdk.KEY_Q):
                 if ev.keyval in (Gdk.KEY_q, Gdk.KEY_Q):
                     self.close()

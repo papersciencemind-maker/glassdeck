@@ -34,7 +34,7 @@ STYLED = ("line", "arrow", "rect", "ellipse", "pen")       # take a line style
 SQUARE = ("rect", "box", "ellipse", "disc", "pixelate")    # Ctrl keeps them square / round
 # what you last chose is kept while GlassDeck runs
 STATE = {"color": "#ff3b30", "alpha": 1.0, "size": 5, "layers": True, "hl": "shape", "line": "solid",
-         "hint": True}
+         "hint": True, "outline": True, "outline_color": None}
 
 
 def _rgb(hexcolor):
@@ -54,11 +54,12 @@ def _icon(cr, kind, w, h, fg):
     cr.set_line_join(cairo.LINE_JOIN_ROUND)
     cx, cy = w / 2, h / 2
     r = min(w, h) * 0.30
-    if kind == "pick":
-        cr.move_to(cx - r * 0.8, cy - r)
-        cr.line_to(cx - r * 0.8, cy + r)
-        cr.line_to(cx - r * 0.2, cy + r * 0.45)
-        cr.line_to(cx + r * 0.5, cy + r * 0.45)
+    if kind == "pick":                          # a mouse pointer, centred on its own box
+        k = r * 2.2 / 19
+        pts = ((0, 0), (0, 16), (4, 12.4), (6.8, 19), (9.6, 17.8), (6.9, 11.4), (12.2, 11.4))
+        for i, (px, py) in enumerate(pts):
+            X, Y = cx + (px - 6.1) * k, cy + (py - 9.5) * k
+            (cr.move_to if i == 0 else cr.line_to)(X, Y)
         cr.close_path()
         cr.stroke()
     elif kind == "arrow":
@@ -211,9 +212,9 @@ class Glass(Gtk.Box):
     with a light rim and a soft shadow."""
     PAD = 12
 
-    def __init__(self, win, orientation=Gtk.Orientation.HORIZONTAL, spacing=0, radius=16):
+    def __init__(self, win, orientation=Gtk.Orientation.HORIZONTAL, spacing=0, radius=16, matte=False):
         super().__init__(orientation=Gtk.Orientation.VERTICAL)
-        self.win, self.radius = win, radius
+        self.win, self.radius, self.matte = win, radius, matte
         self.inner = Gtk.Box(orientation=orientation, spacing=spacing)
         for side in ("top", "bottom", "start", "end"):
             getattr(self.inner, "set_margin_" + side)(self.PAD + 6)
@@ -244,14 +245,18 @@ class Glass(Gtk.Box):
         cr.save()
         squircle(cr, p, p, w - 2 * p, h - 2 * p, r)
         cr.clip_preserve()
-        try:
-            x, y = self.translate_coordinates(self.win.fixed, 0, 0)
-        except TypeError:
-            x = y = 0
-        cr.set_source_surface(self.win.blurred(), -x, -y)
-        cr.paint()
-        cr.set_source_rgba(14 / 255, 14 / 255, 20 / 255, 0.80)
-        cr.paint()
+        if self.matte:                          # a plain, solid panel
+            cr.set_source_rgb(28 / 255, 28 / 255, 33 / 255)
+            cr.paint()
+        else:
+            try:
+                x, y = self.translate_coordinates(self.win.fixed, 0, 0)
+            except TypeError:
+                x = y = 0
+            cr.set_source_surface(self.win.blurred(), -x, -y)
+            cr.paint()
+            cr.set_source_rgba(14 / 255, 14 / 255, 20 / 255, 0.80)
+            cr.paint()
         grad = cairo.LinearGradient(0, p, 0, h - p)
         grad.add_color_stop_rgba(0, 1, 1, 1, 0.13)
         grad.add_color_stop_rgba(0.5, 1, 1, 1, 0.0)
@@ -392,6 +397,61 @@ class Chip(Gtk.Button):
         return True
 
 
+class Toggle(Gtk.Button):
+    """A row with a label and a sliding on/off switch, like the ones in the panel."""
+
+    def __init__(self, text, tip, on_click, icon=None):
+        super().__init__()
+        self.get_style_context().add_class("snip-btn")
+        self.text, self.active, self.pos = text, False, 0.0
+        self.set_relief(Gtk.ReliefStyle.NONE)
+        self.set_can_focus(False)
+        self.set_tooltip_text(tip)
+        self.set_size_request(-1, 30)
+        self.connect("draw", self._draw)
+        self.connect("clicked", lambda *_: on_click())
+
+    def set_active(self, on):
+        if on == self.active:
+            return
+        self.active = on
+        if not self.get_mapped():
+            self.pos = 1.0 if on else 0.0
+            self.queue_draw()
+            return
+        GLib.timeout_add(16, self._step)
+
+    def _step(self):
+        goal = 1.0 if self.active else 0.0
+        self.pos += max(-0.2, min(0.2, goal - self.pos))
+        self.queue_draw()
+        return abs(goal - self.pos) > 1e-3
+
+    def _draw(self, _w, cr):
+        w, h = self.get_allocated_width(), self.get_allocated_height()
+        lay = PangoCairo.create_layout(cr)
+        lay.set_font_description(Pango.FontDescription("Sans 10"))
+        lay.set_text(self.text, -1)
+        th = lay.get_pixel_size()[1]
+        cr.set_source_rgba(1, 1, 1, 0.9)
+        cr.move_to(2, (h - th) / 2)
+        PangoCairo.show_layout(cr, lay)
+        tw, tk = 40, 22
+        x, y = w - tw - 2, (h - tk) / 2
+        t = self.pos
+        cr.new_sub_path()                           # a true pill, not a squircle
+        cr.arc(x + tk / 2, y + tk / 2, tk / 2, math.pi / 2, 3 * math.pi / 2)
+        cr.arc(x + tw - tk / 2, y + tk / 2, tk / 2, -math.pi / 2, math.pi / 2)
+        cr.close_path()
+        cr.set_source_rgba(ACCENT[0] * t + 1 * (1 - t) * 0.5, ACCENT[1] * t + 0.5 * (1 - t),
+                           ACCENT[2] * t + 0.5 * (1 - t), 0.95 * t + 0.35 * (1 - t))
+        cr.fill()
+        cr.arc(x + tk / 2 + (tw - tk) * t, y + tk / 2, tk / 2 - 2, 0, 2 * math.pi)
+        cr.set_source_rgb(1, 1, 1)
+        cr.fill()
+        return True
+
+
 class Slider(Gtk.DrawingArea):
     """A drawn slider with a value label, in glass style."""
 
@@ -401,14 +461,29 @@ class Slider(Gtk.DrawingArea):
         self.on_change, self.on_press = on_change, on_press
         self.set_size_request(224, 26)
         self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
-                        | Gdk.EventMask.POINTER_MOTION_MASK)
+                        | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.SCROLL_MASK)
         self.drag = False
+        self.connect("scroll-event", self._wheel)
         self.connect("draw", self._draw)
         self.connect("button-press-event", self._press)
         self.connect("button-release-event", lambda *_: setattr(self, "drag", False) or True)
         self.connect("motion-notify-event", self._move)
 
     TRACK = (8, 168)       # x range of the track
+
+    def _wheel(self, _w, ev):
+        """The mouse wheel over a slider moves it."""
+        d = {Gdk.ScrollDirection.UP: 1, Gdk.ScrollDirection.DOWN: -1}.get(ev.direction, 0)
+        if not d:
+            return False
+        span = self.hi - self.lo
+        step = max(1.0, span / 50) if span >= 10 else span / 20
+        if self.on_press:
+            self.on_press()
+        self.value = min(max(self.value + d * step, self.lo), self.hi)
+        self.on_change(self.value)
+        self.queue_draw()
+        return True
 
     def set_value(self, v):
         self.value = min(max(v, self.lo), self.hi)
@@ -579,7 +654,7 @@ class Tips(Glass):
 def item_name(it):
     k = it["kind"]
     if k == "text":
-        return '"%s"' % it["text"][:16]
+        return '"%s"' % it["text"].replace("\n", " ")[:16]
     if k == "number":
         return "%s %d" % (tr("Step number"), it["n"])
     if k == "marker":
@@ -828,8 +903,23 @@ _scratch = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 8, 8))
 def _text_layout(cr, it):
     lay = PangoCairo.create_layout(cr)
     lay.set_font_description(Pango.FontDescription("Sans Bold %d" % (8 + it["size"] * 1.1)))
+    if len(it["pts"]) >= 2:                     # a box that was dragged: the text wraps inside it
+        lay.set_width(int(max(20, abs(it["pts"][1][0] - it["pts"][0][0])) * Pango.SCALE))
+        lay.set_wrap(Pango.WrapMode.WORD_CHAR)
     lay.set_text(it["text"], -1)
     return lay
+
+
+def _text_origin(it):
+    return min(p[0] for p in it["pts"]), min(p[1] for p in it["pts"])
+
+
+def _outline_rgb(it):
+    """The edge colour of a text: the chosen one, else black (white for dark text)."""
+    if it.get("outline_color"):
+        return _rgb(it["outline_color"])
+    r, g, b = _rgb(it["color"])
+    return (1, 1, 1) if 0.299 * r + 0.587 * g + 0.114 * b < 0.25 else (0, 0, 0)
 
 
 def _stroke_w(it):
@@ -849,7 +939,10 @@ def bbox(it):
         return pts[0][0] - rad, pts[0][1] - rad, pts[0][0] + rad, pts[0][1] + rad
     if k == "text":
         tw, th = _text_layout(_scratch, it).get_pixel_size()
-        return pts[0][0], pts[0][1], pts[0][0] + tw, pts[0][1] + th
+        ox, oy = _text_origin(it)
+        if len(pts) >= 2:
+            return ox, oy, ox + abs(pts[1][0] - pts[0][0]), oy + max(th, abs(pts[1][1] - pts[0][1]))
+        return ox, oy, ox + max(tw, 6), oy + th
     if k == "marker":
         pad = 2 if it.get("mode") == "shape" else it["size"] * 3.5 / 2 + 2
     if k == "arrow":
@@ -936,7 +1029,12 @@ class Snip(Gtk.Window):
         self.sel_item = None            # the shape being edited (layer mode)
         self.cur = None                 # the shape being drawn
         self.drag = None
-        self.entry = None
+        self.entry = None               # (text view, x, y) while text is being typed
+        self.edit = None                # {"item", "new", "snap", "orig"} for that text
+        self.tbox = None                # the box being dragged for a new text
+        self._caret_on = True
+        self.text_outline = STATE["outline"]
+        self.outline_color = STATE["outline_color"]
         self._closed = False
         self.ctrl = False               # Ctrl held: shapes show a move badge
         self.alt = False                # Alt held: the window under the pointer lights up
@@ -983,6 +1081,10 @@ class Snip(Gtk.Window):
             .snip-tip1 { color: white; font-size: 13pt; font-weight: 700; }
             .snip-tip2 { color: rgba(255,255,255,0.68); font-size: 10.5pt; }
             .snip-label { color: rgba(255,255,255,0.72); font-size: 9pt; font-weight: 600; }
+            .snip-text, .snip-text text { background: transparent; color: transparent;
+                                          caret-color: transparent; }
+            .snip-text selection, .snip-text text selection { background-color: rgba(10,132,255,0.45);
+                                          color: transparent; }
             .snip-entry { background: rgba(0,0,0,0.6); color: white; border: 1px solid #0a84ff;
                           border-radius: 8px; padding: 3px 8px; }
             .snip-sep { background-color: rgba(255,255,255,0.18); min-width: 1px; }
@@ -1067,7 +1169,7 @@ class Snip(Gtk.Window):
         self._sync_tools()
 
     def _build_card(self):
-        card = Glass(self, Gtk.Orientation.VERTICAL, spacing=8, radius=18)
+        card = Glass(self, Gtk.Orientation.VERTICAL, spacing=8, radius=18, matte=True)
 
         def label(text):
             l = Gtk.Label(label=text, xalign=0)
@@ -1112,6 +1214,30 @@ class Snip(Gtk.Window):
         self.style_rev.add(grid)
         self.line_box.pack_start(self.style_rev, False, False, 0)
         card.pack_start(self.line_box, False, False, 0)
+        self.text_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.outline_tg = Toggle(tr("Outline"), tr("Outline around the letters"), self._toggle_outline)
+        self.text_box.pack_start(self.outline_tg, False, False, 0)
+        self.outline_more = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.outline_more.pack_start(label(tr("Outline color")), False, False, 0)
+        self.outline_seg = Segment([("auto", tr("Auto")), ("pick", tr("Color"))], "auto", self._pick_outline_mode)
+        self.outline_more.pack_start(self.outline_seg, False, False, 0)
+        self.outline_grid = Gtk.Grid(column_spacing=2, row_spacing=2)
+        self.outline_sw = []
+        for i, col in enumerate(("#000000", "#ffffff", "#ff3b30", "#ff9500", "#ffcc00",
+                                 "#34c759", "#0a84ff", "#af52de")):
+            sw = Swatch(col, self._pick_outline_color)
+            self.outline_sw.append(sw)
+            self.outline_grid.attach(sw, i, 0, 1, 1)
+        self.outline_custom = Swatch("custom", lambda _v: self._toggle_outline_picker(), rainbow=True)
+        self.outline_grid.attach(self.outline_custom, 8, 0, 1, 1)
+        self.outline_more.pack_start(self.outline_grid, False, False, 0)
+        self.outline_picker_rev = Gtk.Revealer()
+        self.outline_picker_rev.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
+        self.outline_picker = ColorPicker(self._outline_picker_color, self._style_begin)
+        self.outline_picker_rev.add(self.outline_picker)
+        self.outline_more.pack_start(self.outline_picker_rev, False, False, 0)
+        self.text_box.pack_start(self.outline_more, False, False, 0)
+        card.pack_start(self.text_box, False, False, 0)
         self.layer_chip = Chip(tr("Layers"), tr("Layers: keep shapes separate so you can move, restyle or delete them. Off: drawing is flat."),
                                self._toggle_layers)
         card.pack_start(self.layer_chip, False, False, 2)
@@ -1134,7 +1260,10 @@ class Snip(Gtk.Window):
         card.connect("size-allocate", self._card_resized)
         self.fixed.put(card, 0, 0)
         card.show_all()
+        self.outline_more.set_no_show_all(True)
+        self.outline_grid.set_no_show_all(True)
         self.picker_rev.set_reveal_child(False)
+        self.outline_picker_rev.set_reveal_child(False)
         self.style_rev.set_reveal_child(False)
         card.hide()
         self._sync_tools()
@@ -1161,6 +1290,13 @@ class Snip(Gtk.Window):
             kind = self.sel_item["kind"] if self.sel_item is not None else self.tool
             self.line_box.set_visible(kind in STYLED)
             self._mark_style()
+            self.text_box.set_visible(kind == "text")
+            self.outline_tg.set_active(self.text_outline)
+            self.outline_more.set_visible(self.text_outline)
+            self.outline_seg.set_value("pick" if self.outline_color else "auto")
+            self.outline_grid.set_visible(self.text_outline and bool(self.outline_color))
+            for sw in self.outline_sw:
+                sw.set_active(bool(self.outline_color) and sw.value.lower() == self.outline_color.lower())
             self.hl_box.set_visible(self.tool == "marker" or (self.sel_item is not None and self.sel_item["kind"] == "marker"))
             GLib.idle_add(self._place_toolbar)
             self.custom_btn.set_active(self.picker_rev.get_reveal_child())
@@ -1187,7 +1323,44 @@ class Snip(Gtk.Window):
     def _apply_style(self, **kw):
         if self.sel_item is not None:
             self.sel_item.update(kw)
+        elif self.edit:
+            self.edit["item"].update(kw)
         self.area.queue_draw()
+
+    def _toggle_outline(self):
+        self._style_begin()
+        self.text_outline = not self.text_outline
+        STATE["outline"] = self.text_outline
+        self._apply_style(outline=self.text_outline)
+        self._sync_tools()
+
+    def _pick_outline_mode(self, mode):
+        self._style_begin()
+        self.outline_color = (self.outline_color or "#ffffff") if mode == "pick" else None
+        STATE["outline_color"] = self.outline_color
+        self._apply_style(outline_color=self.outline_color)
+        self._sync_tools()
+
+    def _toggle_outline_picker(self):
+        on = not self.outline_picker_rev.get_reveal_child()
+        self.outline_picker_rev.set_reveal_child(on)
+        self.outline_custom.set_active(on)
+        if on:
+            self.outline_picker.set_hex(self.outline_color or "#ffffff")
+
+    def _outline_picker_color(self, c):
+        self.outline_color = c
+        STATE["outline_color"] = c
+        self._apply_style(outline_color=c)
+        for sw in self.outline_sw:
+            sw.set_active(sw.value.lower() == c.lower())
+
+    def _pick_outline_color(self, c):
+        self._style_begin()
+        self.outline_color = c
+        STATE["outline_color"] = c
+        self._apply_style(outline_color=c)
+        self._sync_tools()
 
     def _pick_color(self, c):
         self._style_begin()
@@ -1255,7 +1428,7 @@ class Snip(Gtk.Window):
         elif t == "pick":
             first = tr("Click a shape to edit it  ·  drag to move it  ·  Delete removes it  ·  [ and ] change its order")
         elif t == "text":
-            first = tr("Click where the text goes, type, then press Enter")
+            first = tr("Drag a box (or click) and type  ·  Enter starts a new line  ·  click outside or Esc to finish  ·  double-click a text to edit it")
         elif self.layers and t in ("line", "arrow"):
             first = tr("Drag to draw  ·  hold Ctrl for a straight or 45° line  ·  Ctrl + drag on a shape moves it  ·  wheel: size")
         elif self.layers and t in SQUARE:
@@ -1505,12 +1678,23 @@ class Snip(Gtk.Window):
                 return "move"
         return None
 
+    def _room(self):
+        """(left, top, right, bottom) where a shape may be drawn."""
+        x, y, w, h = self.sel
+        return x, y, x + w, y + h
+
     def _clamp(self, x, y):
         return min(max(x, 0), self.W), min(max(y, 0), self.H)
 
+    def _room_clamp(self, x, y):
+        l, t, r, b = self._room()
+        return min(max(x, l), r), min(max(y, t), b)
+
     def _inside(self, x, y):
-        return bool(self.sel) and self.sel[0] <= x <= self.sel[0] + self.sel[2] \
-            and self.sel[1] <= y <= self.sel[1] + self.sel[3]
+        if not self.sel:
+            return False
+        l, t, r, b = self._room()
+        return l <= x <= r and t <= y <= b
 
     def _press(self, _w, ev):
         if ev.button == 3:                      # right click: show / hide the panels
@@ -1523,6 +1707,11 @@ class Snip(Gtk.Window):
         x, y = self._clamp(ev.x, ev.y)
         self.bar.hide()                         # the toolbar and tips step aside while you draw
         self.tips.hide()
+        if getattr(ev, "type", None) == Gdk.EventType._2BUTTON_PRESS:      # double click: edit a text
+            for it in reversed(self.items):
+                if it["kind"] == "text" and not it.get("hidden") and hit_item(it, x, y):
+                    self._begin_text(it, False)
+                    return True
         if ev.state & Gdk.ModifierType.MOD1_MASK:       # Alt + click: that whole window
             rect = self._window_at(x, y)
             if rect:
@@ -1591,8 +1780,8 @@ class Snip(Gtk.Window):
         else:
             ex, ey = math.copysign(1, dx), math.copysign(1, dy)
             length = max(abs(dx), abs(dy))
-        x0, y0, w, h = self.sel
-        for pos, e, lo, hi in ((ax, ex, x0, x0 + w), (ay, ey, y0, y0 + h)):
+        x0, y0, x1, y1 = self._room()
+        for pos, e, lo, hi in ((ax, ex, x0, x1), (ay, ey, y0, y1)):
             if e > 1e-6:
                 length = min(length, (hi - pos) / e)
             elif e < -1e-6:
@@ -1685,11 +1874,14 @@ class Snip(Gtk.Window):
         k, pts = it["kind"], it["pts"]
         if k in ("line", "arrow") and len(pts) >= 2:
             return [("p0",) + tuple(pts[0]), ("p1",) + tuple(pts[-1])]
-        if k in ("text", "number"):
+        if k == "number":
             x0, y0, x1, y1 = bbox(it)
             return [("size", x1, y1)]
-        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-        l, r, t, b = min(xs), max(xs), min(ys), max(ys)
+        if k == "text":                                 # the box the text sits in; its size is the Size slider
+            l, t, r, b = bbox(it)
+        else:
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            l, r, t, b = min(xs), max(xs), min(ys), max(ys)
         mx, my = (l + r) / 2, (t + b) / 2
         return [("nw", l, t), ("n", mx, t), ("ne", r, t), ("w", l, my), ("e", r, my),
                 ("sw", l, b), ("s", mx, b), ("se", r, b)]
@@ -1703,6 +1895,9 @@ class Snip(Gtk.Window):
     def _start_grip(self, name, x, y):
         it = self.sel_item
         self._push()
+        if it["kind"] == "text":
+            x0, y0, x1, y1 = bbox(it)
+            it["pts"] = [(x0, y0), (x1, y1)]
         self.drag = ("grip", name, list(it["pts"]), bbox(it), it["size"])
 
     def _drag_grip(self, x, y):
@@ -1735,6 +1930,14 @@ class Snip(Gtk.Window):
             it["pts"] = [(nl + (px - l) * sx, nt + (py - t) * sy) for px, py in pts]
 
     def _draw_shape_controls(self, cr):
+        if self.tbox:
+            x0, y0, x1, y1 = self.tbox
+            cr.rectangle(min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
+            cr.set_source_rgba(*ACCENT, 0.95)
+            cr.set_line_width(1.5)
+            cr.set_dash([5, 4])
+            cr.stroke()
+            cr.set_dash([])
         if self.ctrl and self.layers and not self.cur:
             for it in self.items:
                 if it.get("hidden"):
@@ -1779,6 +1982,9 @@ class Snip(Gtk.Window):
         self.picker.set_hex(self.color)
         if it["kind"] in STYLED:
             self.line_style = it.get("style", "solid")
+        if it["kind"] == "text":
+            self.text_outline = it.get("outline", True)
+            self.outline_color = it.get("outline_color")
         if it["kind"] == "marker":
             self.hl = it.get("mode", "brush")
             self.hl_seg.set_value(self.hl)
@@ -1798,6 +2004,8 @@ class Snip(Gtk.Window):
             elif kind == "item":
                 _k, x0, y0, pts0 = self.drag
                 self.sel_item["pts"] = [(px + x - x0, py + y - y0) for px, py in pts0]
+            elif kind == "textbox":
+                self.tbox = [self.drag[1], self.drag[2], x, y]
             elif kind == "new":
                 _k, x0, y0 = self.drag
                 self.sel = [min(x0, x), min(y0, y), abs(x - x0), abs(y - y0)]
@@ -1853,6 +2061,8 @@ class Snip(Gtk.Window):
         self.avoid = (ev.x, ev.y)
         if self.cur:
             self._end_item()
+        elif self.drag and self.drag[0] == "textbox":
+            self._finish_textbox(*self._room_clamp(*self._clamp(ev.x, ev.y)))
         elif self.drag:
             self.drag = None
             if self.sel and (self.sel[2] < 4 or self.sel[3] < 4):
@@ -1892,12 +2102,17 @@ class Snip(Gtk.Window):
             it["style"] = self.line_style
         if kind == "marker":
             it["mode"] = self.hl
+        if kind == "text":
+            it["text"] = ""
+            it["outline"] = self.text_outline
+            it["outline_color"] = self.outline_color
         return it
 
     def _start_item(self, x, y):
         k = self.tool
-        if k == "text":
-            self._ask_text(x, y)
+        if k == "text":                         # drag a box, or click, then type
+            self.drag = ("textbox", x, y)
+            self.tbox = [x, y, x, y]
             return
         item = self._new_item(k, x, y)
         if k == "number":
@@ -1929,36 +2144,145 @@ class Snip(Gtk.Window):
             self._push()
             self.items.append(item)
 
-    def _ask_text(self, x, y):
-        e = Gtk.Entry()
-        e.get_style_context().add_class("snip-entry")
-        e.set_width_chars(14)
-        e.set_size_request(170, -1)
-        self.entry = (e, x, y)
-        e.connect("activate", lambda *_: self._commit_text())
-        self.fixed.put(e, int(x), int(y))
-        e.show()
-        GLib.idle_add(lambda: (e.grab_focus(), False)[1])
+    # ---------------------------------------------------------- typing text
+    def _live(self):
+        """Everything to paint: the shapes, the one being drawn, the text being typed."""
+        out = list(self.items)
+        if self.cur:
+            out.append(self.cur)
+        if self.edit and self.edit["new"]:
+            out.append(self.edit["item"])
+        return out
+
+    def _to_screen(self, x, y):
+        """Where a point of the picture is in the drawing area, and the zoom there."""
+        return x, y, 1.0
+
+    def _begin_text(self, it, new):
+        """Edit a text where it stands: the letters are drawn by the picture
+        itself, so they show up as you type; a see-through text view takes the keys."""
+        self._commit_text()
+        self.edit = {"item": it, "new": new, "orig": it["text"],
+                     "snap": None if new else copy.deepcopy(self.items)}
+        tv = Gtk.TextView()
+        tv.get_style_context().add_class("snip-text")
+        tv.set_wrap_mode(Gtk.WrapMode.WORD_CHAR if len(it["pts"]) >= 2 else Gtk.WrapMode.NONE)
+        tv.set_cursor_visible(False)
+        tv.get_buffer().set_text(it["text"])
+        tv.get_buffer().connect("changed", self._text_changed)
+        tv.get_buffer().connect("notify::cursor-position", lambda *_: self._caret_reset())
+        x, y = _text_origin(it)
+        self.entry = (tv, x, y)
+        self.fixed.put(tv, 0, 0)
+        self._place_entry()
+        tv.show()
+        if not new:
+            self.sel_item = it
+            self._load_style(it)
+        self._caret_on = True
+        GLib.timeout_add(530, self._blink)
+
+        def focus():
+            tv.grab_focus()
+            tv.get_buffer().place_cursor(tv.get_buffer().get_end_iter())
+            return False
+        GLib.idle_add(focus)
+        self.area.queue_draw()
+
+    def _blink(self):
+        if not self.entry:
+            return False
+        self._caret_on = not self._caret_on
+        self.area.queue_draw()
+        return True
+
+    def _caret_reset(self):
+        self._caret_on = True
+        self.area.queue_draw()
+
+    def _text_changed(self, buf):
+        if not self.edit:
+            return
+        it = self.edit["item"]
+        it["text"] = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
+        if hasattr(self, "saved"):
+            self.saved = False
+        self._place_entry()
+        self._caret_reset()
+
+    def _place_entry(self):
+        if not self.entry:
+            return
+        tv = self.entry[0]
+        it = self.edit["item"]
+        x0, y0, x1, y1 = bbox(it)
+        sx, sy, z = self._to_screen(x0, y0)
+        boxed = len(it["pts"]) >= 2
+        w = (x1 - x0) if boxed else max(160, x1 - x0 + 80)
+        tv.set_size_request(max(8, int(w * z)), max(8, int((y1 - y0) * z)))
+        fd = Pango.FontDescription("Sans Bold")
+        fd.set_size(max(1, int((8 + it["size"] * 1.1) * z * Pango.SCALE)))
+        tv.override_font(fd)
+        self.fixed.move(tv, int(sx), int(sy))
+
+    def _edit_marks(self, cr, it, lay, x, y):
+        """The dashed frame and the caret of the text being typed."""
+        x0, y0, x1, y1 = bbox(it)
+        cr.save()
+        cr.rectangle(x0 - 3, y0 - 3, x1 - x0 + 6, y1 - y0 + 6)
+        cr.set_source_rgba(*ACCENT, 0.95)
+        cr.set_line_width(1.2)
+        cr.set_dash([4, 3])
+        cr.stroke()
+        cr.restore()
+        if self._caret_on and self.entry:
+            buf = self.entry[0].get_buffer()
+            before = buf.get_text(buf.get_start_iter(), buf.get_iter_at_mark(buf.get_insert()), False)
+            pos = lay.get_cursor_pos(len(before.encode()))[0]
+            cx, cy = x + pos.x / Pango.SCALE, y + pos.y / Pango.SCALE
+            cr.move_to(cx, cy)
+            cr.line_to(cx, cy + pos.height / Pango.SCALE)
+            cr.set_source_rgb(1, 1, 1)
+            cr.set_line_width(3.2)
+            cr.stroke_preserve()
+            cr.set_source_rgb(*ACCENT)
+            cr.set_line_width(1.6)
+            cr.stroke()
+
+    def _finish_textbox(self, x, y):
+        _k, x0, y0 = self.drag
+        self.drag, self.tbox = None, None
+        it = self._new_item("text", x0, y0)
+        if abs(x - x0) > 14 and abs(y - y0) > 8:
+            it["pts"] = [(x0, y0), (x, y)]
+        self._begin_text(it, True)
 
     def _commit_text(self):
         if not self.entry:
             return
-        e, x, y = self.entry
-        self.entry = None
-        text = e.get_text().strip()
-        self.fixed.remove(e)
-        if text:
-            self._push()
-            it = self._new_item("text", x, y)
+        tv = self.entry[0]
+        ed, self.edit, self.entry = self.edit, None, None
+        self.fixed.remove(tv)
+        it = ed["item"]
+        text = it["text"].rstrip()
+        if ed["new"]:
+            if text.strip():
+                it["text"] = text
+                self._push()
+                self.items.append(it)
+        elif not text.strip():                  # an old text emptied: it goes
+            self.hist.append(ed["snap"])
+            self.redo = []
+            self.items.remove(it)
+            self.sel_item = None
+        else:
             it["text"] = text
-            self.items.append(it)
+            if text != ed["orig"]:
+                self.hist.append(ed["snap"])
+                self.redo = []
         self.area.queue_draw()
 
-    def _cancel_text(self):
-        if self.entry:
-            e = self.entry[0]
-            self.entry = None
-            self.fixed.remove(e)
+    _cancel_text = _commit_text
 
     def _delete_selected(self):
         if self.sel_item is not None and self.sel_item in self.items:
@@ -1978,11 +2302,14 @@ class Snip(Gtk.Window):
         shift = ev.state & Gdk.ModifierType.SHIFT_MASK
         if ev.keyval == Gdk.KEY_Escape:
             if self.entry:
-                self._cancel_text()
+                self._commit_text()
             else:
                 self.finish()
             return True
         if self.entry:
+            if ctrl and ev.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+                self._commit_text()
+                return True
             return False                    # typing into the text box
         if ctrl and ev.keyval in (Gdk.KEY_z, Gdk.KEY_Z):
             self._redo() if shift else self._undo()
@@ -2123,16 +2450,18 @@ class Snip(Gtk.Window):
             cr.move_to(x - tw / 2, y - th / 2)
             PangoCairo.show_layout(cr, lay)
         elif k == "text":
-            x, y = pts[0]
+            x, y = _text_origin(it)
             lay = _text_layout(cr, it)
             cr.move_to(x, y)
             PangoCairo.layout_path(cr, lay)
-            lum = 0.299 * r + 0.587 * g + 0.114 * b
-            cr.set_source_rgba(*((0, 0, 0, 0.7) if lum > 0.6 else (1, 1, 1, 0.7)))
-            cr.set_line_width(3)
-            cr.stroke_preserve()
+            if it.get("outline", True):
+                cr.set_source_rgba(*_outline_rgb(it), 0.9)
+                cr.set_line_width(3)
+                cr.stroke_preserve()
             cr.set_source_rgb(r, g, b)
             cr.fill()
+            if self.edit and self.edit["item"] is it:
+                self._edit_marks(cr, it, lay, x, y)
         elif k == "pixelate" and len(pts) >= 2:
             (x0, y0), (x1, y1) = pts[0], pts[-1]
             x, y = min(x0, x1), min(y0, y1)
@@ -2202,7 +2531,7 @@ class Snip(Gtk.Window):
         cr.save()
         self._sel_path(cr)
         cr.clip()
-        for it in self.items + ([self.cur] if self.cur else []):
+        for it in self._live():
             self._paint_item(cr, it, base)
         if self.sel_item is not None:
             self._outline(cr, self.sel_item)
@@ -2305,7 +2634,6 @@ class Snip(Gtk.Window):
         clip.store()
         be.spawn(["notify-send", "-a", "GlassDeck", "-i", "camera-photo",
                   tr("Screenshot copied"), tr("Copied to the clipboard")])
-        self.finish()
 
     def _save(self):
         self._commit_text()
