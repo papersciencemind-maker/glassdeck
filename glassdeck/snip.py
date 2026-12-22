@@ -906,7 +906,11 @@ def _text_layout(cr, it):
     if len(it["pts"]) >= 2:                     # a box that was dragged: the text wraps inside it
         lay.set_width(int(max(20, abs(it["pts"][1][0] - it["pts"][0][0])) * Pango.SCALE))
         lay.set_wrap(Pango.WrapMode.WORD_CHAR)
-    lay.set_text(it["text"], -1)
+    text, pre = it["text"], it.get("_pre")
+    if pre:                                     # letters still being composed by the input method
+        at = min(it.get("_at", len(text)), len(text))
+        text = text[:at] + pre + text[at:]
+    lay.set_text(text, -1)
     return lay
 
 
@@ -1703,15 +1707,19 @@ class Snip(Gtk.Window):
             return True
         if ev.button != 1:
             return False
+        was = self.edit["item"] if self.edit else None
         self._commit_text()
         x, y = self._clamp(ev.x, ev.y)
         self.bar.hide()                         # the toolbar and tips step aside while you draw
         self.tips.hide()
-        if getattr(ev, "type", None) == Gdk.EventType._2BUTTON_PRESS:      # double click: edit a text
+        double = getattr(ev, "type", None) == Gdk.EventType._2BUTTON_PRESS
+        if double or self.tool == "text":       # a click on a text edits that text, not a new one
             for it in reversed(self.items):
                 if it["kind"] == "text" and not it.get("hidden") and hit_item(it, x, y):
                     self._begin_text(it, False)
                     return True
+            if double and was is not None and was not in self.items:
+                return True                     # the second click of a double click that made a new box
         if ev.state & Gdk.ModifierType.MOD1_MASK:       # Alt + click: that whole window
             rect = self._window_at(x, y)
             if rect:
@@ -2170,6 +2178,7 @@ class Snip(Gtk.Window):
         tv.set_cursor_visible(False)
         tv.get_buffer().set_text(it["text"])
         tv.get_buffer().connect("changed", self._text_changed)
+        tv.connect("preedit-changed", self._preedit)
         tv.get_buffer().connect("notify::cursor-position", lambda *_: self._caret_reset())
         x, y = _text_origin(it)
         self.entry = (tv, x, y)
@@ -2199,6 +2208,21 @@ class Snip(Gtk.Window):
     def _caret_reset(self):
         self._caret_on = True
         self.area.queue_draw()
+
+    def _preedit(self, tv, pre):
+        """Show what an input method (Vietnamese, Chinese...) is still composing,
+        before it is committed with a space."""
+        if not self.edit:
+            return
+        it = self.edit["item"]
+        buf = tv.get_buffer()
+        if pre:
+            it["_pre"], it["_at"] = pre, buf.get_iter_at_mark(buf.get_insert()).get_offset()
+        else:
+            it.pop("_pre", None)
+            it.pop("_at", None)
+        self._place_entry()
+        self._caret_reset()
 
     def _text_changed(self, buf):
         if not self.edit:
@@ -2238,7 +2262,7 @@ class Snip(Gtk.Window):
         if self._caret_on and self.entry:
             buf = self.entry[0].get_buffer()
             before = buf.get_text(buf.get_start_iter(), buf.get_iter_at_mark(buf.get_insert()), False)
-            pos = lay.get_cursor_pos(len(before.encode()))[0]
+            pos = lay.get_cursor_pos(len((before + it.get("_pre", "")).encode()))[0]
             cx, cy = x + pos.x / Pango.SCALE, y + pos.y / Pango.SCALE
             cr.move_to(cx, cy)
             cr.line_to(cx, cy + pos.height / Pango.SCALE)
@@ -2264,6 +2288,8 @@ class Snip(Gtk.Window):
         ed, self.edit, self.entry = self.edit, None, None
         self.fixed.remove(tv)
         it = ed["item"]
+        it.pop("_pre", None)
+        it.pop("_at", None)
         text = it["text"].rstrip()
         if ed["new"]:
             if text.strip():
