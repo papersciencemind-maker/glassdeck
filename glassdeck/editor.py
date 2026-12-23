@@ -758,6 +758,7 @@ class Editor(snip.Snip):
         cr.restore()
         if self.use_bg:
             self._draw_edges(cr)
+        self._paint_toast(cr)
         return True
 
     # the backdrop's edges: a small handle in the middle of each, drag to move it
@@ -984,6 +985,7 @@ class Editor(snip.Snip):
         clip.set_image(self._result())
         clip.store()
         self.saved = True
+        self._flash(tr("Image copied to the clipboard"))
         be.spawn(["notify-send", "-a", "GlassDeck", "-i", "camera-photo",
                   tr("Screenshot copied"), tr("Copied to the clipboard")])
 

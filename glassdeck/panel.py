@@ -1585,6 +1585,17 @@ class Panel(Gtk.Window):
         entry.set_visibility(False)
         entry.set_placeholder_text(tr("Password"))
         entry.set_hexpand(True)
+        entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, "view-reveal-symbolic")
+        entry.set_icon_tooltip_text(Gtk.EntryIconPosition.SECONDARY, tr("Hold to show the password"))
+        entry.set_icon_activatable(Gtk.EntryIconPosition.SECONDARY, True)
+
+        def peek(on):                           # the eye shows the password only while it is held down
+            entry.set_visibility(on)
+            entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY,
+                                          "view-conceal-symbolic" if on else "view-reveal-symbolic")
+        entry.connect("icon-press", lambda *_: peek(True))
+        entry.connect("icon-release", lambda *_: peek(False))
+        entry.connect("focus-out-event", lambda *_: peek(False))
         join = Gtk.Button()
         join.set_relief(Gtk.ReliefStyle.NONE)
         w.add_class(join, "pill")

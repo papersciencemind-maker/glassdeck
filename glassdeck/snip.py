@@ -2526,7 +2526,43 @@ class Snip(Gtk.Window):
 
     def _draw(self, _w, cr):
         self._draw_inner(cr)
+        self._paint_toast(cr)
         return True
+
+    def _flash(self, text, ms=1400):
+        """A short message drawn over the picture, gone after a moment."""
+        self._toast = text
+        self._toast_id = getattr(self, "_toast_id", 0) + 1
+        mine = self._toast_id
+
+        def off():
+            if self._toast_id == mine:
+                self._toast = None
+                self.area.queue_draw()
+            return False
+        GLib.timeout_add(ms, off)
+        self.area.queue_draw()
+
+    def _paint_toast(self, cr):
+        text = getattr(self, "_toast", None)
+        if not text:
+            return
+        aw, ah = self.area.get_allocated_width(), self.area.get_allocated_height()
+        lay = PangoCairo.create_layout(cr)
+        lay.set_font_description(Pango.FontDescription("Sans Bold 15"))
+        lay.set_text("✓  " + text, -1)
+        tw, th = lay.get_pixel_size()
+        w, h = tw + 44, th + 24
+        x, y = (aw - w) / 2, ah * 0.1
+        squircle(cr, x, y, w, h, 16)
+        cr.set_source_rgba(0.08, 0.08, 0.1, 0.88)
+        cr.fill_preserve()
+        cr.set_source_rgba(1, 1, 1, 0.22)
+        cr.set_line_width(1)
+        cr.stroke()
+        cr.move_to(x + 22, y + 12)
+        cr.set_source_rgb(1, 1, 1)
+        PangoCairo.show_layout(cr, lay)
 
     def _sel_path(self, cr, grow=0.0):
         x, y, w, h = self.sel
@@ -2658,6 +2694,7 @@ class Snip(Gtk.Window):
         clip = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
         clip.set_image(pix)
         clip.store()
+        self._flash(tr("Image copied to the clipboard"))
         be.spawn(["notify-send", "-a", "GlassDeck", "-i", "camera-photo",
                   tr("Screenshot copied"), tr("Copied to the clipboard")])
 
