@@ -64,6 +64,7 @@ DEFAULTS = {
     "snip_bg_image": "",
     "snip_bg_folders": [],       # editor: picture folders offered as backdrops
     "snip_round": False,         # screenshots from the editor get squircle corners
+    "save_folder": "",           # where screenshots are saved; empty = the Pictures folder
     "snip_editor": True,         # area screenshots open the editor (draw, copy, save, pin)
     "language": "auto",          # auto = the system language, or en / vi / zh / ja / ko
     "check_updates": True,       # ask GitHub once a day for a newer release
@@ -99,6 +100,8 @@ class Config:
             # v2: the corner opens instantly by default
             d["trigger"] = "hotcorner"
             d["config_version"] = 2
+        if not isinstance(d.get("save_folder"), str):
+            d["save_folder"] = ""
         order = [m for m in d.get("modules") or [] if m in SECTIONS]
         order = list(dict.fromkeys(order))                  # drop duplicates
         d["modules"] = order + [m for m in SECTIONS if m not in order]

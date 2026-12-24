@@ -2713,7 +2713,7 @@ class Snip(Gtk.Window):
         clip.store()
         be.spawn(["notify-send", "-a", "GlassDeck", "-i", path, tr("Screenshot saved"),
                   os.path.basename(path) + tr(" · copied to the clipboard")])
-        self.finish()
+        self._flash(tr("Saved") + " · " + os.path.basename(path))      # stays open: save as many as you like
 
     def _source(self):
         """The selection without drawings, and the drawings moved to match: what

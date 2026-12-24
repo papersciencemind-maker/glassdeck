@@ -15,6 +15,7 @@ import gi
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
 
+from .config import CONFIG_PATH
 from .i18n import tr
 from .bridge import BUS_TO_BROWSERS
 
@@ -1350,9 +1351,27 @@ class Screenshot:
             return False
 
     @staticmethod
-    def new_path():
-        folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) \
+    def folder():
+        """Where screenshots go: the folder chosen in Settings, else Pictures."""
+        try:
+            with open(CONFIG_PATH, encoding="utf-8") as fh:
+                chosen = json.load(fh).get("save_folder") or ""
+        except (OSError, ValueError, AttributeError):
+            chosen = ""
+        chosen = os.path.expanduser(chosen) if isinstance(chosen, str) else ""
+        if chosen:
+            try:
+                os.makedirs(chosen, exist_ok=True)
+                if os.access(chosen, os.W_OK):
+                    return chosen
+            except OSError:
+                pass                            # not usable: fall back to Pictures
+        return GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) \
             or os.path.expanduser("~")
+
+    @staticmethod
+    def new_path():
+        folder = Screenshot.folder()
         os.makedirs(folder, exist_ok=True)
         name = time.strftime("Screenshot from %Y-%m-%d %H-%M-%S")
         path = os.path.join(folder, name + ".png")

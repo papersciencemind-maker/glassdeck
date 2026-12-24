@@ -770,10 +770,9 @@ class Panel(Gtk.Window):
         return self.mic_page
 
     def _build_shot(self):
-        pics = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES) \
-            or os.path.expanduser("~")
         page = self._page(tr("Screenshot"), None,
-                          (tr("Open Pictures Folder"), lambda: be.spawn(["xdg-open", pics])))
+                          (tr("Open Screenshots Folder"),
+                           lambda: be.spawn(["xdg-open", be.Screenshot.folder()])))
         for icons, text, kind in (
                 (("video-display-symbolic", "computer-symbolic"), tr("Entire Screen"), "screen"),
                 (("focus-windows-symbolic", "window-new-symbolic", "view-restore-symbolic"),
@@ -782,7 +781,7 @@ class Panel(Gtk.Window):
                  tr("Selection"), "area")):
             page.list.pack_start(w.ListRow(icons, text, lambda k=kind: self._take_shot(k)),
                                  False, False, 0)
-        note = w.label(tr("Saved to Pictures and copied to the clipboard.") if not self.config["snip_editor"]
+        note = w.label(tr("Saved to the screenshots folder and copied to the clipboard.") if not self.config["snip_editor"]
                        else tr("Selection opens the editor: draw, then copy, save or pin."), "subtitle")
         note.set_margin_start(8)
         page.list.pack_start(note, False, False, 4)
@@ -1088,6 +1087,23 @@ class Panel(Gtk.Window):
         else:
             GLib.timeout_add(10, go)        # freeze the screen as it is now
 
+    def _show_folder(self):
+        self.folder_label.set_text(be.Screenshot.folder().replace(os.path.expanduser("~"), "~", 1))
+
+    def _set_folder(self, path):
+        self.config.set("save_folder", path)
+        self._show_folder()
+
+    def _choose_folder(self):
+        dlg = Gtk.FileChooserDialog(title=tr("Save screenshots in…"),
+                                    action=Gtk.FileChooserAction.SELECT_FOLDER)
+        dlg.add_buttons(tr("Cancel"), Gtk.ResponseType.CANCEL, tr("Choose"), Gtk.ResponseType.OK)
+        dlg.set_keep_above(True)
+        dlg.set_current_folder(be.Screenshot.folder())
+        if dlg.run() == Gtk.ResponseType.OK and dlg.get_filename():
+            self._set_folder(dlg.get_filename())
+        dlg.destroy()
+
     def _take_shot(self, kind):
         if kind == "area" and self.config["snip_editor"]:
             return self.snip()
@@ -1285,6 +1301,22 @@ class Panel(Gtk.Window):
         self.clash.pack_start(fix, False, False, 0)
         self.clash.set_no_show_all(True)
         page.pack_start(self.clash, False, False, 0)
+
+        # where screenshots are saved
+        section(tr("Screenshots"))
+        frow = Gtk.Box(spacing=6)
+        self.folder_label = w.label("", "subtitle", ellipsize=True)
+        frow.pack_start(self.folder_label, True, True, 0)
+        for text, fn in ((tr("Default"), lambda *_: self._set_folder("")),
+                         (tr("Choose…"), lambda *_: self._choose_folder())):
+            b = Gtk.Button()
+            b.set_relief(Gtk.ReliefStyle.NONE)
+            w.add_class(b, "pill")
+            b.add(w.label(text, xalign=0.5))
+            b.connect("clicked", fn)
+            frow.pack_end(b, False, False, 0)
+        page.pack_start(frow, False, False, 0)
+        self._show_folder()
 
         # updates: a hand-installed .deb gets none from the Update Manager
         section(tr("Updates"))
