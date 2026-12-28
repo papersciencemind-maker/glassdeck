@@ -96,7 +96,28 @@ function ensure(actor) {
     }
     box.set_position(actor.x, actor.y);
     box.set_size(w, h);
+    keepInside(actor, w, h);
     box.show();
+}
+
+// The box is drawn above the shell's own things, and it reaches further than the
+// panel (the shadow margin): never past the work area, or it paints the wallpaper
+// over panels and screen frames there.
+function keepInside(actor, w, h) {
+    let cx = actor.x + w / 2, cy = actor.y + h / 2, space = global.workspace_manager.get_active_workspace();
+    for (let i = 0; i < global.display.get_n_monitors(); i++) {
+        let m = global.display.get_monitor_geometry(i);
+        if (cx < m.x || cx >= m.x + m.width || cy < m.y || cy >= m.y + m.height)
+            continue;
+        let a = space.get_work_area_for_monitor(i);
+        // a little inside it: the blur smears past the panel, and the panel keeps 8 px off the edges
+        const KEEP = 6;
+        let left = Math.max(0, a.x + KEEP - actor.x), top = Math.max(0, a.y + KEEP - actor.y);
+        box.set_clip(left, top, Math.max(0, Math.min(w, a.x + a.width - KEEP - actor.x) - left),
+                     Math.max(0, Math.min(h, a.y + a.height - KEEP - actor.y) - top));
+        return;
+    }
+    box.remove_clip();
 }
 
 function sync() {
@@ -109,7 +130,8 @@ function sync() {
     let sources = [];
     // the wallpaper, then every other window in stacking order
     for (let c of global.window_group.get_children())
-        if (c instanceof Meta.BackgroundActor || c.toString().indexOf("BackgroundActor") >= 0)
+        if ((typeof Meta.BackgroundActor === "function" && c instanceof Meta.BackgroundActor) ||     // Cinnamon 6.8 has no such type
+            c.toString().indexOf("BackgroundActor") >= 0)
             sources.push(c);
     for (let c of global.get_window_actors())
         if (c !== actor && c.visible && c.mapped)
