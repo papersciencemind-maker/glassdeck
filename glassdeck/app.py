@@ -1,4 +1,5 @@
 """GlassDeck application: single instance, hot corner, tray icon, CLI."""
+import ctypes
 import math
 import os
 import sys
@@ -524,5 +525,11 @@ class GlassDeckApp(Gtk.Application):
 
 
 def main(argv=None):
+    # big picture buffers come from mmap and go back to the system when freed; left to itself glibc raises
+    # this limit after the first screenshot and keeps the next ones in the heap for good
+    try:
+        ctypes.CDLL(None).mallopt(-3, 1 << 20)     # M_MMAP_THRESHOLD
+    except (OSError, AttributeError):
+        pass
     app = GlassDeckApp()
     return app.run(argv if argv is not None else sys.argv)

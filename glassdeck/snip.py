@@ -5,6 +5,8 @@ ellipse, pen, highlighter, text, step numbers, pixelate) and copy it, save it or
 pin it on the screen.  Shapes can stay separate layers (move, restyle or delete
 them afterwards) or be drawn flat like Flameshot does.  Everything is drawn with
 cairo, so it needs no icon theme."""
+import ctypes
+import gc
 import colorsys
 import copy
 import math
@@ -30,6 +32,43 @@ PALETTE = (
 HANDLE = 6
 ACCENT = (0.04, 0.52, 1.0)
 _pins = []                  # pinned screenshots stay alive while open
+_styled = set()             # the style sheets already given to the screen: once each, not once a capture
+
+
+def release_on_destroy(window):
+    """A closed window must give its pictures back. Its gestures and cards point back at it, so it is never
+    freed by itself, and each capture left some 50 MB of screen-sized pictures behind."""
+    window.connect("destroy", _destroyed)
+
+
+def _destroyed(window):
+    parts = [window]
+
+    def walk(widget, *_):
+        parts.append(widget)
+        if isinstance(widget, Gtk.Container):
+            widget.forall(walk)
+
+    window.forall(walk)
+    # a moment later: what closing still has to do (copy, open the editor) reads from the window
+    GLib.timeout_add(800, _release, parts)
+
+
+def _release(parts):
+    for part in parts:
+        part.__dict__.clear()
+    parts.clear()
+    gc.collect()
+    trim()
+    return False
+
+
+def trim():
+    """Hand freed memory back to the system (glibc keeps it otherwise)."""
+    try:
+        ctypes.CDLL(None).malloc_trim(0)
+    except (OSError, AttributeError):
+        pass
 STYLED = ("line", "arrow", "rect", "ellipse", "pen")       # take a line style
 SQUARE = ("rect", "box", "ellipse", "disc", "pixelate")    # Ctrl keeps them square / round
 # what you last chose is kept while GlassDeck runs
@@ -1004,8 +1043,12 @@ def _black_corners(data, w, h, reach=18):
 
 
 class Snip(Gtk.Window):
+    entry = None                # what a late timer finds once the window has let go of everything
+    _closed = True
+
     def __init__(self, app, pixbuf, scale=1, on_close=None, wtype=Gtk.WindowType.POPUP):
         super().__init__(type=wtype)
+        release_on_destroy(self)
         self.app, self.on_close = app, on_close
         self.sc = scale
         self.pix = self.frozen = pixbuf
@@ -1078,8 +1121,10 @@ class Snip(Gtk.Window):
         self._first.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         self._first.connect("pressed", self._first_press)
 
-        css = Gtk.CssProvider()
-        css.load_from_data(b"""
+        if "snip" not in _styled:
+            _styled.add("snip")
+            css = Gtk.CssProvider()
+            css.load_from_data(b"""
             .snip-btn, .snip-btn:hover, .snip-btn:active, .snip-btn:focus { padding: 0; min-width: 0; min-height: 0;
                        border: none; background: none; box-shadow: none; outline: none; }
             .snip-tip1 { color: white; font-size: 13pt; font-weight: 700; }
@@ -1095,8 +1140,8 @@ class Snip(Gtk.Window):
             tooltip { background: #1c1c1e; color: white; border-radius: 8px; }
             tooltip * { color: white; }
         """)
-        Gtk.StyleContext.add_provider_for_screen(
-            Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 20)
+            Gtk.StyleContext.add_provider_for_screen(
+                Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 20)
 
     # ------------------------------------------------------- blurred glass
     def blurred(self):
@@ -2770,6 +2815,7 @@ class Pinned(Gtk.Window):
 
     def __init__(self, pixbuf, scale, pos, radius=0, source=None, corner=0):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
+        release_on_destroy(self)
         self.pix, self.zoom, self.radius = pixbuf, 1.0 / scale, radius
         self.sc, self.source, self.corner = scale, source, corner
         self.on_top = True

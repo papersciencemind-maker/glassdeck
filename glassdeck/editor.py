@@ -270,8 +270,10 @@ class Editor(snip.Snip):
         self.get_style_context().add_class("snip-editor-window")
         round_window(self, self._macmint_radius())
 
-        css = Gtk.CssProvider()
-        css.load_from_data(b"""
+        if "editor" not in snip._styled:
+            snip._styled.add("editor")
+            css = Gtk.CssProvider()
+            css.load_from_data(b"""
             .snip-editor-window { background-color: transparent; }
             .snip-editor { background-color: transparent; }
             .snip-editor label { color: rgba(255,255,255,0.85); }
@@ -293,8 +295,8 @@ class Editor(snip.Snip):
             .gallery button.bg-text { background: #34343a; color: white; border: none;
                                  border-radius: 8px; padding: 5px 14px; box-shadow: none; text-shadow: none; }
         """)
-        Gtk.StyleContext.add_provider_for_screen(
-            Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 30)
+            Gtk.StyleContext.add_provider_for_screen(
+                Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 30)
 
         mon = Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)
         geo = mon.get_workarea()
