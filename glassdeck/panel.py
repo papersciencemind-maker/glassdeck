@@ -14,7 +14,7 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, PangoCairo
 
 from .i18n import LANGUAGES, tr
-from . import __version__
+from . import frame, __version__
 from . import backends as be
 from . import shortcuts
 from . import style
@@ -218,14 +218,17 @@ class Panel(Gtk.Window):
 
     def effective_mode(self):
         mode = self.config["mode"]
-        if not self.composited:
-            return "matte"     # no compositor -> no transparency possible
+        if not self.composited or frame.look():
+            return "matte"     # no compositor -> no transparency possible; a tab of the screen frame is solid
         if mode == "glass" and not self.config["glass_in_dark"] and self.appearance() == "dark":
             return "matte"
         return mode
 
     def appearance(self):
         ap = self.config["appearance"]
+        framed = frame.look()
+        if framed:
+            return "dark" if framed["dark"] else "light"
         if ap == "auto":
             return "dark" if be.Appearance.is_dark() else "light"
         return ap
@@ -2347,6 +2350,8 @@ class Panel(Gtk.Window):
         width = PANEL_WIDTH + 2 * MARGIN
         x = wa.x + wa.width - EDGE_GAP - PANEL_WIDTH - MARGIN
         y = wa.y + EDGE_GAP - MARGIN
+        if frame.look():        # flush with the bar above and the frame beside it
+            x, y = wa.x + wa.width - PANEL_WIDTH - MARGIN, wa.y - MARGIN
         self.origin = (x, y)
 
         self.set_size_request(width, -1)
@@ -2736,6 +2741,10 @@ class Panel(Gtk.Window):
 
         x, y = MARGIN, MARGIN
         wd, ht = alloc.width - 2 * MARGIN, alloc.height - 2 * MARGIN
+        framed = frame.look()
+        if framed:
+            frame.draw(cr, framed, x, y, wd, ht, MARGIN)
+            return False
         mode = self.effective_mode()
         pal, mat = style.colors(mode, self.appearance())
 
