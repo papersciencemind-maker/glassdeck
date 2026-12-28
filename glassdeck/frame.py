@@ -105,7 +105,7 @@ def draw(cr, frame, x, y, wd, ht, margin):
     power = 2 / 3 if frame["squircle"] else 1.0
     q = [(max(0.0, math.cos(math.pi / 2 * i / 16)) ** power,
           max(0.0, math.sin(math.pi / 2 * i / 16)) ** power) for i in range(17)]
-    flare = min(reach, margin)                  # the window has no more room than its margin
+    flare = min(reach, margin, ht)              # the window has no more room than its margin
     r = min(reach, wd / 2, ht / 2)
     right, bottom = x + wd, y + ht
 

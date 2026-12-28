@@ -24,7 +24,8 @@ from .live import LiveUpdates
 
 DEFAULT_ACCENT = "#0a84ff"
 PANEL_WIDTH = 336      # content width (px) – macOS Control Center is ~320pt
-MARGIN = 22            # transparent margin around the panel for the drop shadow
+MARGIN = 40            # transparent margin around the panel: the drop shadow, the screen frame's corners
+SHADOW = 22            # how far the drop shadow reaches
 RADIUS = 18            # panel corner radius
 EDGE_GAP = 8           # distance from screen edge / top panel
 
@@ -123,6 +124,7 @@ class Panel(Gtk.Window):
         self.connect("draw", self._draw)
         self.connect("button-press-event", self._on_button)
         self.watch_id = 0
+        self.slid_up = 0
         self.connect("size-allocate", self._report_tab)
         frame.retract("glassdeck")
         self.connect("key-press-event", self._on_key)
@@ -2360,19 +2362,26 @@ class Panel(Gtk.Window):
             x, y = wa.x + wa.width - PANEL_WIDTH - MARGIN, wa.y - MARGIN
         self.origin = (x, y)
 
+        framed = frame.look() is not None
         self.set_size_request(width, -1)
-        self.move(x, y - 10)
-        self.set_opacity(0.0)
+        if framed:                  # the window stays put: its content comes down out of the bar
+            self.slid_up = 4000     # nothing shows until it starts coming down
+            self.move(x, y)
+        else:
+            self.slid_up = 0
+            self.move(x, y - 10)
+        self.set_opacity(1.0 if framed else 0.0)
         self.get_child().show_all()
         self._apply_layout()
         self.show()
         if getattr(self, "_snip_on", False):
             self.get_window().raise_()          # above the capture screen
-        self._animate(0.0, 1.0, 170, y - 10, y)
+        if framed:
+            self._slide(True)
+        else:
+            self._animate(0.0, 1.0, 170, y - 10, y)
         self.live.start()
-        if frame.look():
-            self._report_tab()
-            GLib.timeout_add(220, lambda: (self._report_tab(), False)[1])     # where it has slid to
+        if framed:
             if not self.watch_id:
                 self.watch_id = GLib.timeout_add(60, self._make_way)
         # events drive updates now; a slow full refresh is only a safety net
@@ -2387,7 +2396,6 @@ class Panel(Gtk.Window):
         if self.watch_id:
             GLib.source_remove(self.watch_id)
             self.watch_id = 0
-        frame.retract("glassdeck")
         self._set_scan(False)
         self.live.stop()
         if self.refresh_id:
@@ -2402,18 +2410,56 @@ class Panel(Gtk.Window):
         def finished():
             self.hide()
             self.set_opacity(1.0)
+            frame.retract("glassdeck")
             if then:
                 GLib.timeout_add(60, lambda: (then(), False)[1])
-        self._animate(1.0, 0.0, 120, y, y - 6, finished)
+        if frame.look():
+            self._slide(False, finished)
+        else:
+            self._animate(1.0, 0.0, 120, y, y - 6, finished)
 
     def _report_tab(self, *_a):
         if not self.visible_now or not frame.look():
             return
+        self._tell_frame()
+
+    def _tell_frame(self):
+        """Where the part of the tab below the bar is, for FrameDeck's shadow."""
         scale = self.get_scale_factor()
         x, y = self.origin
-        height = self.get_allocated_height() - 2 * MARGIN
-        frame.report("glassdeck", (x + MARGIN) * scale, (y + MARGIN) * scale,
-                     PANEL_WIDTH * scale, height * scale, "tr")
+        height = self.get_allocated_height() - 2 * MARGIN - self.slid_up
+        if height > 1:
+            frame.report("glassdeck", (x + MARGIN) * scale, (y + MARGIN) * scale,
+                         PANEL_WIDTH * scale, int(height) * scale, "tr")
+        else:
+            frame.retract("glassdeck")
+
+    def _slide(self, down, done=None):
+        """In the screen frame the panel comes down out of the bar and goes back up into it: the
+        window stays put and what it draws moves, cut off at the bar's lower edge."""
+        if self.anim_id:
+            GLib.source_remove(self.anim_id)
+        nat = self.get_preferred_size()[1]
+        tall = max(self.get_allocated_height(), nat.height) - 2 * MARGIN
+        first = self.slid_up if not down else tall
+        last = 0 if down else tall
+        ms = 200 if down else 140
+        start = GLib.get_monotonic_time()
+
+        def step():
+            t = min(1.0, (GLib.get_monotonic_time() - start) / (ms * 1000.0))
+            e = 1 - (1 - t) ** 3 if down else t ** 3
+            self.slid_up = int(round(first + (last - first) * e))
+            self.queue_draw()
+            self._tell_frame()
+            if t >= 1.0:
+                self.anim_id = 0
+                if done:
+                    done()
+                return False
+            return True
+        step()
+        self.anim_id = GLib.timeout_add(12, step)
 
     def _make_way(self):
         """Open, the panel holds the pointer: nothing else could be hovered. When the pointer
@@ -2787,7 +2833,13 @@ class Panel(Gtk.Window):
         wd, ht = alloc.width - 2 * MARGIN, alloc.height - 2 * MARGIN
         framed = frame.look()
         if framed:
-            frame.draw(cr, framed, x, y, wd, ht, MARGIN)
+            out = ht - min(self.slid_up, ht)        # the tab grows out of the bar, corners and all
+            if out > 0:
+                frame.draw(cr, framed, x, y, wd, out, MARGIN)
+            if self.slid_up:        # and what is drawn after this (the tiles) rides down with its edge
+                cr.rectangle(0, MARGIN, alloc.width, max(0, out))
+                cr.clip()
+                cr.translate(0, -self.slid_up)
             return False
         mode = self.effective_mode()
         pal, mat = style.colors(mode, self.appearance())
@@ -2796,8 +2848,8 @@ class Panel(Gtk.Window):
             return False            # nothing behind the tiles: the desktop shows through
         if self.composited:
             # soft drop shadow
-            for i in range(MARGIN, 0, -2):
-                a = 0.018 * (1 - i / MARGIN) ** 1.5 * (2.2 if mode == "matte" else 1.2)
+            for i in range(SHADOW, 0, -2):
+                a = 0.018 * (1 - i / SHADOW) ** 1.5 * (2.2 if mode == "matte" else 1.2)
                 rounded_rect(cr, x - i * 0.6, y - i * 0.35 + 6, wd + i * 1.2, ht + i * 0.9,
                              RADIUS + i * 0.6)
                 cr.set_source_rgba(0, 0, 0, a)
