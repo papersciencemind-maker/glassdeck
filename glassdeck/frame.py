@@ -30,7 +30,8 @@ def _read():
     try:
         with open(os.path.join(conf, "framedeck", "palette.json")) as f:
             palette = json.load(f)
-        out = {name: tuple(int(palette[name][i:i + 2], 16) / 255 for i in (1, 3, 5)) for name in ("surface", "soft")}
+        out = {name: tuple(int(palette[name][i:i + 2], 16) / 255 for i in (1, 3, 5)) for name in ("surface", "soft", "accent")}
+        out["accent_hex"] = palette["accent"]
         out["dark"] = palette["mode"] == "dark"
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -39,8 +40,9 @@ def _read():
             mine = json.load(f)
         out["radius"] = max(0.0, min(25.0, float(mine.get("corner_radius", 20))))
         out["squircle"] = mine.get("squircle", True) is not False
+        out["shadow"] = max(0.0, min(100.0, float(mine.get("frame_shadow", 45))))
     except (OSError, ValueError, TypeError, AttributeError):
-        out["radius"], out["squircle"] = 20.0, True
+        out["radius"], out["squircle"], out["shadow"] = 20.0, True, 45.0
     return out
 
 
@@ -62,6 +64,14 @@ def draw(cr, frame, x, y, wd, ht, margin):
         for c, s in q:                          # into the right side
             cr.line_to(right - flare + flare * s, bottom + flare - flare * c)
 
+    reach_out = min(margin, 14)             # the frame's shadow goes round the tab as well
+    for i in range(int(reach_out), 0, -1):
+        cr.new_path()
+        cr.move_to(x - flare, y)
+        outline()
+        cr.set_source_rgba(0, 0, 0, frame.get("shadow", 0) / 100 * 0.5 / reach_out * (1 - (i - 1) / reach_out))
+        cr.set_line_width(2 * i)
+        cr.stroke()
     cr.new_path()
     cr.move_to(x - flare, y)
     outline()

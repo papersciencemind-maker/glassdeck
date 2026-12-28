@@ -236,6 +236,9 @@ class Panel(Gtk.Window):
     def accent(self):
         """The accent colour: with Auto appearance the theme's own selection
         colour (unless you picked another accent), kept readable on the panel."""
+        framed = frame.look()
+        if framed:                          # the Frame theme: one accent for the whole shell
+            return framed["accent_hex"]
         accent = self.config["accent"]
         if self.config["appearance"] != "auto" or accent.lower() != DEFAULT_ACCENT:
             return accent
@@ -265,7 +268,7 @@ class Panel(Gtk.Window):
         ap, accent = self.appearance(), self.accent()
         pal, mat = style.colors(self.effective_mode(), ap)
         w.set_theme(mat, pal["fg"], accent, ap == "dark", self.effective_mode() == "glass")
-        css = style.build_css(self.effective_mode(), ap, accent, self.text_factor())
+        css = style.build_css(self.effective_mode(), ap, accent, self.text_factor(), frame.look() is not None)
         self.css.load_from_data(css.encode())
         be.Blur.set(self.effective_mode() == "glass", MARGIN, RADIUS)
         self.queue_draw()

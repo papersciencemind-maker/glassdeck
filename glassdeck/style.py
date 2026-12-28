@@ -53,15 +53,15 @@ def _font_family():
     return ", ".join(lead + ['"SF Pro Text"', '"Inter"', '"Ubuntu"', "sans-serif"])
 
 
-def build_css(mode, appearance, accent, text=1.0):
-    css = _build_css(mode, appearance, accent)
+def build_css(mode, appearance, accent, text=1.0, accent_sliders=False):
+    css = _build_css(mode, appearance, accent, accent_sliders)
     if abs(text - 1.0) > 0.004:
         css = re.sub(r"(font-size:\s*)(\d+(?:\.\d+)?)(pt|px)",
                      lambda m: "%s%.2f%s" % (m.group(1), float(m.group(2)) * text, m.group(3)), css)
     return css
 
 
-def _build_css(mode, appearance, accent):
+def _build_css(mode, appearance, accent, accent_sliders=False):
     p, m = colors(mode, appearance)
     # In the see-through material a soft shadow keeps text readable on any wallpaper.
     if mode == "glass":
@@ -74,7 +74,7 @@ def _build_css(mode, appearance, accent):
     if mode in ("matte", "clear"):
         slider_track = "rgba(255,255,255,0.10)" if appearance == "dark" else "#e1e1e6"
     # white tiles: a white slider fill would vanish, so light mode fills with the accent
-    fill = accent if p["fill"] == "accent" else p["fill"]
+    fill = accent if p["fill"] == "accent" or accent_sliders else p["fill"]
     # Clear: text sitting straight on the desktop (no tile behind it) is black
     # with a white halo, so it reads on any wallpaper
     halo = "0 0 1px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff, 0 0 6px #fff, 0 0 10px rgba(255,255,255,0.95)"
