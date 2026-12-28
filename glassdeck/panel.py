@@ -220,6 +220,8 @@ class Panel(Gtk.Window):
         mode = self.config["mode"]
         if not self.composited:
             return "matte"     # no compositor -> no transparency possible
+        if mode == "glass" and not self.config["glass_in_dark"] and self.appearance() == "dark":
+            return "matte"
         return mode
 
     def appearance(self):
@@ -268,7 +270,7 @@ class Panel(Gtk.Window):
     def _config_changed(self, key, value):
         if key == "slider_style":
             self._apply_slider_style()
-        if key in ("mode", "appearance", "accent", "text_scale", "text_follow_system"):
+        if key in ("mode", "appearance", "accent", "text_scale", "text_follow_system", "glass_in_dark"):
             self.apply_style()
             if key.startswith("text_"):
                 self._fit()
@@ -1159,6 +1161,17 @@ class Panel(Gtk.Window):
             section(tr("Material (experimental)"))
             page.pack_start(self.seg_mode, False, False, 0)
             page.pack_start(self.mode_note, False, False, 0)
+            self.glass_dark_row = Gtk.Box(spacing=8)
+            self.glass_dark_row.pack_start(w.label(tr("Use glass in dark mode")), True, True, 0)
+            gsw = Gtk.Switch()
+            gsw.set_active(cfg["glass_in_dark"])
+            gsw.set_valign(Gtk.Align.CENTER)
+            gsw.connect("state-set", lambda s, st: (cfg.set("glass_in_dark", st), False)[1])
+            self.glass_dark_row.pack_end(gsw, False, False, 0)
+            self.sw_glass_dark = gsw
+            page.pack_start(self.glass_dark_row, False, False, 0)
+            self.glass_dark_row.show_all()      # children first, then the row can toggle
+            self.glass_dark_row.set_no_show_all(True)
 
         section(tr("Language"))
         self.lang_combo = Gtk.ComboBoxText()
@@ -1428,6 +1441,13 @@ class Panel(Gtk.Window):
         if not self.composited and cfg["mode"] != "matte":
             text += tr(" (No compositor running – showing Matte.)")
         self.mode_note.set_text(text)
+        if hasattr(self, "glass_dark_row"):
+            self.sw_glass_dark.set_active(cfg["glass_in_dark"])
+            show = cfg["mode"] == "glass"
+            if show != self.glass_dark_row.get_visible():
+                self.glass_dark_row.set_visible(show)
+                if self.visible_now:
+                    self._fit()         # the page got taller or shorter
         self.dwell_label.set_text(tr("Hold for %.1f s") % cfg["dwell_seconds"])
         self.dwell_row.set_sensitive(cfg["trigger"] == "dwell")
         clash = cfg["trigger"] != "off" and be.CinnamonHotCorner.top_right_enabled()

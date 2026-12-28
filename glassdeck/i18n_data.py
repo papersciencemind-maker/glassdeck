@@ -270,6 +270,7 @@ DATA = {
     "Password": ("Mật khẩu", "密码", "パスワード", "비밀번호"),
     "Image copied to the clipboard": ("Đã sao chép hình vào bộ nhớ tạm", "图片已复制到剪贴板", "画像をクリップボードにコピーしました", "이미지를 클립보드에 복사했습니다"),
     "Hold to show the password": ("Nhấn giữ để xem mật khẩu", "按住显示密码", "押し続けるとパスワードを表示", "누르고 있으면 비밀번호 표시"),
+    "Use glass in dark mode": ("Dùng kính mờ ở chế độ tối", "深色模式下使用玻璃效果", "ダークモードでガラス効果を使う", "다크 모드에서 유리 효과 사용"),
     "Join": ("Kết nối", "加入", "接続", "연결"),
     "Connecting to “%s”…": ("Đang kết nối tới “%s”…", "正在连接到“%s”…", "「%s」に接続中…", "“%s”에 연결 중…"),
     "Could not join “%s”. %s": ("Không vào được “%s”. %s", "无法加入“%s”。%s", "「%s」に接続できませんでした。%s", "“%s”에 연결할 수 없습니다. %s"),

@@ -35,6 +35,7 @@ DEFAULTS = {
     "mode": "matte",
     # auto follows the system colour scheme (org.x.apps.portal color-scheme)
     "appearance": "auto",
+    "glass_in_dark": True,       # False: Glass only in light mode, Matte when dark
     # hotcorner : open instantly when the pointer hits the top-right corner
     # dwell     : rest the pointer in the corner for `dwell_seconds` first
     # off       : only via tray icon / `glassdeck --toggle`
@@ -122,6 +123,7 @@ class Config:
             d["slider_style"] = DEFAULTS["slider_style"]
         if d["mode"] not in MODES:
             d["mode"] = DEFAULTS["mode"]
+        d["glass_in_dark"] = bool(d.get("glass_in_dark", True))
         if d["appearance"] not in APPEARANCES:
             d["appearance"] = DEFAULTS["appearance"]
         if d["trigger"] not in TRIGGERS:
