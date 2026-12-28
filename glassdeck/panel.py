@@ -122,6 +122,9 @@ class Panel(Gtk.Window):
         self.connect("motion-notify-event", self._on_motion)
         self.connect("draw", self._draw)
         self.connect("button-press-event", self._on_button)
+        self.watch_id = 0
+        self.connect("size-allocate", self._report_tab)
+        frame.retract("glassdeck")
         self.connect("key-press-event", self._on_key)
         self.connect("map-event", lambda *a: GLib.idle_add(self._grab))
 
@@ -2367,6 +2370,11 @@ class Panel(Gtk.Window):
             self.get_window().raise_()          # above the capture screen
         self._animate(0.0, 1.0, 170, y - 10, y)
         self.live.start()
+        if frame.look():
+            self._report_tab()
+            GLib.timeout_add(220, lambda: (self._report_tab(), False)[1])     # where it has slid to
+            if not self.watch_id:
+                self.watch_id = GLib.timeout_add(60, self._make_way)
         # events drive updates now; a slow full refresh is only a safety net
         if self.refresh_id:
             GLib.source_remove(self.refresh_id)
@@ -2376,6 +2384,10 @@ class Panel(Gtk.Window):
         if not self.visible_now:
             return
         self.visible_now = False
+        if self.watch_id:
+            GLib.source_remove(self.watch_id)
+            self.watch_id = 0
+        frame.retract("glassdeck")
         self._set_scan(False)
         self.live.stop()
         if self.refresh_id:
@@ -2393,6 +2405,35 @@ class Panel(Gtk.Window):
             if then:
                 GLib.timeout_add(60, lambda: (then(), False)[1])
         self._animate(1.0, 0.0, 120, y, y - 6, finished)
+
+    def _report_tab(self, *_a):
+        if not self.visible_now or not frame.look():
+            return
+        scale = self.get_scale_factor()
+        x, y = self.origin
+        height = self.get_allocated_height() - 2 * MARGIN
+        frame.report("glassdeck", (x + MARGIN) * scale, (y + MARGIN) * scale,
+                     PANEL_WIDTH * scale, height * scale, "tr")
+
+    def _make_way(self):
+        """Open, the panel holds the pointer: nothing else could be hovered. When the pointer
+        goes where the dashboard or the dock comes out, the panel closes."""
+        if not self.visible_now:
+            self.watch_id = 0
+            return False
+        display = Gdk.Display.get_default()
+        pointer = display.get_default_seat().get_pointer()
+        _s, x, y = pointer.get_position()
+        monitor = display.get_monitor_at_point(x, y) or display.get_primary_monitor()
+        geo = monitor.get_geometry()
+        mask = Gdk.get_default_root_window().get_device_position(pointer)[3]
+        scale = self.get_scale_factor()
+        if not mask & Gdk.ModifierType.BUTTON1_MASK and not getattr(self, "_snip_on", False) \
+                and frame.wanted_elsewhere(x * scale, y * scale, (geo.y + geo.height - 1) * scale):
+            self.watch_id = 0
+            self.hide_panel()
+            return False
+        return True
 
     def toggle(self):
         if self.visible_now:

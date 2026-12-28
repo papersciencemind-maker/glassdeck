@@ -11,6 +11,59 @@ from gi.repository import Gio, GLib
 _seen = (0.0, None)
 
 
+def _run(name):
+    return os.path.join(GLib.get_user_runtime_dir(), "framedeck", name)
+
+
+def casts():
+    """What FrameDeck says when it casts the shadow of every tab itself (it has the frame's, so
+    the two join): {"zone": [x, y, width, height] that opens its dashboard}, or None."""
+    try:
+        with open(_run("casts")) as f:
+            out = json.load(f)
+        return out if isinstance(out, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def report(name, x, y, width, height, sides):
+    """Say where our tab is (screen pixels), for FrameDeck to cast its shadow."""
+    text = json.dumps({"x": x, "y": y, "width": width, "height": height, "sides": sides, "pid": os.getpid()})
+    try:
+        os.makedirs(os.path.dirname(_run(name)), mode=0o700, exist_ok=True)
+        with open(_run(name + ".new"), "w") as f:
+            f.write(text)
+        os.replace(_run(name + ".new"), _run(name + ".tab"))
+    except OSError:
+        pass
+
+
+def retract(name):
+    try:
+        os.remove(_run(name + ".tab"))
+    except OSError:
+        pass
+
+
+def wanted_elsewhere(px, py, bottom):
+    """The pointer (screen pixels) is where FrameDeck's dashboard or the dock comes out.
+    `bottom` is the screen's last row."""
+    said = casts()
+    if said is None:
+        return False
+    boxes = [said.get("zone")]
+    try:
+        with open(_run("wavedock.tab")) as f:
+            dock = json.load(f)
+        boxes.append([dock["x"], dock["y"], dock["width"], dock["height"] + 16])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    for box in boxes:
+        if box and box[0] <= px <= box[0] + box[2] and box[1] <= py <= box[1] + box[3]:
+            return True
+    return py >= bottom
+
+
 def look():
     """-> dict(dark, surface, soft, radius, squircle), or None when there is no frame.
     Asked at every repaint, so the files are read at most every half second."""
@@ -64,7 +117,7 @@ def draw(cr, frame, x, y, wd, ht, margin):
         for c, s in q:                          # into the right side
             cr.line_to(right - flare + flare * s, bottom + flare - flare * c)
 
-    reach_out = min(margin, 14)             # the frame's shadow goes round the tab as well
+    reach_out = 0 if casts() else min(margin, 14)    # an older FrameDeck: the shadow is ours to draw
     for i in range(int(reach_out), 0, -1):
         cr.new_path()
         cr.move_to(x - flare, y)

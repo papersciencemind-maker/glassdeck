@@ -368,6 +368,12 @@ class GlassDeckApp(Gtk.Application):
         if active and self.panel is not None:
             self.panel.hide_panel()
 
+    def do_shutdown(self):
+        if self._daemon:
+            from . import frame
+            frame.retract("glassdeck")
+        Gtk.Application.do_shutdown(self)
+
     def do_command_line(self, cmdline):
         opts = cmdline.get_options_dict().end().unpack()
         if opts.get("version"):
