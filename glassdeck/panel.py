@@ -1344,11 +1344,11 @@ class Panel(Gtk.Window):
             frow.pack_end(b, False, False, 0)
         page.pack_start(frow, False, False, 0)
         self._show_folder()
+        self.sw_snip = switch_row(tr("Area screenshots open the editor"), cfg["snip_editor"],
+                                  lambda st: cfg.set("snip_editor", st))
 
         # updates: a hand-installed .deb gets none from the Update Manager
         section(tr("Updates"))
-        self.sw_snip = switch_row(tr("Area screenshots open the editor"), cfg["snip_editor"],
-                                  lambda st: cfg.set("snip_editor", st))
         self.sw_updates = switch_row(tr("Check for updates daily"), cfg["check_updates"],
                                      lambda st: cfg.set("check_updates", st))
         urow = Gtk.Box(spacing=8)
