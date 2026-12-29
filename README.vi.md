@@ -14,7 +14,7 @@ Control Center kiểu macOS cho **Linux Mint (Cinnamon, X11)**. Viết bằng Py
 Tải file `.deb` ở [bản phát hành mới nhất](https://github.com/papersciencemind-maker/glassdeck/releases/latest) rồi cài:
 
 ```bash
-sudo apt install ./glassdeck_1.24.0_all.deb
+sudo apt install ./glassdeck_1.31.0_all.deb
 ```
 
 Sau đó đưa chuột vào góc trên bên phải màn hình, hoặc bấm icon GlassDeck trên panel.
@@ -57,7 +57,7 @@ Cài từ file `.deb` của bản phát hành (cho toàn hệ thống): xem mụ
 
 ```bash
 ./packaging/build-deb.sh                      # tạo dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.24.0_all.deb
+sudo apt install ./dist/glassdeck_1.31.0_all.deb
 ```
 
 Gói cài vào `/usr/lib/glassdeck`, có lệnh `/usr/bin/glassdeck`, và tự mở khi đăng nhập qua `/etc/xdg/autostart`. Gỡ bằng `sudo apt remove glassdeck`. Nếu đang bật bộ lọc màu, hãy tắt trước (hoặc tắt *GlassDeck Color Filters* trong *System Settings › Extensions*), nếu không màn hình sẽ vẫn bị lọc màu.
@@ -112,7 +112,7 @@ Khi panel mở, mọi thứ cập nhật ngay theo sự kiện của hệ thốn
 
 *Edit GlassDeck… › Keyboard Shortcuts…* cho phép đặt phím cho: mở / đóng panel, trang Displays, bật / tắt bộ lọc màu, từng bộ lọc (Grayscale và ba loại chỉnh màu mù màu), Night Light, Dark Mode, Focus và Keep Awake. Bấm vào một dòng rồi nhấn tổ hợp phím (có Ctrl, Alt hoặc Super); Backspace để xoá. **Use suggested shortcuts** điền các phím gợi ý cho mục chưa đặt, bỏ qua phím đã có người dùng. Không phím nào được gán nếu bạn chưa chọn. Đây là phím tắt tùy chỉnh bình thường của Cinnamon nên dùng được cả khi panel đóng. Trang này cũng hiện phím chụp màn hình của Cinnamon (Print…).
 
-Các lệnh tương ứng cũng chạy được trong terminal: `glassdeck --filter grayscale|deutan|protan|tritan`, `glassdeck --do dark|night|focus|awake`, `glassdeck --page display`.
+Các lệnh tương ứng cũng chạy được trong terminal: `glassdeck --filter grayscale|deutan|protan|tritan|crt`, `glassdeck --do dark|night|focus|awake`, `glassdeck --page display`.
 
 **Chụp màn hình có trình chỉnh sửa.** Bấm ô Chụp màn hình (hoặc chạy `glassdeck --snip`, hoặc đặt phím cho *Chụp màn hình có chỉnh sửa* trong Phím tắt; phím chụp của hệ thống vẫn như cũ) là màn hình đóng băng ngay: kéo chọn một vùng rồi vẽ lên bằng thanh công cụ kính mờ: đường thẳng, mũi tên, hình chữ nhật, hộp đặc, elip, elip đặc, bút, bút dạ (kiểu **Cọ** hoặc **Hình khối**), chữ, số thứ tự và làm mờ ô vuông. Giữ **Ctrl** khi vẽ để có hình vuông, hình tròn đều, hoặc đường thẳng và mũi tên ngang, dọc, chéo 45°. *Kiểu nét* cho đường, mũi tên, khung và nét bút: liền, gạch đứt, chấm, gạch chấm, hoặc chuỗi trái tim, hoa, ngôi sao… Thẻ bên cạnh vùng chọn có 18 màu sẵn, bộ chọn màu đầy đủ, thanh **độ trong suốt** và **cỡ nét** (lăn chuột cũng đổi cỡ), công tắc **Lớp**, công tắc **Bo góc** (góc squircle cho ảnh lưu, sao chép và ghim; mặc định góc vuông) và danh sách lớp. Khi bật Lớp, mỗi hình giữ riêng: ẩn, xoá, chọn, đổi thứ tự trong danh sách, giữ **Ctrl và kéo** để di chuyển hình, hoặc dùng *Sửa hình đã vẽ* để đổi kiểu; tắt Lớp để vẽ phẳng như Flameshot. Enter để sao chép, Ctrl+S lưu vào Pictures, nút ghim để ảnh nổi trên màn hình, Ctrl+Z / Ctrl+Shift+Z hoàn tác và làm lại, Ctrl+A chọn cả màn hình, Space hoặc chuột phải ẩn các bảng, F1 bật/tắt hướng dẫn trên màn hình, Esc để huỷ. Thanh công cụ tự tránh khi bạn vẽ, và thẻ bên dính vào cạnh màn hình khi vùng chọn quá lớn. Bấm phải vào ô để chọn Toàn màn hình / Cửa sổ / Vùng chọn. Tắt trình chỉnh sửa trong Cài đặt › *Chụp vùng sẽ mở trình chỉnh sửa* để quay về chụp vùng thường.
 
@@ -127,7 +127,7 @@ Giống *Trợ năng › Bộ lọc màu* trên điện thoại. **Nhấp** vào
 - **Grayscale**: đen trắng.
 - **Red–Green** (đỏ–lục): hai loại, *Deuteranomaly* (yếu màu lục, phổ biến nhất) và *Protanomaly* (yếu màu đỏ).
 - **Blue–Yellow** (lam–vàng): *Tritanomaly* (yếu màu lam).
-- **CRT monitor** (Màn hình CRT): dòng quét, sọc phốt-pho và góc tối dần như màn hình đời cũ. Hợp với game retro, có tác dụng cả khi chơi toàn màn hình. Có chín kiểu: máy game + TV (`blend`), làm các sọc của nước và bóng trong game cũ tan thành trong suốt như dây video của TV ngày xưa, tiêu chuẩn, máy thùng, TV gia đình, TV cũ mòn, màn hình PC, TV đen trắng, xanh lá và hổ phách (`glassdeck --crt arcade`).
+- **CRT monitor** (Màn hình CRT): dòng quét, sọc phốt-pho và góc tối dần như màn hình đời cũ, dành cho game retro. Có tác dụng cả khi chơi toàn màn hình. [Có chín kiểu để chọn](#màn-hình-crt).
 
 <img src="docs/images/panel-filters.png" width="300" alt="The Color Filters page">
 
@@ -141,6 +141,37 @@ Grayscale chuyển cả màn hình sang đen trắng. Màu sắc là thứ kéo 
 - **Đọc tài liệu, PDF:** gần với đọc sách giấy hay máy đọc e-ink, đỡ mỏi mắt khi đọc lâu.
 - **Thư giãn buổi tối:** kết hợp với Night Light cho màn hình dịu và ít kích thích hơn.
 - **Kiểm tra thiết kế:** nhìn nhanh xem chữ và hình còn nổi bật khi không có màu hay không (kiểm tra độ tương phản / sáng tối).
+
+#### Màn hình CRT
+
+Game cũ được vẽ cho màn hình thời đó. Bộ lọc này mang màn hình ấy trở lại, phủ lên game và trình giả lập, trong cửa sổ hoặc toàn màn hình.
+
+<img src="docs/images/crt-before-after.jpg" width="830" alt="Cùng một thác nước: pixel sắc nét và qua bộ lọc CRT, các sọc tan thành nước trong suốt">
+
+Kiểu **Máy game + TV** làm đúng việc của dây video TV ngày xưa: nhòe ngang khoảng hai pixel của game. Nhiều game cũ chỉ vẽ các cột xen kẽ của thác nước hay bóng đổ và trông vào điều đó; trên màn hình ngày nay bạn thấy sọc, còn ở đây bạn lại nhìn xuyên qua làn nước.
+
+<img src="docs/images/panel-crt.png" width="260" align="right" alt="Phần CRT trong trang Bộ lọc màu">
+
+**Cỡ pixel của game** phải khớp với game. *Tự động* hợp với đa số game console toàn màn hình; nếu chơi trong cửa sổ, kéo thanh tới khi sọc biến mất.
+
+Các kiểu khác:
+
+- **Tiêu chuẩn**: dòng quét, sọc phốt-pho, hơi rực sáng
+- **Máy thùng**: dòng quét đậm, màu rực
+- **TV gia đình**: nét mềm, màu lem nhẹ
+- **TV cũ mòn**: bạc màu, có bóng mờ, góc tối
+- **Màn hình PC**: mảnh nhất, dễ đọc chữ nhất
+- **TV đen trắng**, **xanh lá** và **hổ phách**: một màu
+
+Trong terminal: `glassdeck --crt blend` (hoặc `classic`, `arcade`, `tv`, `worn`, `pc`, `bw`, `green`, `amber`) để bật, `glassdeck --filter crt` để bật hoặc tắt.
+
+<br clear="right">
+
+<img src="docs/images/crt-kinds.jpg" width="830" alt="Chín kiểu CRT">
+
+<img src="docs/images/crt-scenes.jpg" width="830" alt="Chín kiểu CRT">
+
+*Các cảnh được vẽ riêng để minh họa, không phải game có thật. Hãy tắt bộ lọc CRT hoặc làm mịn của trình giả lập, nếu không hai hiệu ứng sẽ chồng lên nhau.*
 
 #### Chỉnh màu cho người mù màu
 

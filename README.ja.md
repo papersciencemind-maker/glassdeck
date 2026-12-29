@@ -14,7 +14,7 @@
 [最新リリース](https://github.com/papersciencemind-maker/glassdeck/releases/latest) から `.deb` をダウンロードしてインストールします。
 
 ```bash
-sudo apt install ./glassdeck_1.24.0_all.deb
+sudo apt install ./glassdeck_1.31.0_all.deb
 ```
 
 マウスポインタを画面の右上隅に移動するか、パネルの GlassDeck アイコンをクリックすると開きます。
@@ -55,7 +55,7 @@ macOS Ventura / Sonoma / Sequoia をもとにした比較です。
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb を作成
-sudo apt install ./dist/glassdeck_1.24.0_all.deb
+sudo apt install ./dist/glassdeck_1.31.0_all.deb
 ```
 
 パッケージは `/usr/lib/glassdeck` にインストールされ、`/usr/bin/glassdeck` コマンドを提供し、`/etc/xdg/autostart` によりログイン時に起動します。削除は `sudo apt remove glassdeck`。カラーフィルタがオンの場合は先にオフにしてください（または *システム設定 › エクステンション* で *GlassDeck Color Filters* を無効にします）。そうしないとフィルタがかかったままになります。
@@ -110,7 +110,7 @@ glassdeck --quit
 
 *Edit GlassDeck… › Keyboard Shortcuts…* で、パネルの開閉、Displays ページ、カラーフィルタのオン／オフ、各フィルタ（グレースケールと色覚補正 3 種）、Night Light、Dark Mode、Focus、Keep Awake にキーを割り当てられます。項目をクリックしてキー（Ctrl・Alt・Super を含む）を押します。Backspace で削除します。**Use suggested shortcuts** は未設定の項目に推奨キーを入れ、使用中のものは飛ばします。自分で設定するまで何も割り当てません。Cinnamon の通常のカスタムショートカットなので、パネルを閉じていても使えます。スクリーンショットのキー（Print など、Cinnamon の設定）も同じページに表示されます。
 
-コマンドでも実行できます：`glassdeck --filter grayscale|deutan|protan|tritan`、`glassdeck --do dark|night|focus|awake`、`glassdeck --page display`。
+コマンドでも実行できます：`glassdeck --filter grayscale|deutan|protan|tritan|crt`、`glassdeck --do dark|night|focus|awake`、`glassdeck --page display`。
 
 **エディタ付きスクリーンショット。** スクリーンショットのタイルをクリック（または `glassdeck --snip`、ショートカット設定で*エディタ付きスクリーンショット*に割り当てたキー。システムのスクリーンショットキーはそのままです）すると画面が静止します。矩形をドラッグし、すりガラスのツールバーで描き込めます：直線、矢印、四角、塗りつぶし、楕円、塗りつぶし楕円、ペン、蛍光ペン（**ブラシ**または**図形**）、テキスト、番号、モザイク。描きながら **Ctrl** を押すと正方形・正円、直線や矢印は水平・垂直・45° になります。*線のスタイル*で、線・矢印・枠線・ペンを実線、破線、点線、一点鎖線、ハート・花・星などの並びにできます。選択範囲の横のサイドカードには18色のプリセット、フルカラーピッカー、**不透明度**と**サイズ**のスライダー（ホイールでもサイズ変更）、**レイヤー**スイッチ、**角丸**スイッチ（保存・コピー・ピン留めの画像をスクワークルの角丸に。既定は直角）、レイヤー一覧があります。レイヤーをオンにすると各図形が独立し、一覧で非表示・削除・選択・順序変更ができ、**Ctrl を押しながらドラッグ**で図形を移動、*図形を編集*でスタイル変更ができます。オフにすると Flameshot のように画像へ直接描きます。Enter でコピー、Ctrl+S で Pictures に保存、ピンで画面上に固定、Ctrl+Z / Ctrl+Shift+Z で取り消し・やり直し、Ctrl+A で全画面選択、Space または右クリックでパネルを隠し、F1 で画面上のヒントを切り替え、Esc でキャンセル。描画中はツールバーが避け、選択範囲が大きすぎるときサイドカードは画面端に固定されます。タイルを右クリックすると全画面 / ウィンドウ / 範囲を選べます。設定の *Area screenshots open the editor* をオフにすると通常の範囲スクリーンショットに戻ります。
 
@@ -125,7 +125,7 @@ glassdeck --quit
 - **Grayscale**：白黒。
 - **Red–Green**（赤緑）：*Deuteranomaly*（緑が弱い、最も多いタイプ）と *Protanomaly*（赤が弱い）の 2 種類。
 - **Blue–Yellow**（青黄）：*Tritanomaly*（青が弱い）。
-- **CRT monitor**（ブラウン管モニター）：走査線、蛍光体の縞、暗くなる四隅で昔の画面を再現します。レトロゲーム向けで、全画面のゲームにも効きます。ゲーム機とテレビ（`blend`：昔のゲームの水や影の縞が、映像ケーブルのにじみで透けて見えます）、標準、アーケード筐体、家庭用テレビ、くたびれたテレビ、PC モニター、白黒テレビ、緑または琥珀色の端末の 9 種類から選べます（`glassdeck --crt arcade`）。
+- **CRT monitor**（ブラウン管モニター）：走査線、蛍光体の縞、暗くなる四隅で昔の画面を再現します。レトロゲーム向けで、全画面のゲームにも効きます。[9 種類から選べます](#ブラウン管モニター)。
 
 <img src="docs/images/panel-filters.png" width="300" alt="The Color Filters page">
 
@@ -139,6 +139,37 @@ Grayscale は画面全体を白黒にします。目を引きつけるのは色�
 - **資料や PDF を読む：** 紙の本や電子ペーパーで読む感覚に近く、長時間でも目が疲れにくくなります。
 - **夜にくつろぐ：** Night Light と組み合わせると、やわらかく刺激の少ない画面になります。
 - **デザインの確認：** 色がなくても文字や形が目立つか（コントラスト／明暗）をすぐに確認できます。
+
+#### ブラウン管モニター
+
+昔のゲームは、当時の画面に合わせて描かれていました。このフィルターは、ウィンドウでも全画面でも、ゲームやエミュレーターの上にその画面をよみがえらせます。
+
+<img src="docs/images/crt-before-after.jpg" width="830" alt="同じ滝の、くっきりしたドットと CRT フィルターの比較。縞が透き通った水に変わる">
+
+**ゲーム機とテレビ**は、テレビの映像ケーブルと同じように、ゲームのドット約 2 個分だけ横ににじませます。昔のゲームの多くは、滝や影を 1 列おきに描き、このにじみを当てにしていました。今の画面では縞に見えますが、ここでは再び水の向こうが透けて見えます。
+
+<img src="docs/images/panel-crt.png" width="260" align="right" alt="カラーフィルターのページの CRT 部分">
+
+**ゲームのドットの大きさ**はゲームに合わせる必要があります。全画面の家庭用ゲームなら、たいてい「自動」で合います。ウィンドウでは、縞が消えるまでスライダーを動かしてください。
+
+そのほかの種類：
+
+- **標準**：走査線と蛍光体の縞、少しのにじみ
+- **アーケード筐体**：深い走査線と鮮やかな色
+- **家庭用テレビ**：やわらかく、色が少しにじむ
+- **くたびれたテレビ**：色あせ、ゴースト、暗い四隅
+- **PC モニター**：いちばん細かく読みやすい
+- **白黒テレビ**、**緑の端末**、**琥珀色の端末**：単色
+
+ターミナルからは、`glassdeck --crt blend`（または `classic`、`arcade`、`tv`、`worn`、`pc`、`bw`、`green`、`amber`）でオン、`glassdeck --filter crt` でオン／オフを切り替えます。
+
+<br clear="right">
+
+<img src="docs/images/crt-kinds.jpg" width="830" alt="9 種類のブラウン管">
+
+<img src="docs/images/crt-scenes.jpg" width="830" alt="9 種類のブラウン管">
+
+*画面の場面は説明用に描いたもので、実在のゲームではありません。エミュレーター側の CRT や平滑化のフィルターは、効果が重ならないようにオフにしてください。*
 
 #### 色覚補正
 

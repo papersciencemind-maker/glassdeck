@@ -14,7 +14,7 @@ A macOS-style Control Center for **Linux Mint (Cinnamon, X11)**. Written in Pyth
 Download the `.deb` from the [latest release](https://github.com/papersciencemind-maker/glassdeck/releases/latest) and install it:
 
 ```bash
-sudo apt install ./glassdeck_1.24.0_all.deb
+sudo apt install ./glassdeck_1.31.0_all.deb
 ```
 
 Then move the pointer into the top-right corner of the screen, or click the GlassDeck icon in the panel.
@@ -57,7 +57,7 @@ From the release `.deb` (system-wide), see [Install](#install) above. To build t
 
 ```bash
 ./packaging/build-deb.sh                      # writes dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.24.0_all.deb
+sudo apt install ./dist/glassdeck_1.31.0_all.deb
 ```
 
 The package installs to `/usr/lib/glassdeck`, provides `/usr/bin/glassdeck`, and starts at login via `/etc/xdg/autostart`. Remove it with `sudo apt remove glassdeck`. If a Color Filter is on, turn it off first (or disable *GlassDeck Color Filters* in *System Settings › Extensions*): the screen would otherwise stay filtered.
@@ -118,7 +118,7 @@ While the panel is open, everything updates live from system events: volume keys
 
 *Edit GlassDeck… › Keyboard Shortcuts…* sets a key for: open / close the panel, the Displays page, color filter on / off, each filter (Grayscale and the three color-blindness corrections), Night Light, Dark Mode, Focus and Keep Awake. Click an action and press the keys (with Ctrl, Alt or Super); Backspace removes it. **Use suggested shortcuts** fills in the unset ones and skips any that are taken. Nothing is bound until you choose to. They are ordinary Cinnamon custom shortcuts, so they work with the panel closed. The same page shows your screenshot keys (Print and friends, which belong to Cinnamon).
 
-The commands behind them also work from a terminal or script: `glassdeck --filter grayscale|deutan|protan|tritan`, `glassdeck --do dark|night|focus|awake`, `glassdeck --page display`.
+The commands behind them also work from a terminal or script: `glassdeck --filter grayscale|deutan|protan|tritan|crt`, `glassdeck --do dark|night|focus|awake`, `glassdeck --page display`.
 
 ### Color Filters
 
@@ -127,7 +127,7 @@ Like *Accessibility › Color Filters* on a phone. **Click** the **Color Filters
 - **Grayscale**: black and white.
 - **Red–Green**: two kinds, *Deuteranomaly* (green weak, the most common) and *Protanomaly* (red weak).
 - **Blue–Yellow**: *Tritanomaly* (blue weak).
-- **CRT monitor**: scan lines, phosphor stripes and darker corners, like an old screen. Made for retro games, and it covers full-screen games too. Nine kinds to choose from: console on a TV (`blend`), which melts the striped water and shadows of old games into see-through ones like a TV's video cable did, standard tube, arcade cabinet, living-room TV, worn-out TV, PC monitor, black-and-white TV, and green or amber terminal (`glassdeck --crt arcade`).
+- **CRT monitor**: scan lines, phosphor stripes and darker corners, like an old screen, for retro games. It covers full-screen games too. [Nine kinds to choose from](#crt-monitor).
 
 <img src="docs/images/panel-filters.png" width="300" alt="The Color Filters page">
 
@@ -141,6 +141,37 @@ Grayscale turns the whole screen black and white. Color is what pulls the eye: r
 - **Reading documents and PDFs:** closer to reading on paper or an e-ink reader, and easier on the eyes in long sessions.
 - **Winding down at night:** combine it with Night Light for a softer, less stimulating screen.
 - **Checking a design:** see at a glance whether text and shapes still stand out without color (contrast / value check).
+
+#### CRT monitor
+
+Old games were drawn for the screens of their day. This filter brings such a screen back, over your games and emulators, in a window or full screen.
+
+<img src="docs/images/crt-before-after.jpg" width="830" alt="The same waterfall as sharp pixels and through the CRT filter: the stripes become see-through water with a hero behind it">
+
+**Console on a TV** does what a TV's video cable did: it smears the picture sideways by about two of the game's pixels. Many old games drew only every other column of a waterfall or a shadow and counted on that; on today's screens you see stripes, here you see through the water again.
+
+<img src="docs/images/panel-crt.png" width="260" align="right" alt="The CRT part of the Color Filters page">
+
+**Size of the game's pixels** has to match the game for this. *Auto* suits most full-screen console games; in a window, drag the slider until the stripes disappear.
+
+The other kinds:
+
+- **Standard tube**: scan lines and phosphor stripes, a bit of glow
+- **Arcade cabinet**: deep scan lines, vivid colors
+- **Living-room TV**: soft, with a little color bleeding
+- **Worn-out TV**: faded, with a ghost image and dark corners
+- **PC monitor**: the finest and easiest to read
+- **B&W TV**, **green** and **amber terminal**: one color
+
+From a terminal: `glassdeck --crt blend` (or `classic`, `arcade`, `tv`, `worn`, `pc`, `bw`, `green`, `amber`) turns it on, `glassdeck --filter crt` turns it on or off.
+
+<br clear="right">
+
+<img src="docs/images/crt-kinds.jpg" width="830" alt="The nine kinds of CRT">
+
+<img src="docs/images/crt-scenes.jpg" width="830" alt="The nine kinds of CRT">
+
+*The scenes were drawn for these pictures; they are not real games. Turn off the CRT or smoothing filter of your emulator, or the two effects add up.*
 
 #### Color-blindness correction
 

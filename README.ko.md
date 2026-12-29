@@ -14,7 +14,7 @@
 [최신 릴리스](https://github.com/papersciencemind-maker/glassdeck/releases/latest)에서 `.deb` 파일을 내려받아 설치합니다.
 
 ```bash
-sudo apt install ./glassdeck_1.24.0_all.deb
+sudo apt install ./glassdeck_1.31.0_all.deb
 ```
 
 그런 다음 마우스 포인터를 화면 오른쪽 위 모서리로 옮기거나, 패널의 GlassDeck 아이콘을 클릭하면 열립니다.
@@ -55,7 +55,7 @@ macOS Ventura / Sonoma / Sequoia를 기준으로 한 비교입니다.
 
 ```bash
 ./packaging/build-deb.sh                      # dist/glassdeck_<version>_all.deb 생성
-sudo apt install ./dist/glassdeck_1.24.0_all.deb
+sudo apt install ./dist/glassdeck_1.31.0_all.deb
 ```
 
 패키지는 `/usr/lib/glassdeck`에 설치되고 `/usr/bin/glassdeck` 명령을 제공하며, `/etc/xdg/autostart`를 통해 로그인할 때 실행됩니다. 제거는 `sudo apt remove glassdeck`. 색상 필터가 켜져 있다면 먼저 끄세요(또는 *시스템 설정 › 확장* 에서 *GlassDeck Color Filters* 를 끄세요). 그렇지 않으면 필터가 그대로 남습니다.
@@ -110,7 +110,7 @@ glassdeck --quit
 
 *Edit GlassDeck… › Keyboard Shortcuts…* 에서 패널 열기/닫기, Displays 페이지, 색상 필터 켜기/끄기, 각 필터(회색조와 색각 보정 3가지), Night Light, Dark Mode, Focus, Keep Awake에 단축키를 지정할 수 있습니다. 항목을 누르고 키 조합(Ctrl, Alt 또는 Super 포함)을 누르세요. Backspace로 삭제합니다. **Use suggested shortcuts** 는 비어 있는 항목에 추천 키를 채우고, 이미 쓰이는 키는 건너뜁니다. 직접 선택하기 전에는 아무것도 지정되지 않습니다. Cinnamon의 일반 사용자 단축키라서 패널이 닫혀 있어도 동작합니다. 스크린샷 키(Print 등, Cinnamon 설정)도 같은 페이지에 표시됩니다.
 
-터미널에서도 실행할 수 있습니다: `glassdeck --filter grayscale|deutan|protan|tritan`, `glassdeck --do dark|night|focus|awake`, `glassdeck --page display`.
+터미널에서도 실행할 수 있습니다: `glassdeck --filter grayscale|deutan|protan|tritan|crt`, `glassdeck --do dark|night|focus|awake`, `glassdeck --page display`.
 
 **편집기가 있는 스크린샷.** 스크린샷 타일을 누르면(또는 `glassdeck --snip`, 단축키 설정에서 *편집기가 있는 스크린샷*에 지정한 키. 시스템 캡처 단축키는 그대로입니다) 화면이 바로 멈춥니다. 사각형을 드래그한 뒤 반투명 유리 도구 막대로 그릴 수 있습니다: 직선, 화살표, 사각형, 채운 상자, 타원, 채운 타원, 펜, 형광펜(**브러시** 또는 **도형**), 텍스트, 단계 번호, 모자이크. 그리는 동안 **Ctrl**을 누르면 정사각형·정원, 직선과 화살표는 수평·수직·45°가 됩니다. *선 스타일*로 선, 화살표, 테두리, 펜을 실선, 파선, 점선, 일점쇄선 또는 하트·꽃·별 모양으로 그릴 수 있습니다. 선택 영역 옆 카드에는 기본 18색, 전체 색상 선택기, **불투명도**와 **크기** 슬라이더(마우스 휠로도 크기 조절), **레이어** 스위치, **둥근 모서리** 스위치(저장·복사·고정한 스크린샷에 스쿼클 모서리 적용, 기본은 직각), 레이어 목록이 있습니다. 레이어를 켜면 모든 도형이 따로 유지되어 목록에서 숨기기·삭제·선택·순서 변경이 가능하고, **Ctrl을 누른 채 드래그**해 도형을 이동하거나 *도형 편집*으로 스타일을 바꿀 수 있습니다. 끄면 Flameshot처럼 이미지에 바로 그립니다. Enter 복사, Ctrl+S 사진 폴더에 저장, 핀 버튼으로 화면에 고정, Ctrl+Z / Ctrl+Shift+Z 실행 취소·다시 실행, Ctrl+A 전체 화면 선택, Space 또는 오른쪽 클릭으로 패널 숨김, F1로 화면 도움말 전환, Esc 취소. 그리는 동안 도구 막대가 비켜나며, 선택 영역이 너무 크면 옆 카드가 화면 가장자리에 붙습니다. 타일을 오른쪽 클릭하면 전체 화면 / 창 / 영역을 고를 수 있습니다. 설정의 *Area screenshots open the editor*를 끄면 일반 영역 캡처로 돌아갑니다.
 
@@ -125,7 +125,7 @@ glassdeck --quit
 - **Grayscale**: 흑백.
 - **Red–Green**(적록): 두 가지, *Deuteranomaly*(녹색약, 가장 흔함)와 *Protanomaly*(적색약).
 - **Blue–Yellow**(청황): *Tritanomaly*(청색약).
-- **CRT monitor**(CRT 모니터): 주사선, 형광체 줄무늬, 어두워지는 모서리로 옛날 화면을 재현합니다. 레트로 게임용이며 전체 화면 게임에도 적용됩니다. 게임기와 TV(`blend`: 옛날 게임의 물과 그림자 줄무늬가 TV 영상 케이블처럼 번져 투명하게 보입니다), 표준, 아케이드 게임기, 가정용 TV, 낡은 TV, PC 모니터, 흑백 TV, 녹색 또는 호박색 터미널의 9가지 중에서 고를 수 있습니다(`glassdeck --crt arcade`).
+- **CRT monitor**(CRT 모니터): 주사선, 형광체 줄무늬, 어두워지는 모서리로 옛날 화면을 재현합니다. 레트로 게임용이며 전체 화면 게임에도 적용됩니다. [9가지 중에서 고를 수 있습니다](#crt-모니터).
 
 <img src="docs/images/panel-filters.png" width="300" alt="The Color Filters page">
 
@@ -139,6 +139,37 @@ Grayscale은 화면 전체를 흑백으로 바꿉니다. 눈길을 끄는 것은
 - **문서와 PDF 읽기:** 종이책이나 전자잉크 단말기로 읽는 느낌에 가깝고, 오래 읽어도 눈이 덜 피로합니다.
 - **밤에 쉬기:** Night Light와 함께 쓰면 더 부드럽고 자극이 적은 화면이 됩니다.
 - **디자인 확인:** 색이 없어도 글자와 도형이 잘 보이는지(대비 / 명암) 한눈에 확인할 수 있습니다.
+
+#### CRT 모니터
+
+옛날 게임은 그 시절의 화면에 맞춰 그려졌습니다. 이 필터는 창 모드든 전체 화면이든 게임이나 에뮬레이터 위에 그 화면을 되살립니다.
+
+<img src="docs/images/crt-before-after.jpg" width="830" alt="같은 폭포를 선명한 픽셀과 CRT 필터로 비교: 줄무늬가 투명한 물로 바뀜">
+
+**게임기와 TV**는 TV 영상 케이블처럼 게임 픽셀 약 두 개만큼 옆으로 번지게 합니다. 많은 옛날 게임은 폭포나 그림자를 한 열씩 걸러 그리고 이 번짐에 기댔습니다. 요즘 화면에서는 줄무늬로 보이지만, 여기서는 다시 물 너머가 비쳐 보입니다.
+
+<img src="docs/images/panel-crt.png" width="260" align="right" alt="색상 필터 페이지의 CRT 부분">
+
+**게임 픽셀 크기**는 게임과 맞아야 합니다. 전체 화면 콘솔 게임은 대부분 '자동'이 맞고, 창 모드에서는 줄무늬가 사라질 때까지 슬라이더를 움직이세요.
+
+다른 종류:
+
+- **표준**: 주사선과 형광체 줄무늬, 약간의 번짐
+- **아케이드 게임기**: 깊은 주사선과 선명한 색
+- **가정용 TV**: 부드럽고 색이 살짝 번짐
+- **낡은 TV**: 바랜 색, 잔상, 어두운 모서리
+- **PC 모니터**: 가장 섬세하고 읽기 쉬움
+- **흑백 TV**, **녹색 터미널**, **호박색 터미널**: 단색
+
+터미널에서는 `glassdeck --crt blend`(또는 `classic`, `arcade`, `tv`, `worn`, `pc`, `bw`, `green`, `amber`)로 켜고, `glassdeck --filter crt`로 켜거나 끕니다.
+
+<br clear="right">
+
+<img src="docs/images/crt-kinds.jpg" width="830" alt="9가지 CRT">
+
+<img src="docs/images/crt-scenes.jpg" width="830" alt="9가지 CRT">
+
+*장면은 설명을 위해 그린 것이며 실제 게임이 아닙니다. 에뮬레이터의 CRT 또는 스무딩 필터는 효과가 겹치지 않도록 꺼 주세요.*
 
 #### 색각 보정
 

@@ -14,7 +14,7 @@
 从[最新版本](https://github.com/papersciencemind-maker/glassdeck/releases/latest)下载 `.deb` 并安装：
 
 ```bash
-sudo apt install ./glassdeck_1.24.0_all.deb
+sudo apt install ./glassdeck_1.31.0_all.deb
 ```
 
 然后把鼠标指针移到屏幕右上角，或点击面板上的 GlassDeck 图标即可打开。
@@ -55,7 +55,7 @@ sudo apt install ./glassdeck_1.24.0_all.deb
 
 ```bash
 ./packaging/build-deb.sh                      # 生成 dist/glassdeck_<version>_all.deb
-sudo apt install ./dist/glassdeck_1.24.0_all.deb
+sudo apt install ./dist/glassdeck_1.31.0_all.deb
 ```
 
 软件包安装到 `/usr/lib/glassdeck`，提供 `/usr/bin/glassdeck` 命令，并通过 `/etc/xdg/autostart` 在登录时启动。卸载：`sudo apt remove glassdeck`。如果色彩滤镜已开启，请先关闭（或在 *系统设置 › 扩展* 中停用 *GlassDeck Color Filters*），否则屏幕会一直保持滤镜效果。
@@ -110,7 +110,7 @@ glassdeck --quit
 
 在 *Edit GlassDeck… › Keyboard Shortcuts…* 中，可为以下操作设置快捷键：打开／关闭面板、Displays 页面、颜色滤镜开关、各个滤镜（灰度和三种色盲校正）、Night Light、Dark Mode、Focus、Keep Awake。点击某一项后按下组合键（含 Ctrl、Alt 或 Super）；Backspace 删除。**Use suggested shortcuts** 为未设置的项填入建议快捷键，已被占用的会跳过。在你选择之前不会绑定任何按键。它们是普通的 Cinnamon 自定义快捷键，面板关闭时也有效。该页面还会显示截图快捷键（Print 等，由 Cinnamon 管理）。
 
-也可以在终端使用：`glassdeck --filter grayscale|deutan|protan|tritan`、`glassdeck --do dark|night|focus|awake`、`glassdeck --page display`。
+也可以在终端使用：`glassdeck --filter grayscale|deutan|protan|tritan|crt`、`glassdeck --do dark|night|focus|awake`、`glassdeck --page display`。
 
 **带编辑器的截图。** 点击截图图块（或运行 `glassdeck --snip`，或在快捷键中为*带编辑器的截图*设置按键；系统自带的截图快捷键保持不变）即刻冻结屏幕：拖出矩形后用毛玻璃工具栏绘制：直线、箭头、矩形、实心框、椭圆、实心椭圆、画笔、荧光笔（**画笔**或**形状**）、文字、步骤编号和马赛克。绘制时按住 **Ctrl** 可画正方形、正圆，直线和箭头则为水平、垂直或 45°。*线条样式*可将直线、箭头、边框和画笔设为实线、虚线、点线、点划线，或由爱心、花朵、星星等组成。选区旁的侧边卡片提供 18 种预设颜色、完整取色器、**不透明度**和**大小**滑块（鼠标滚轮也可调整大小）、**图层**开关、**圆角**开关（保存、复制和固定的截图使用 squircle 圆角，默认直角）以及图层列表。开启图层后，每个图形独立保留：可在列表中隐藏、删除、选择和调整顺序，按住 **Ctrl 并拖动**图形即可移动，或用*编辑图形*修改样式；关闭图层则像 Flameshot 一样直接画在图上。Enter 复制，Ctrl+S 保存到图片文件夹，图钉按钮将截图悬浮在屏幕上，Ctrl+Z / Ctrl+Shift+Z 撤销与重做，Ctrl+A 选择整个屏幕，空格或右键隐藏面板，F1 切换屏幕提示，Esc 取消。绘制时工具栏会自动让开，选区过大时侧边卡片会停靠在屏幕边缘。右键图块可选择全屏 / 窗口 / 选区。可在设置中关闭*区域截图使用编辑器*，恢复普通区域截图。
 
@@ -125,7 +125,7 @@ glassdeck --quit
 - **Grayscale**：黑白。
 - **Red–Green**（红绿）：两种，*Deuteranomaly*（绿色弱，最常见）和 *Protanomaly*（红色弱）。
 - **Blue–Yellow**（蓝黄）：*Tritanomaly*（蓝色弱）。
-- **CRT monitor**（CRT 显示器）：扫描线、荧光条纹和渐暗的四角，重现老式屏幕。适合复古游戏，全屏游戏也有效。共有九种可选：主机接电视（`blend`，像老电视的视频线那样，把老游戏中水和阴影的条纹融成透明效果）、标准显像管、街机、家用电视、老旧电视、电脑显示器、黑白电视、绿色或琥珀色终端（`glassdeck --crt arcade`）。
+- **CRT monitor**（CRT 显示器）：扫描线、荧光条纹和渐暗的四角，重现老式屏幕，适合复古游戏，全屏游戏也有效。[共有九种可选](#crt-显示器)。
 
 <img src="docs/images/panel-filters.png" width="300" alt="The Color Filters page">
 
@@ -139,6 +139,37 @@ Grayscale 会把整个屏幕变成黑白。吸引目光的是颜色：红色的�
 - **阅读文档和 PDF：** 更接近读纸质书或墨水屏，长时间阅读也不容易累眼。
 - **夜晚放松：** 与 Night Light 一起使用，屏幕更柔和、刺激更少。
 - **检查设计：** 一眼看出没有颜色时文字和形状是否依然醒目（对比度 / 明暗检查）。
+
+#### CRT 显示器
+
+老游戏是为当年的屏幕绘制的。这个滤镜把那种屏幕带回来，可覆盖游戏和模拟器，窗口或全屏均可。
+
+<img src="docs/images/crt-before-after.jpg" width="830" alt="同一瀑布的清晰像素与 CRT 滤镜对比：条纹变成透明的水">
+
+**主机接电视**做的正是老电视视频线所做的事：把画面横向模糊约两个游戏像素。许多老游戏只隔列绘制瀑布或阴影，靠的就是这种模糊；在如今的屏幕上看到的是条纹，在这里又能透过水看到后面。
+
+<img src="docs/images/panel-crt.png" width="260" align="right" alt="颜色滤镜页面中的 CRT 部分">
+
+**游戏像素大小**需要与游戏匹配。全屏主机游戏大多用「自动」即可；在窗口中，请拖动滑块直到条纹消失。
+
+其他种类：
+
+- **标准显像管**：扫描线和荧光条纹，略带辉光
+- **街机**：深扫描线，色彩鲜艳
+- **家用电视**：柔和，颜色略微渗开
+- **老旧电视**：褪色、重影、四角较暗
+- **电脑显示器**：最细腻，最易阅读
+- **黑白电视**、**绿色终端**和**琥珀色终端**：单色
+
+在终端中：`glassdeck --crt blend`（或 `classic`、`arcade`、`tv`、`worn`、`pc`、`bw`、`green`、`amber`）开启，`glassdeck --filter crt` 切换开关。
+
+<br clear="right">
+
+<img src="docs/images/crt-kinds.jpg" width="830" alt="九种 CRT">
+
+<img src="docs/images/crt-scenes.jpg" width="830" alt="九种 CRT">
+
+*画面中的场景是为说明而绘制的，并非真实游戏。请关闭模拟器自带的 CRT 或平滑滤镜，以免两种效果叠加。*
 
 #### 色盲校正
 
