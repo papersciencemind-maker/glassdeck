@@ -1,5 +1,6 @@
 """The GlassDeck panel window (macOS-style Control Center)."""
 import math
+import json
 import os
 import subprocess
 import threading
@@ -128,6 +129,8 @@ class Panel(Gtk.Window):
         self.connect("size-allocate", self._report_tab)
         frame.retract("glassdeck")
         self.connect("key-press-event", self._on_key)
+        self._super_alone = False
+        self.connect("key-release-event", self._super_released)
         self.connect("map-event", lambda *a: GLib.idle_add(self._grab))
 
         self.css = Gtk.CssProvider()
@@ -2557,6 +2560,59 @@ class Panel(Gtk.Window):
             return True
         return False
 
+    @staticmethod
+    def _plain(event):
+        """Esc, Return or Tab on their own: keys of the panel, not a shortcut."""
+        held = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.MOD4_MASK
+        return event.keyval in (Gdk.KEY_Escape, Gdk.KEY_Return, Gdk.KEY_Tab) and not event.state & held
+
+    # Everything else Cinnamon has a shortcut for (the Super key and its menu, applets', extensions'...):
+    # the panel holds the keyboard, so Cinnamon is asked to run it, once the panel is out of the way.
+    FIND_BINDING = ("(function(){const K=imports.ui.main.keybindingManager;"
+                    "let id=global.display.get_keybinding_action(%d,%d);"
+                    "if(!K.bindings.get(id)){id=0;for(let [i,b] of K.bindings)"
+                    "if(b.bindings.some(x=>String(x)===%s)){id=i;break;}}"
+                    "let b=K.bindings.get(id);if(!b)return 0;if(!%s)return id;"
+                    "let m=/^media-keys-(\\d+)$/.exec(b.name);"
+                    "if(m)K._proxy.HandleKeybindingRemote(parseInt(m[1]));else K.invoke_keybinding_action_by_id(id);"
+                    "return id;})()")
+
+    def _ask_cinnamon(self, code, state, name, run):
+        try:
+            ok, out = Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync(
+                "org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "Eval",
+                GLib.Variant("(s)", (self.FIND_BINDING % (code, state, json.dumps(name), "true" if run else "false"),)),
+                None, Gio.DBusCallFlags.NONE, 1500, None).unpack()
+        except GLib.Error:
+            return False
+        return bool(ok) and out not in ("", "0")
+
+    def _cinnamon_key(self, event):
+        held = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.MOD4_MASK
+        function = Gdk.KEY_F1 <= event.keyval <= Gdk.KEY_F35
+        if event.is_modifier or not (event.state & held or function):
+            return False
+        state = int(event.state & (held | Gdk.ModifierType.SHIFT_MASK))
+        name = Gtk.accelerator_name(Gdk.keyval_to_lower(event.keyval),
+                                    event.state & Gtk.accelerator_get_default_mod_mask())
+        code = event.hardware_keycode
+        if not self._ask_cinnamon(code, state, name, False):
+            return False
+        self.hide_panel(then=lambda: self._ask_cinnamon(code, state, name, True) and False)
+        return True
+
+    def _super_released(self, _w, event):
+        """The Super key tapped on its own (the menu)."""
+        name = {Gdk.KEY_Super_L: "Super_L", Gdk.KEY_Super_R: "Super_R"}.get(event.keyval)
+        alone, self._super_alone = self._super_alone, False
+        if not name or not alone:
+            return False
+        code = event.hardware_keycode
+        if not self._ask_cinnamon(code, 0, name, False):
+            return False
+        self.hide_panel(then=lambda: self._ask_cinnamon(code, 0, name, True) and False)
+        return True
+
     def _shot_key(self, event):
         """While the panel is open it holds the keyboard (to close on outside
         clicks and to take Wi-Fi passwords), so Cinnamon never sees Print
@@ -2567,7 +2623,7 @@ class Panel(Gtk.Window):
             if mods & Gdk.ModifierType.MOD4_MASK:
                 mods |= Gdk.ModifierType.SUPER_MASK
             return int(mods & Gtk.accelerator_get_default_mod_mask())
-        if event.keyval in (Gdk.KEY_Escape, Gdk.KEY_Return, Gdk.KEY_Tab):
+        if self._plain(event):
             return False
         state = norm(event.state)
         keyval = Gdk.keyval_to_lower(event.keyval)
@@ -2667,7 +2723,7 @@ class Panel(Gtk.Window):
         scripts...) never reach Cinnamon while it is open: run them from here.
         The panel lets go of the keyboard first (Flameshot's overlay needs it) and
         closes a moment later, once the other program has taken its picture."""
-        if event.keyval in (Gdk.KEY_Escape, Gdk.KEY_Return, Gdk.KEY_Tab):
+        if self._plain(event):
             return False
         mods = event.state
         if mods & Gdk.ModifierType.MOD4_MASK:
@@ -2810,8 +2866,10 @@ class Panel(Gtk.Window):
         if self._capturing and self.stack.get_visible_child_name() == "shortcuts":
             self._capture_key(event)
             return True
+        self._super_alone = event.keyval in (Gdk.KEY_Super_L, Gdk.KEY_Super_R)
         if (self._shot_key(event) or self._hw_key(event) or self._own_key(event)
-                or self._custom_key(event)):
+                or self._custom_key(event) or self._cinnamon_key(event)):
+            self._super_alone = False
             return True
         if event.keyval == Gdk.KEY_Escape:
             if self.stack.get_visible_child_name() != "main":
