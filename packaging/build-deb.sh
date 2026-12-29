@@ -46,6 +46,17 @@ Keywords=control;center;wifi;bluetooth;volume;brightness;
 StartupNotify=false
 TXT
 
+# the editor's windows have a class of their own (so their corners get rounded): this gives them the icon
+cat > "$ROOT/usr/share/applications/glassdeck-editor.desktop" <<TXT
+[Desktop Entry]
+Type=Application
+Name=GlassDeck Editor
+Exec=glassdeck --toggle
+Icon=glassdeck
+StartupWMClass=Glassdeck-editor
+NoDisplay=true
+TXT
+
 cat > "$ROOT/etc/xdg/autostart/glassdeck.desktop" <<TXT
 [Desktop Entry]
 Type=Application

@@ -9,7 +9,7 @@ import cairo
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango, PangoCairo
+from gi.repository import Gio, Gdk, GdkPixbuf, GLib, Gtk, Pango, PangoCairo
 
 from . import backends as be
 from . import snip
@@ -103,8 +103,24 @@ class _Thumb(Gtk.Button):
         return True
 
 
+def _corners_extension():
+    """True when Cinnamon rounds window corners itself (MacMint's Rounded Corners extension)."""
+    source = Gio.SettingsSchemaSource.get_default()
+    if source is None or source.lookup("org.cinnamon", True) is None:
+        return False
+    return any(x.lstrip("!").startswith("RoundedCorners@")
+               for x in Gio.Settings(schema_id="org.cinnamon").get_strv("enabled-extensions"))
+
+
 def round_window(win, radius):
-    """Give a window a see-through fill with rounded bottom corners (the MacMint radius)."""
+    """Give a window the same corners as every other window.
+
+    With MacMint's extension at work, all four corners (and the shadow) are its job. It leaves
+    GlassDeck's own panels alone by class, so this window takes a class of its own to be rounded.
+    Without it, the window paints its rounded bottom corners itself."""
+    if radius and _corners_extension():
+        win.set_wmclass("glassdeck-editor", "Glassdeck-editor")
+        radius = 0
     win.round_bottom = radius
     vis = Gdk.Screen.get_default().get_rgba_visual()
     if vis is not None:
@@ -1039,7 +1055,7 @@ class Gallery(Gtk.Window):
         self.set_title(tr("Background"))
         self.set_default_size(900, 600)
         self.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
-        round_window(self, editor.round_bottom)
+        round_window(self, editor._macmint_radius())
 
         self.folders = Gtk.ListBox()
         self.folders.connect("row-selected", self._show_folder)

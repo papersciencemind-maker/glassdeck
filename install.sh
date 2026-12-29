@@ -49,6 +49,8 @@ Categories=Settings;
 Keywords=control;center;wifi;bluetooth;volume;brightness;
 StartupNotify=false
 DESK
+printf '[Desktop Entry]\nType=Application\nName=GlassDeck Editor\nExec=%s/glassdeck --toggle\nIcon=glassdeck\nStartupWMClass=Glassdeck-editor\nNoDisplay=true\n' "$BIN" \
+  > "$HOME/.local/share/applications/glassdeck-editor.desktop"
 
 if ((AUTOSTART)); then
   echo "• Enabling open at login"

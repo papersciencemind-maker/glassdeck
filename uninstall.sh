@@ -30,6 +30,7 @@ PYTHONPATH="$HOME/.local/share/glassdeck" python3 -c \
 rm -rf "$HOME/.local/share/glassdeck" "$HOME/.cache/glassdeck"
 rm -f "$HOME/.local/bin/glassdeck" \
       "$HOME/.local/share/applications/glassdeck.desktop" \
+      "$HOME/.local/share/applications/glassdeck-editor.desktop" \
       "$HOME/.config/autostart/glassdeck.desktop" \
       "$HOME/.local/share/icons/hicolor/scalable/apps/glassdeck.svg" \
       "$HOME/.local/share/icons/hicolor/symbolic/apps/glassdeck-symbolic.svg"
