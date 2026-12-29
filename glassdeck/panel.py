@@ -815,13 +815,32 @@ class Panel(Gtk.Window):
         self.crt_box.set_margin_end(8)
         self.crt_box.set_margin_top(6)
         kinds, now = be.ColorFilter.CRTS, be.ColorFilter.state()["crt"]
-        self.crt_pairs = [w.Segmented(kinds[i:i + 2], now, self._crt_pick) for i in range(0, len(kinds), 2)]
+        self.crt_pairs = [w.Segmented(kinds[i:i + 2] if i else kinds[:1], now, self._crt_pick)
+                          for i in [0] + list(range(1, len(kinds), 2))]
         for pair in self.crt_pairs:
             pair.set_homogeneous(True)
             self.crt_box.pack_start(pair, False, False, 0)
-        self.crt_box.show_all()
-        self.crt_box.set_no_show_all(True)
-        page.list.pack_start(self.crt_box, False, False, 0)
+        # how wide the game's pixels are on the screen: only the blended kind needs it
+        self.pixel_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        head = Gtk.Box(spacing=6)
+        head.set_margin_start(8)
+        head.set_margin_end(8)
+        head.set_margin_top(6)
+        head.pack_start(w.label(tr("Size of the game's pixels"), "title"), True, True, 0)
+        self.pixel_val = w.label("", "subtitle")
+        head.pack_end(self.pixel_val, False, False, 0)
+        self.pixel_box.pack_start(head, False, False, 0)
+        self.pixel_scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 1, 16, 0.25)
+        self.pixel_scale.set_draw_value(False)
+        self.pixel_scale.set_margin_start(4)
+        self.pixel_scale.set_margin_end(4)
+        self.pixel_scale.connect("value-changed", self._pixel_size)
+        self.pixel_box.pack_start(self.pixel_scale, False, False, 0)
+        self._pixel_save = 0
+        for box in (self.crt_box, self.pixel_box):
+            box.show_all()
+            box.set_no_show_all(True)
+            page.list.pack_start(box, False, False, 0)
         head = Gtk.Box(spacing=6)
         head.set_margin_start(8)
         head.set_margin_end(8)
@@ -862,12 +881,19 @@ class Panel(Gtk.Window):
         for pair in self.crt_pairs:
             pair.set_value(st["crt"])
         self.crt_box.set_visible(st["mode"] == "crt")
+        blend = st["mode"] == "crt" and st["crt"] == "blend"
+        self.pixel_box.set_visible(blend)
         self.filter_note.set_text(
+            tr("Stripes in old games melt into see-through water and shadows. Drag the size until they do; "
+               "far left suits most full-screen games.") if blend else
             tr("Looks best in retro games, full screen too. It gives the graphics card a little more to do.")
             if st["mode"] == "crt" else
             tr("Correction moves colours that look alike apart so they are "
                "easier to tell. Display calibration is not touched."))
         self._filter_lock = True
+        if not self.pixel_scale.has_grab():
+            self.pixel_scale.set_value(st["pixel"] or 1)
+        self._pixel_text()
         if not self.filter_scale.has_grab():
             self.filter_scale.set_value(round(st["strength"] * 100))
         self._filter_lock = False
@@ -894,6 +920,24 @@ class Panel(Gtk.Window):
     def _crt_pick(self, kind):
         self._filter_set(on=True, mode="crt", crt=kind)
         self._load_filters()
+
+    def _pixel_text(self):
+        size = round(self.pixel_scale.get_value() * 4) / 4     # the far left is "automatic"
+        self.pixel_val.set_text(tr("Auto") if size < 1.25 else "%g px" % size)
+
+    def _pixel_size(self, scale):
+        self._pixel_text()
+        if self._filter_lock:
+            return
+        if self._pixel_save:
+            GLib.source_remove(self._pixel_save)
+
+        def save():
+            self._pixel_save = 0
+            size = round(scale.get_value() * 4) / 4
+            self._filter_set(pixel=size if size >= 1.25 else 0)
+            return False
+        self._pixel_save = GLib.timeout_add(120, save)
 
     def _filter_strength(self, scale):
         self.filter_pct.set_text("%d%%" % (round(scale.get_value() / 5) * 5))

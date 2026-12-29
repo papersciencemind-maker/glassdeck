@@ -36,7 +36,7 @@ function wanted() {
         let old = readText("grayscale");
         return (old !== null && old.trim() === "1") ? matrixShader(GRAY) : null;
     }
-    let on = false, matrix = null, mode = "", kind = "classic", strength = 1;
+    let on = false, matrix = null, mode = "", kind = "classic", strength = 1, pixel = 0;
     for (let line of text.split("\n")) {
         let [key, value] = [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1).trim()];
         if (key === "on")
@@ -45,6 +45,8 @@ function wanted() {
             mode = value;
         else if (key === "crt" && Object.keys(CRT).includes(value))
             kind = value;
+        else if (key === "pixel" && Number(value) >= 1 && Number(value) <= 40)
+            pixel = Number(value);
         else if (key === "strength" && Number.isFinite(Number(value)))
             strength = Math.max(0, Math.min(1, Number(value)));
         else if (key === "matrix") {
@@ -56,7 +58,7 @@ function wanted() {
     if (!on)
         return null;
     crt = mode === "crt";
-    return crt ? crtShader(strength, CRT[kind]) : matrixShader(matrix || GRAY);
+    return crt ? crtShader(strength, CRT[kind], pixel) : matrixShader(matrix || GRAY);
 }
 
 // The texture holds premultiplied colour, which a matrix can scale as is;
@@ -81,7 +83,13 @@ function matrixShader(m) {
 // sideways while brightness stays sharp; ghost: a faint second picture to the right;
 // sat, gain: colour and brightness; edge, corner: darker towards the rim;
 // tint: the glow of the one phosphor of a single-colour tube.
+// blend: a game console on a TV's video cable. The cable smears the picture sideways by
+// about two of the game's pixels, which old games counted on: every other column drawn
+// (a waterfall, a shadow) melts into a see-through whole. cell: the glowing cells of
+// the tube, in columns, each half a cell lower than its neighbour.
 const CRT = {
+    blend:   { lines: 224, dark: [0, 0], mask: 0, slot: 0, split: 0, blur: 0, bleed: 0, ghost: 0,
+               sat: 1.15, gain: 1.45, edge: 0.10, corner: 0.55, tint: null, blend: 1, cell: 1 },
     classic: { lines: 300, dark: [0.62, 0.34], mask: 0.28, slot: 0, split: 0.45, blur: 0.22, bleed: 0, ghost: 0,
                sat: 1.25, gain: 1.5, edge: 0.10, corner: 0.55, tint: null },
     arcade:  { lines: 240, dark: [0.85, 0.50], mask: 0.22, slot: 0.12, split: 0.20, blur: 0.12, bleed: 0, ghost: 0,
@@ -104,26 +112,43 @@ const CRT = {
 // window, so they stand still while a window moves, as on glass. The picture is not
 // bent: the pointer is drawn by the display itself and would no longer be over what
 // it clicks. Nothing moves by itself either: that would redraw the screen all the time.
-function crtShader(strength, k) {
+function crtShader(strength, k, pixel) {
     // every kind has the same uniforms, so one shader draws them all
     values = { t: strength, dark0: k.dark[0], dark1: k.dark[1], mono: k.tint ? 1 : 0 };
-    for (let name of ["mask", "slot", "split", "blur", "bleed", "ghost", "sat", "gain", "edge"])
-        values[name] = k[name];
+    for (let name of ["mask", "slot", "split", "blur", "bleed", "ghost", "sat", "gain", "edge", "blend", "cell"])
+        values[name] = k[name] || 0;
     values.corner = Math.min(k.corner, 1 - k.edge);
     (k.tint || [1, 1, 1]).forEach((v, i) => { values["tint" + i] = v; });
     let prim = Main.layoutManager.primaryMonitor, tall = prim ? prim.height : 1080;
     let line = Math.max(2, Math.round(tall / k.lines)), stripe = Math.max(1, Math.round(tall / 900));
     values.line = line;
+    values.pixel = pixel || tall / 224;     // how wide a pixel of the game is; a full-screen console has 224 rows
+    let column = Math.max(3, Math.round(tall / 224 * 0.67));
     let f = x => x.toFixed(4);
     let tap = x => `texture2D(tex, st + vec2(px * ${f(x * stripe)}, 0.0)).rgb`;
+    let pair = x => `(texture2D(tex, st - vec2(g * ${f(x)}, 0.0)).rgb + texture2D(tex, st + vec2(g * ${f(x)}, 0.0)).rgb)`;
     let src = "uniform sampler2D tex;\n" + Object.keys(values).map(name => `uniform float ${name};\n`).join("") +
+        "vec3 smear(vec2 st, float g) {\n" +       // cancels a pattern of every other pixel exactly
+        "  return (texture2D(tex, st).rgb * 2.0" +
+        " + (texture2D(tex, st - vec2(g * 0.5, 0.0)).rgb + texture2D(tex, st + vec2(g * 0.5, 0.0)).rgb) * 2.0" +
+        " + texture2D(tex, st - vec2(g, 0.0)).rgb + texture2D(tex, st + vec2(g, 0.0)).rgb) * 0.125;\n" +
+        "}\n" +
         "void main() {\n" +
         "  vec2 st = cogl_tex_coord_in[0].st, p = floor(gl_FragCoord.xy);\n" +
         "  float px = dFdx(st.x);\n" +
         "  vec3 luma = vec3(0.299, 0.587, 0.114);\n" +
-        `  vec4 c = texture2D(tex, st); vec3 l = ${tap(-1)}, r = ${tap(1)};\n` +
-        "  vec3 col = mix(c.rgb, vec3(l.r, c.g, r.b), split * t);\n" +
-        "  col = mix(col, (l + r) * 0.5, blur * t);\n" +
+        "  vec4 c = texture2D(tex, st); vec3 col = c.rgb;\n" +
+        "  if (blend > 0.0) {\n" +
+        "    float g = px * pixel; vec2 row = vec2(0.0, dFdy(st.y) * pixel * 0.45);\n" +
+        "    vec3 near = smear(st, g) * 0.5 + (smear(st - row, g) + smear(st + row, g)) * 0.25;\n" +
+        `    vec3 wide = (c.rgb * 20.0 + ${pair(1)} * 15.0 + ${pair(2)} * 6.0 + ${pair(3)}) * 0.015625;\n` +    // so does this
+        "    vec3 soft = wide + dot(near - wide, luma);\n" +        // colour smears further than brightness
+        "    col = mix(col, soft, min(1.0, t * 2.0)) + wide * wide * 0.25 * t;\n" +
+        "  } else {\n" +
+        `    vec3 l = ${tap(-1)}, r = ${tap(1)};\n` +
+        "    col = mix(col, vec3(l.r, c.g, r.b), split * t);\n" +
+        "    col = mix(col, (l + r) * 0.5, blur * t);\n" +
+        "  }\n" +
         "  if (bleed > 0.0) {\n" +
         `    vec3 far = (${tap(-6)} + ${tap(-3)} + c.rgb + ${tap(3)}) * 0.25;\n` +
         "    col += (far - dot(far, luma) - (col - dot(col, luma))) * bleed * t;\n" +
@@ -138,7 +163,14 @@ function crtShader(strength, k) {
         "  col *= 1.0 - t * mix(dark0, dark1, clamp(lum, 0.0, 1.0)) * (1.0 - s);\n" +
         `  float n = mod(floor(p.x / ${f(stripe)}), 3.0);\n` +
         "  col *= 1.0 - mask * t * vec3(n < 0.5 ? 0.0 : 1.0, abs(n - 1.0) < 0.5 ? 0.0 : 1.0, n > 1.5 ? 0.0 : 1.0);\n" +
-        `  if (mod(floor(p.y / line) + floor(p.x / ${f(3 * stripe)}), 2.0) < 0.5) col *= 1.0 - slot * t;\n`;
+        `  if (mod(floor(p.y / line) + floor(p.x / ${f(3 * stripe)}), 2.0) < 0.5) col *= 1.0 - slot * t;\n` +
+        "  if (cell > 0.0) {\n" +
+        `    float x = p.x / ${f(column)}, bright = clamp(lum, 0.0, 1.0);\n` +
+        "    vec3 dim = 0.5 - 0.5 * cos(6.2831853 * (x - vec3(-0.2, 0.0, 0.3)));\n" +
+        "    col *= 1.0 - cell * t * mix(0.9, 0.5, bright) * dim;\n" +
+        "    float y = abs(fract(p.y / line + 0.5 * mod(floor(x + 0.5), 2.0)) - 0.5);\n" +
+        "    col *= 1.0 - cell * t * mix(0.6, 0.35, bright) * smoothstep(0.25, 0.5, y);\n" +
+        "  }\n";
     for (let m of Main.layoutManager.monitors || [])        // GL counts rows from the bottom
         src += `  { vec2 q = (vec2(p.x, ${f(global.stage.height)} - p.y) - vec2(${f(m.x + m.width / 2)}, ${f(m.y + m.height / 2)}))` +
             ` / vec2(${f(m.width / 2)}, ${f(m.height / 2)});\n` +

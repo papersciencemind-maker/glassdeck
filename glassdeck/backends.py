@@ -1706,6 +1706,7 @@ class ColorFilter:
     )
     # kinds of CRT; how each one looks is in the extension
     CRTS = (
+        ("blend", tr("Console on a TV · blended pixels")),
         ("classic", tr("Standard tube")), ("arcade", tr("Arcade cabinet")),
         ("tv", tr("Living-room TV")), ("worn", tr("Worn-out TV")),
         ("pc", tr("PC monitor")), ("bw", tr("B&W TV")),
@@ -1749,8 +1750,8 @@ class ColorFilter:
 
     @classmethod
     def state(cls):
-        """-> dict(on, mode, strength, crt)"""
-        st = {"on": False, "mode": "grayscale", "strength": 1.0, "crt": "classic"}
+        """-> dict(on, mode, strength, crt, pixel)"""
+        st = {"on": False, "mode": "grayscale", "strength": 1.0, "crt": "classic", "pixel": 0}
         try:
             with open(cls.STATE) as f:
                 for line in f:
@@ -1761,6 +1762,12 @@ class ColorFilter:
                         st["mode"] = val
                     elif key == "crt" and val in [c[0] for c in cls.CRTS]:
                         st["crt"] = val
+                    elif key == "pixel":    # width of a game's pixel on the screen; 0: full screen
+                        try:
+                            val = float(val)
+                            st["pixel"] = val if 1 <= val <= 40 else 0
+                        except ValueError:
+                            pass
                     elif key == "strength":
                         try:
                             st["strength"] = max(0.1, min(1.0, float(val)))
@@ -1831,7 +1838,7 @@ class ColorFilter:
             cls._ext.set_strv(list(current) + [cls.UUID])
 
     @classmethod
-    def set(cls, on=None, mode=None, strength=None, crt=None):
+    def set(cls, on=None, mode=None, strength=None, crt=None, pixel=None):
         st = cls.state()
         if on is not None:
             st["on"] = bool(on)
@@ -1839,6 +1846,8 @@ class ColorFilter:
             st["mode"] = mode
         if crt is not None:
             st["crt"] = crt
+        if pixel is not None:
+            st["pixel"] = pixel
         if strength is not None:
             st["strength"] = max(0.1, min(1.0, float(strength)))
         if st["on"]:
@@ -1847,8 +1856,8 @@ class ColorFilter:
         os.makedirs(os.path.dirname(cls.STATE), exist_ok=True)
         tmp = cls.STATE + ".tmp"
         with open(tmp, "w") as f:
-            f.write("on=%d\nmode=%s\ncrt=%s\nstrength=%.2f\nmatrix=%s\n" % (
-                st["on"], st["mode"], st["crt"], st["strength"],
+            f.write("on=%d\nmode=%s\ncrt=%s\npixel=%g\nstrength=%.2f\nmatrix=%s\n" % (
+                st["on"], st["mode"], st["crt"], st["pixel"], st["strength"],
                 " ".join("%.6f" % v for row in m for v in row)))
         os.replace(tmp, cls.STATE)
         try:
