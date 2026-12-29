@@ -211,6 +211,8 @@ class GlassDeckApp(Gtk.Application):
                              "Material: matte, glass or clear (experimental)", "MODE")
         self.add_main_option("page", ord("p"), GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
                              "Open a page: wifi | bluetooth | sound | mic | settings | edit | shot | filters | display | shortcuts", "PAGE")
+        self.add_main_option("crt", 0, GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
+                             "Turn the CRT filter on as: " + " | ".join(c[0] for c in be.ColorFilter.CRTS), "KIND")
         self.add_main_option("filter", 0, GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
                              "Turn a colour filter on or off: grayscale | deutan | protan | tritan | crt", "NAME")
         self.add_main_option("snip", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
@@ -411,6 +413,11 @@ class GlassDeckApp(Gtk.Application):
                 cmdline.printerr_literal("Unknown filter %r\n" % opts["filter"])
                 return 2
             self.panel.toggle_filter(opts["filter"])
+        if "crt" in opts:
+            if opts["crt"] not in [c[0] for c in be.ColorFilter.CRTS]:
+                cmdline.printerr_literal("Unknown CRT %r\n" % opts["crt"])
+                return 2
+            self.panel._crt_pick(opts["crt"])
         if "do" in opts:
             if opts["do"] not in ("dark", "night", "focus", "awake"):
                 cmdline.printerr_literal("Unknown action %r\n" % opts["do"])

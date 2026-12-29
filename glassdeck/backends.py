@@ -1685,7 +1685,8 @@ class ColorFilter:
     does not restore colour vision; it makes colours that would look alike
     look different. The strength slider scales the correction.
 
-    CRT monitor: no matrix. The extension draws it from the mode and strength."""
+    CRT monitor: no matrix. The extension draws it from the mode,
+    the kind of CRT and the strength."""
     UUID = "grayscale@glassdeck"      # kept from 1.9: renaming would orphan installs
     SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cinnamon-extension", UUID)
     DEST = os.path.join(GLib.get_user_data_dir(), "cinnamon", "extensions", UUID)
@@ -1702,6 +1703,13 @@ class ColorFilter:
         ("protan", tr("Red–Green"), tr("Protanomaly · red weak")),
         ("tritan", tr("Blue–Yellow"), tr("Tritanomaly · blue weak")),
         ("crt", tr("CRT monitor"), tr("Scan lines, for retro games")),
+    )
+    # kinds of CRT; how each one looks is in the extension
+    CRTS = (
+        ("classic", tr("Standard tube")), ("arcade", tr("Arcade cabinet")),
+        ("tv", tr("Living-room TV")), ("worn", tr("Worn-out TV")),
+        ("pc", tr("PC monitor")), ("bw", tr("B&W TV")),
+        ("green", tr("Green terminal")), ("amber", tr("Amber terminal")),
     )
     _LUMA = (0.2126, 0.7152, 0.0722)
     _SIM = {   # Machado 2009, severity 1.0
@@ -1741,8 +1749,8 @@ class ColorFilter:
 
     @classmethod
     def state(cls):
-        """-> dict(on, mode, strength)"""
-        st = {"on": False, "mode": "grayscale", "strength": 1.0}
+        """-> dict(on, mode, strength, crt)"""
+        st = {"on": False, "mode": "grayscale", "strength": 1.0, "crt": "classic"}
         try:
             with open(cls.STATE) as f:
                 for line in f:
@@ -1751,6 +1759,8 @@ class ColorFilter:
                         st["on"] = val == "1"
                     elif key == "mode" and val in [m[0] for m in cls.MODES]:
                         st["mode"] = val
+                    elif key == "crt" and val in [c[0] for c in cls.CRTS]:
+                        st["crt"] = val
                     elif key == "strength":
                         try:
                             st["strength"] = max(0.1, min(1.0, float(val)))
@@ -1769,7 +1779,9 @@ class ColorFilter:
         return cls.state()["on"]
 
     @classmethod
-    def title(cls, mode):
+    def title(cls, mode, crt=None):
+        if mode == "crt" and crt:
+            return "%s · %s" % (tr("CRT monitor"), dict(cls.CRTS)[crt])
         for m, title, sub in cls.MODES:
             if m == mode:
                 return title if m in ("grayscale", "crt") else "%s · %s" % (title, sub.split(" ·")[0])
@@ -1819,12 +1831,14 @@ class ColorFilter:
             cls._ext.set_strv(list(current) + [cls.UUID])
 
     @classmethod
-    def set(cls, on=None, mode=None, strength=None):
+    def set(cls, on=None, mode=None, strength=None, crt=None):
         st = cls.state()
         if on is not None:
             st["on"] = bool(on)
         if mode is not None:
             st["mode"] = mode
+        if crt is not None:
+            st["crt"] = crt
         if strength is not None:
             st["strength"] = max(0.1, min(1.0, float(strength)))
         if st["on"]:
@@ -1833,8 +1847,8 @@ class ColorFilter:
         os.makedirs(os.path.dirname(cls.STATE), exist_ok=True)
         tmp = cls.STATE + ".tmp"
         with open(tmp, "w") as f:
-            f.write("on=%d\nmode=%s\nstrength=%.2f\nmatrix=%s\n" % (
-                st["on"], st["mode"], st["strength"],
+            f.write("on=%d\nmode=%s\ncrt=%s\nstrength=%.2f\nmatrix=%s\n" % (
+                st["on"], st["mode"], st["crt"], st["strength"],
                 " ".join("%.6f" % v for row in m for v in row)))
         os.replace(tmp, cls.STATE)
         try:

@@ -809,6 +809,19 @@ class Panel(Gtk.Window):
         self._scrollers.append((page.scroller, 76))     # as tall as it needs, where the screen allows
         self.filter_rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
         page.list.pack_start(self.filter_rows, False, False, 0)
+        # the kinds of CRT, two in a row; only there while that filter is chosen
+        self.crt_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.crt_box.set_margin_start(8)
+        self.crt_box.set_margin_end(8)
+        self.crt_box.set_margin_top(6)
+        kinds, now = be.ColorFilter.CRTS, be.ColorFilter.state()["crt"]
+        self.crt_pairs = [w.Segmented(kinds[i:i + 2], now, self._crt_pick) for i in range(0, len(kinds), 2)]
+        for pair in self.crt_pairs:
+            pair.set_homogeneous(True)
+            self.crt_box.pack_start(pair, False, False, 0)
+        self.crt_box.show_all()
+        self.crt_box.set_no_show_all(True)
+        page.list.pack_start(self.crt_box, False, False, 0)
         head = Gtk.Box(spacing=6)
         head.set_margin_start(8)
         head.set_margin_end(8)
@@ -846,6 +859,9 @@ class Panel(Gtk.Window):
                 trailing=("object-select-symbolic",) if sel else None, subtitle=sub),
                 False, False, 0)
         self.filter_rows.show_all()
+        for pair in self.crt_pairs:
+            pair.set_value(st["crt"])
+        self.crt_box.set_visible(st["mode"] == "crt")
         self.filter_note.set_text(
             tr("Looks best in retro games, full screen too. It gives the graphics card a little more to do.")
             if st["mode"] == "crt" else
@@ -873,6 +889,10 @@ class Panel(Gtk.Window):
 
     def _filter_pick(self, mode):
         self._filter_set(on=True, mode=mode)    # picking a filter turns it on
+        self._load_filters()
+
+    def _crt_pick(self, kind):
+        self._filter_set(on=True, mode="crt", crt=kind)
         self._load_filters()
 
     def _filter_strength(self, scale):
@@ -1969,7 +1989,7 @@ class Panel(Gtk.Window):
     def _update_gray(self):
         st = be.ColorFilter.state()
         w.set_class(self.gray_tile, "on", st["on"])
-        name = be.ColorFilter.title(st["mode"])
+        name = be.ColorFilter.title(st["mode"], st["crt"])
         self.gray_tile.set_tooltip_text(
             (tr("Color Filters: %s") % name if st["on"] else tr("Color Filters (%s)") % name)
             + tr("\nRight-click to choose a filter"))

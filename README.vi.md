@@ -127,7 +127,7 @@ Giống *Trợ năng › Bộ lọc màu* trên điện thoại. **Nhấp** vào
 - **Grayscale**: đen trắng.
 - **Red–Green** (đỏ–lục): hai loại, *Deuteranomaly* (yếu màu lục, phổ biến nhất) và *Protanomaly* (yếu màu đỏ).
 - **Blue–Yellow** (lam–vàng): *Tritanomaly* (yếu màu lam).
-- **CRT monitor** (Màn hình CRT): dòng quét, sọc phốt-pho và góc tối dần như màn hình đời cũ. Hợp với game retro, có tác dụng cả khi chơi toàn màn hình.
+- **CRT monitor** (Màn hình CRT): dòng quét, sọc phốt-pho và góc tối dần như màn hình đời cũ. Hợp với game retro, có tác dụng cả khi chơi toàn màn hình. Có tám kiểu: tiêu chuẩn, máy thùng, TV gia đình, TV cũ mòn, màn hình PC, TV đen trắng, xanh lá và hổ phách (`glassdeck --crt arcade`).
 
 <img src="docs/images/panel-filters.png" width="300" alt="The Color Filters page">
 

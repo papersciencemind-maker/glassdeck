@@ -127,7 +127,7 @@ Like *Accessibility › Color Filters* on a phone. **Click** the **Color Filters
 - **Grayscale**: black and white.
 - **Red–Green**: two kinds, *Deuteranomaly* (green weak, the most common) and *Protanomaly* (red weak).
 - **Blue–Yellow**: *Tritanomaly* (blue weak).
-- **CRT monitor**: scan lines, phosphor stripes and darker corners, like an old screen. Made for retro games, and it covers full-screen games too.
+- **CRT monitor**: scan lines, phosphor stripes and darker corners, like an old screen. Made for retro games, and it covers full-screen games too. Eight kinds to choose from: standard tube, arcade cabinet, living-room TV, worn-out TV, PC monitor, black-and-white TV, and green or amber terminal (`glassdeck --crt arcade`).
 
 <img src="docs/images/panel-filters.png" width="300" alt="The Color Filters page">
 
