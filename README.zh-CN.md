@@ -125,6 +125,7 @@ glassdeck --quit
 - **Grayscale**：黑白。
 - **Red–Green**（红绿）：两种，*Deuteranomaly*（绿色弱，最常见）和 *Protanomaly*（红色弱）。
 - **Blue–Yellow**（蓝黄）：*Tritanomaly*（蓝色弱）。
+- **CRT monitor**（CRT 显示器）：扫描线、荧光条纹和渐暗的四角，重现老式屏幕。适合复古游戏，全屏游戏也有效。
 
 <img src="docs/images/panel-filters.png" width="300" alt="The Color Filters page">
 

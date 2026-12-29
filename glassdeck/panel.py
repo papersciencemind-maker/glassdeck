@@ -755,7 +755,7 @@ class Panel(Gtk.Window):
             fb.add(w.label(text))
             fb.connect("clicked", lambda *_: (action(), self.hide_panel()))
             page.pack_start(fb, False, False, 0)
-        page.switch, page.list, page.status = switch, lst, status
+        page.switch, page.list, page.status, page.scroller = switch, lst, status, scroller
         return page
 
     def _build_wifi(self):
@@ -805,6 +805,7 @@ class Panel(Gtk.Window):
 
     def _build_filters(self):
         page = self._page(tr("Color Filters"), self._filter_switch)
+        self._scrollers.append((page.scroller, 76))     # as tall as it needs, where the screen allows
         self.filter_rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
         page.list.pack_start(self.filter_rows, False, False, 0)
         head = Gtk.Box(spacing=6)
@@ -821,9 +822,7 @@ class Panel(Gtk.Window):
         self.filter_scale.set_margin_end(4)
         self.filter_scale.connect("value-changed", self._filter_strength)
         page.list.pack_start(self.filter_scale, False, False, 0)
-        note = w.label(tr("Correction moves colours that look alike apart so they are "
-                       "easier to tell. Display calibration is not touched."), "subtitle",
-                       ellipsize=False)
+        note = self.filter_note = w.label("", "subtitle", ellipsize=False)
         note.set_line_wrap(True)
         note.set_max_width_chars(40)
         note.set_margin_start(8)
@@ -840,11 +839,17 @@ class Panel(Gtk.Window):
         for mode, title, sub in be.ColorFilter.MODES:
             sel = mode == st["mode"]
             self.filter_rows.pack_start(w.ListRow(
+                ("video-display-symbolic",) if mode == "crt" else
                 ("glassdeck-grayscale-symbolic", "preferences-color-symbolic"), title,
                 lambda m=mode: self._filter_pick(m), active=sel and st["on"],
                 trailing=("object-select-symbolic",) if sel else None, subtitle=sub),
                 False, False, 0)
         self.filter_rows.show_all()
+        self.filter_note.set_text(
+            tr("Looks best in retro games, full screen too. It gives the graphics card a little more to do.")
+            if st["mode"] == "crt" else
+            tr("Correction moves colours that look alike apart so they are "
+               "easier to tell. Display calibration is not touched."))
         self._filter_lock = True
         if not self.filter_scale.has_grab():
             self.filter_scale.set_value(round(st["strength"] * 100))

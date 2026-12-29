@@ -1,7 +1,7 @@
 {
     "uuid": "grayscale@glassdeck",
     "name": "GlassDeck Color Filters",
-    "description": "Grayscale and colour-blindness correction for GlassDeck's Color Filters. Compositor effect only: colour calibration and Night Light are not touched.",
+    "description": "Grayscale, colour-blindness correction and a CRT monitor's look for GlassDeck's Color Filters. Compositor effect only: colour calibration and Night Light are not touched.",
     "cinnamon-version": [
         "5.4",
         "5.6",

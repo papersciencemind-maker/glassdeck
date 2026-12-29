@@ -125,6 +125,7 @@ glassdeck --quit
 - **Grayscale**: 흑백.
 - **Red–Green**(적록): 두 가지, *Deuteranomaly*(녹색약, 가장 흔함)와 *Protanomaly*(적색약).
 - **Blue–Yellow**(청황): *Tritanomaly*(청색약).
+- **CRT monitor**(CRT 모니터): 주사선, 형광체 줄무늬, 어두워지는 모서리로 옛날 화면을 재현합니다. 레트로 게임용이며 전체 화면 게임에도 적용됩니다.
 
 <img src="docs/images/panel-filters.png" width="300" alt="The Color Filters page">
 

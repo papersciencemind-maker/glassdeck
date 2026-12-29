@@ -27,6 +27,7 @@ ACTIONS = (
     ("deutan", tr("Screen colors"), tr("Red–Green (deuteranomaly)"), "--filter deutan", "<Super><Alt>d"),
     ("protan", tr("Screen colors"), tr("Red–Green (protanomaly)"), "--filter protan", "<Super><Alt>r"),
     ("tritan", tr("Screen colors"), tr("Blue–Yellow (tritanomaly)"), "--filter tritan", "<Super><Alt>b"),
+    ("crt", tr("Screen colors"), tr("CRT monitor"), "--filter crt", "<Super><Alt>t"),
     ("night", tr("Screen colors"), tr("Night Light"), "--do night", "<Super><Alt>n"),
     ("dark", tr("Screen colors"), tr("Dark Mode"), "--do dark", "<Super><Alt>m"),
     ("snip", tr("Screenshots"), tr("Screenshot with editor"), "--snip", "<Super><Alt>s"),

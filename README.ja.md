@@ -125,6 +125,7 @@ glassdeck --quit
 - **Grayscale**：白黒。
 - **Red–Green**（赤緑）：*Deuteranomaly*（緑が弱い、最も多いタイプ）と *Protanomaly*（赤が弱い）の 2 種類。
 - **Blue–Yellow**（青黄）：*Tritanomaly*（青が弱い）。
+- **CRT monitor**（ブラウン管モニター）：走査線、蛍光体の縞、暗くなる四隅で昔の画面を再現します。レトロゲーム向けで、全画面のゲームにも効きます。
 
 <img src="docs/images/panel-filters.png" width="300" alt="The Color Filters page">
 

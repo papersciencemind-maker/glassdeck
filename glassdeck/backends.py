@@ -1683,7 +1683,9 @@ class ColorFilter:
     deficiency (Machado, Oliveira & Fernandes 2009, full severity), take what
     gets lost, and move it into the channels the person still sees well. This
     does not restore colour vision; it makes colours that would look alike
-    look different. The strength slider scales the correction."""
+    look different. The strength slider scales the correction.
+
+    CRT monitor: no matrix. The extension draws it from the mode and strength."""
     UUID = "grayscale@glassdeck"      # kept from 1.9: renaming would orphan installs
     SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cinnamon-extension", UUID)
     DEST = os.path.join(GLib.get_user_data_dir(), "cinnamon", "extensions", UUID)
@@ -1699,6 +1701,7 @@ class ColorFilter:
         ("deutan", tr("Red–Green"), tr("Deuteranomaly · most common")),
         ("protan", tr("Red–Green"), tr("Protanomaly · red weak")),
         ("tritan", tr("Blue–Yellow"), tr("Tritanomaly · blue weak")),
+        ("crt", tr("CRT monitor"), tr("Scan lines, for retro games")),
     )
     _LUMA = (0.2126, 0.7152, 0.0722)
     _SIM = {   # Machado 2009, severity 1.0
@@ -1769,7 +1772,7 @@ class ColorFilter:
     def title(cls, mode):
         for m, title, sub in cls.MODES:
             if m == mode:
-                return title if m == "grayscale" else "%s · %s" % (title, sub.split(" ·")[0])
+                return title if m in ("grayscale", "crt") else "%s · %s" % (title, sub.split(" ·")[0])
         return mode
 
     @classmethod

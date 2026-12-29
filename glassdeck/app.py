@@ -212,7 +212,7 @@ class GlassDeckApp(Gtk.Application):
         self.add_main_option("page", ord("p"), GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
                              "Open a page: wifi | bluetooth | sound | mic | settings | edit | shot | filters | display | shortcuts", "PAGE")
         self.add_main_option("filter", 0, GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
-                             "Turn a colour filter on or off: grayscale | deutan | protan | tritan", "NAME")
+                             "Turn a colour filter on or off: grayscale | deutan | protan | tritan | crt", "NAME")
         self.add_main_option("snip", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
                              "Screenshot with editor: select an area, draw on it, copy / save / pin", None)
         self.add_main_option("do", 0, GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
