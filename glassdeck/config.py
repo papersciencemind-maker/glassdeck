@@ -12,6 +12,8 @@ CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 # the tiles) are experimental and labelled so in Settings.
 EXPERIMENTAL = os.environ.get("GLASSDECK_EXPERIMENTAL") == "1"
 MODES = ("matte", "glass", "clear")
+# as Settings calls them: the same words in every app of the family
+MODE_NAMES = {"matte": "Solid", "glass": "Glass", "clear": "Clear"}
 SLIDER_STYLES = ("thick", "thin")
 APPEARANCES = ("auto", "dark", "light")
 TRIGGERS = ("dwell", "hotcorner", "off")

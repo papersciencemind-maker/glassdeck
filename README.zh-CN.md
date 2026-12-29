@@ -26,7 +26,7 @@ sudo apt install ./glassdeck_1.24.0_all.deb
 | macOS | GlassDeck |
 |---|---|
 | 从菜单栏右侧的图标打开，面板出现在**右上角** | 鼠标移到右上角即可**立即打开**（触发角）。也可以点击面板图标或运行 `glassdeck --toggle` |
-| 圆角面板，"Vibrancy" 材质 | **Matte** 材质（Transparent 暂时搁置，见 `experimental/`） |
+| 圆角面板，"Vibrancy" 材质 | **Solid** 材质（Transparent 暂时搁置，见 `experimental/`） |
 | 圆角模块，四列网格布局 | 相同布局 |
 | 连接大方块：Wi‑Fi、蓝牙、隔空投送。点图标开关，点文字打开详细列表 | Wi‑Fi、蓝牙、**飞行模式**（Linux 没有隔空投送）。点击文字打开网络或设备列表 |
 | 专注模式（勿扰）、台前调度、屏幕镜像 | Focus（关闭 Cinnamon 通知）、**深色模式**、**Night Light（夜间模式）** |
@@ -45,7 +45,7 @@ sudo apt install ./glassdeck_1.24.0_all.deb
 
 ## 2. 外观
 
-目前只有 **Matte**：不透明背景，最易阅读。外观可选 **浅色 / 深色 / 自动**。自动会跟随 GTK 主题：按主题实际的明暗和强调色显示，切换主题后立即生效（你自己选的强调色会保留）。
+目前只有 **Solid**：不透明背景，最易阅读。外观可选 **浅色 / 深色 / 自动**。自动会跟随 GTK 主题：按主题实际的明暗和强调色显示，切换主题后立即生效（你自己选的强调色会保留）。
 
 **Transparent** 暂时搁置，因为 Cinnamon 还不能对窗口背后做实时模糊。代码仍保留，可通过 `GLASSDECK_EXPERIMENTAL=1` 启用。见 [experimental/README.md](experimental/README.md)（英文）。
 

@@ -26,7 +26,7 @@ macOS Ventura / Sonoma / Sequoia를 기준으로 한 비교입니다.
 | macOS | GlassDeck |
 |---|---|
 | 메뉴 막대 오른쪽 아이콘으로 열고, 패널이 **오른쪽 위**에 나타남 | 포인터를 오른쪽 위 모서리로 옮기면 **바로 열립니다**(핫 코너). 패널 아이콘을 클릭하거나 `glassdeck --toggle`을 실행해도 됩니다 |
-| 둥근 모서리 패널, "Vibrancy" 재질 | **Matte** 재질(Transparent는 보류 중, `experimental/` 참고) |
+| 둥근 모서리 패널, "Vibrancy" 재질 | **Solid** 재질(Transparent는 보류 중, `experimental/` 참고) |
 | 둥근 모듈을 4열 격자로 배치 | 같은 배치 |
 | 연결 타일: Wi‑Fi, Bluetooth, AirDrop. 아이콘으로 켜고 끄고, 이름을 눌러 상세 목록 | Wi‑Fi, Bluetooth, **비행기 모드**(Linux에는 AirDrop이 없습니다). 이름을 클릭하면 네트워크/기기 목록이 열립니다 |
 | 집중 모드(방해 금지), 스테이지 매니저, 화면 미러링 | Focus(Cinnamon 알림 끄기), **다크 모드**, **Night Light(야간 모드)** |
@@ -45,7 +45,7 @@ macOS Ventura / Sonoma / Sequoia를 기준으로 한 비교입니다.
 
 ## 2. 모양
 
-현재는 **Matte**만 있습니다. 불투명한 배경으로 가장 읽기 쉽습니다. 모양은 **라이트 / 다크 / 자동** 중에서 고를 수 있습니다. 자동은 GTK 테마를 따라 테마의 실제 밝기와 강조색을 쓰고, 테마를 바꾸면 바로 반영됩니다(직접 고른 강조색은 유지).
+현재는 **Solid**만 있습니다. 불투명한 배경으로 가장 읽기 쉽습니다. 모양은 **라이트 / 다크 / 자동** 중에서 고를 수 있습니다. 자동은 GTK 테마를 따라 테마의 실제 밝기와 강조색을 쓰고, 테마를 바꾸면 바로 반영됩니다(직접 고른 강조색은 유지).
 
 **Transparent**는 Cinnamon이 아직 창 뒤쪽의 실시간 흐림 효과를 지원하지 않아 보류 중입니다. 코드는 남아 있으며 `GLASSDECK_EXPERIMENTAL=1`로 켤 수 있습니다. [experimental/README.md](experimental/README.md)(영어)를 참고하세요.
 

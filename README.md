@@ -26,7 +26,7 @@ Summary based on macOS Ventura/Sonoma/Sequoia:
 | macOS | GlassDeck |
 |---|---|
 | Opens from an icon at the right of the menu bar; the panel drops down at the **top-right** | Moving the pointer into the top-right corner **opens it instantly** (hot corner). You can also click the panel icon or run `glassdeck --toggle` |
-| Rounded panel with a "vibrancy" material | **Matte** material (Transparent is shelved, see `experimental/`) |
+| Rounded panel with a "vibrancy" material | **Solid** material (Transparent is shelved, see `experimental/`) |
 | Rounded modules on a 4-column grid | Same layout |
 | Large connectivity tile: Wi‑Fi, Bluetooth, AirDrop. Click the icon to toggle, the label to open the detail list | Wi‑Fi, Bluetooth, **Airplane Mode** (Linux has no AirDrop). Click the label to open the network or device list |
 | Focus (Do Not Disturb), Stage Manager, Screen Mirroring | Focus (silences Cinnamon notifications), **Dark Mode**, **Night Light** |
@@ -47,7 +47,7 @@ Summary based on macOS Ventura/Sonoma/Sequoia:
 
 **Language** (Settings › Language): Auto follows the system language; you can also pick English, Tiếng Việt, 简体中文, 日本語 or 한국어. Changing it restarts GlassDeck. Translations live in `glassdeck/i18n_data.py`; a text without a translation shows in English.
 
-**Material** (Settings, experimental): **Matte** is a solid panel, easiest to read. **Glass** blurs the desktop and windows behind the panel live (a small Cinnamon extension does it, installed when you pick Glass) with a light glass rim. **Clear** removes the panel background so only the tiles float over the desktop; text without a tile behind it turns black with a white halo. **Sliders**: Thick (default) or Thin. Appearance can be **Light / Dark / Auto**. Auto follows your GTK theme: light or dark as the theme really is, plus its accent color, and it changes the moment you switch theme (an accent you picked yourself is kept).
+**Material** (Settings, experimental): **Solid** is a panel you cannot see through, easiest to read. **Glass** blurs the desktop and windows behind the panel live (a small Cinnamon extension does it, installed when you pick Glass) with a light glass rim. **Clear** removes the panel background so only the tiles float over the desktop; text without a tile behind it turns black with a white halo. **Sliders**: Thick (default) or Thin. Appearance can be **Light / Dark / Auto**. Auto follows your GTK theme: light or dark as the theme really is, plus its accent color, and it changes the moment you switch theme (an accent you picked yourself is kept).
 
 **Transparent** is shelved because Cinnamon can't do real-time blur behind a window yet. The code is kept and can be turned on with `GLASSDECK_EXPERIMENTAL=1`. See [experimental/README.md](experimental/README.md).
 

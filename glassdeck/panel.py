@@ -20,7 +20,7 @@ from . import backends as be
 from . import shortcuts
 from . import style
 from . import widgets as w
-from .config import ITEMS, LABELS, MODES, SECTIONS
+from .config import ITEMS, LABELS, MODE_NAMES, MODES, SECTIONS
 from .live import LiveUpdates
 
 DEFAULT_ACCENT = "#0a84ff"
@@ -1166,12 +1166,12 @@ class Panel(Gtk.Window):
             page.pack_start(w.label(text.upper(), "section"), False, False, 0)
 
         cfg = self.config
-        self.seg_mode = w.Segmented([(m, tr(m.capitalize())) for m in MODES],
+        self.seg_mode = w.Segmented([(m, tr(MODE_NAMES[m])) for m in MODES],
                                     cfg["mode"], lambda v: cfg.set("mode", v))
         self.mode_note = w.label("", "subtitle", ellipsize=False)
         self.mode_note.set_line_wrap(True)
         self.mode_note.set_max_width_chars(40)
-        if len(MODES) > 1:      # only Matte for now: no point showing a 1-way choice
+        if len(MODES) > 1:      # only Solid for now: no point showing a 1-way choice
             section(tr("Material (experimental)"))
             page.pack_start(self.seg_mode, False, False, 0)
             page.pack_start(self.mode_note, False, False, 0)
@@ -1447,13 +1447,13 @@ class Panel(Gtk.Window):
         self.seg_ap.set_value(cfg["appearance"])
         self.seg_trig.set_value(cfg["trigger"])
         notes = {
-            "glass": tr("Frosted glass: the desktop and windows behind blur live."),
+            "glass": tr("The desktop and windows behind blur live, with a bright rim."),
             "clear": tr("No panel background: only the tiles float over the desktop."),
             "matte": tr("Solid, opaque surface – best legibility."),
         }
         text = notes.get(cfg["mode"], "")
         if not self.composited and cfg["mode"] != "matte":
-            text += tr(" (No compositor running – showing Matte.)")
+            text += tr(" (No compositor running – showing Solid.)")
         self.mode_note.set_text(text)
         if hasattr(self, "glass_dark_row"):
             self.sw_glass_dark.set_active(cfg["glass_in_dark"])

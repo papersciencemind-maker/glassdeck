@@ -26,7 +26,7 @@ Tóm tắt từ macOS Ventura/Sonoma/Sequoia:
 | macOS | GlassDeck |
 |---|---|
 | Mở từ icon ở góc phải menu bar, panel thả xuống ở **góc trên bên phải** | Đưa chuột vào góc trên phải là **mở ngay** (hot corner). Cũng có thể bấm icon trên panel hoặc chạy `glassdeck --toggle` |
-| Panel bo góc, chất liệu "vibrancy" | Chất liệu **Matte** (Transparent đang tạm cất, xem `experimental/`) |
+| Panel bo góc, chất liệu "vibrancy" | Chất liệu **Đặc (Solid)** (Transparent đang tạm cất, xem `experimental/`) |
 | Các ô bo tròn, xếp lưới 4 cột | Giữ đúng bố cục đó |
 | Ô kết nối lớn: Wi‑Fi, Bluetooth, AirDrop. Bấm icon để bật/tắt, bấm chữ để mở danh sách | Wi‑Fi, Bluetooth, **Airplane Mode** (Linux không có AirDrop). Bấm vào chữ để mở danh sách mạng hoặc thiết bị |
 | Focus (Không làm phiền), Stage Manager, Screen Mirroring | Focus (tắt thông báo Cinnamon), **Dark Mode**, **Night Light** |
@@ -47,7 +47,7 @@ Tóm tắt từ macOS Ventura/Sonoma/Sequoia:
 
 **Ngôn ngữ** (Settings › Language): Auto theo ngôn ngữ hệ thống; cũng có thể chọn English, Tiếng Việt, 简体中文, 日本語 hoặc 한국어. Đổi ngôn ngữ thì GlassDeck tự khởi động lại. Bản dịch nằm trong `glassdeck/i18n_data.py`; câu nào chưa dịch sẽ hiện tiếng Anh.
 
-**Chất liệu** (Settings, thử nghiệm): **Matte** là panel nền đặc, dễ đọc nhất. **Glass** làm mờ trực tiếp màn hình và cửa sổ phía sau panel (một extension Cinnamon nhỏ lo việc này, tự cài khi bạn chọn Glass) cùng viền kính sáng. **Clear** bỏ nền panel, chỉ còn các ô nổi trên màn hình; chữ không có ô bên dưới là chữ đen viền trắng. **Thanh kéo**: Thick (mặc định) hoặc Thin. Có thể chọn giao diện **Sáng / Tối / Tự động**. Tự động theo theme GTK đang dùng: sáng hay tối đúng như theme, cùng màu nhấn của theme, và đổi ngay khi bạn đổi theme (màu nhấn do bạn tự chọn thì được giữ nguyên).
+**Chất liệu** (Settings, thử nghiệm): **Đặc (Solid)** là panel nền kín, dễ đọc nhất. **Glass** làm mờ trực tiếp màn hình và cửa sổ phía sau panel (một extension Cinnamon nhỏ lo việc này, tự cài khi bạn chọn Glass) cùng viền kính sáng. **Clear** bỏ nền panel, chỉ còn các ô nổi trên màn hình; chữ không có ô bên dưới là chữ đen viền trắng. **Thanh kéo**: Thick (mặc định) hoặc Thin. Có thể chọn giao diện **Sáng / Tối / Tự động**. Tự động theo theme GTK đang dùng: sáng hay tối đúng như theme, cùng màu nhấn của theme, và đổi ngay khi bạn đổi theme (màu nhấn do bạn tự chọn thì được giữ nguyên).
 
 Chế độ **Transparent** đang tạm cất vì Cinnamon chưa làm được blur thời gian thực phía sau cửa sổ. Mã nguồn vẫn giữ, có thể bật lại bằng `GLASSDECK_EXPERIMENTAL=1`. Xem [experimental/README.vi.md](experimental/README.vi.md).
 

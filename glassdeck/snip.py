@@ -750,7 +750,7 @@ class Segment(Gtk.DrawingArea):
 
 
 def style_name(style):
-    return {"solid": tr("Solid"), "dash": tr("Dashed"), "dot": tr("Dotted"), "dashdot": tr("Dash-dot"),
+    return {"solid": tr("Solid line"), "dash": tr("Dashed"), "dot": tr("Dotted"), "dashdot": tr("Dash-dot"),
             "heart": tr("Hearts"), "flower": tr("Flowers"), "star": tr("Stars"), "sparkle": tr("Sparkles"),
             "diamond": tr("Diamonds"), "leaf": tr("Leaves"), "paw": tr("Paws"),
             "note": tr("Music notes")}[style]
