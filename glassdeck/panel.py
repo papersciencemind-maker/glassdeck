@@ -117,6 +117,7 @@ class Panel(Gtk.Window):
         self.set_type_hint(Gdk.WindowTypeHint.POPUP_MENU)
         screen = self.get_screen()
         visual = screen.get_rgba_visual()
+        self._pane, self._corner, self._page_at, self._was = None, (0, 0), {}, None        # see _inlay
         self.glass = liquid.LiquidGlass(lambda: (self.apply_style(), self._sync_settings()))
         self.behind = wallpaper.Wallpaper(lambda: self.visible_now and self.apply_style())
         self.screen_at = (0, 0, 1920, 1080)
@@ -129,6 +130,7 @@ class Panel(Gtk.Window):
         self._corner_idx = -1
         self.connect("motion-notify-event", self._on_motion)
         self.connect("draw", self._draw)
+        self.connect_after("draw", self._drawn)
         self.connect("button-press-event", self._on_button)
         self.watch_id = 0
         self.slid_up = 0
@@ -195,6 +197,9 @@ class Panel(Gtk.Window):
         self.stack.add_named(self._build_filters(), "filters")
         self.stack.add_named(self._build_display(), "display")
         self.stack.add_named(self._build_shortcuts(), "shortcuts")
+        for page in self.stack.get_children():
+            page.connect("draw", self._page_drawn)
+        self.stack.connect("notify::visible-child", lambda *a: self._page_at.clear())
         be.Displays.watch(lambda: self.visible_now
                           and self.stack.get_visible_child_name() == "display"
                           and self._load_display())
@@ -289,7 +294,7 @@ class Panel(Gtk.Window):
         ap, accent = self.appearance(), self.accent()
         pal, mat = style.colors(self.effective_mode(), ap)
         w.set_theme(mat, pal["fg"], accent, ap == "dark", self.effective_mode() in ("glass", "liquid"),
-                    self.effective_mode() == "liquid")
+                    self.effective_mode() == "liquid", self.glass.version >= 2)
         css = style.build_css(self.effective_mode(), ap, accent, self.text_factor(), frame.look() is not None)
         self.css.load_from_data(css.encode())
         be.Blur.set(self.effective_mode() == "glass", MARGIN, RADIUS)
@@ -3008,8 +3013,42 @@ class Panel(Gtk.Window):
         return False
 
     # ============================================================ drawing
+    def _page_drawn(self, page, cr):
+        at = cr.user_to_device(0, 0)
+        self._page_at[page] = (at[0] - self._corner[0], at[1] - self._corner[1])
+        return False
+
+    def _inlay(self, x, y):
+        """The tiles, as pieces of glass set into the panel's; only inside the part that scrolls. While one page pushes
+        the other away they go with it: with where the page was drawn just now, not where it will be."""
+        page, room = self.stack.get_visible_child(), self.stack.get_allocation()
+        if self.glass.version < 2 or page is None:
+            return {}
+        left, top = self.stack.translate_coordinates(self, 0, 0) or (x, y)
+        at, tiles, moving = self._page_at.get(page), w.tiles_in(page), self.stack.get_transition_running()
+        if moving and at is None:       # it has not come in yet: the other one is all there is
+            shown = [(a + left, b + top, c, d) for a, b, c, d in self._was[1]] if self._was else []
+        else:
+            at = at or (left, top)
+            shown, off = [(a + at[0], b + at[1], c, d) for a, b, c, d in tiles], at[0] - left
+            if moving and off and self._was and self._was[0] is not page:
+                back = off - room.width if off > 0 else off + room.width
+                shown += [(a + left + back, b + at[1], c, d) for a, b, c, d in self._was[1]]
+        if not moving:
+            self._was = (page, tiles)
+        return {"gleam": 1, "tile_corner": 24, "clip": (left - x - 6, top - y - 6, room.width + 12, room.height + 12),
+                "tiles": [(a - x, b - y, c, d) for a, b, c, d in shown if left - c < a < left + room.width]}
+
+    def _drawn(self, _widget, _cr):
+        """The pages are drawn: now it is known where their tiles are, and Cinnamon can be told."""
+        if self._pane:
+            x, y = self._pane["x"], self._pane["y"]
+            self.glass.show(self, **self._pane, **self._inlay(x, y))
+        return False
+
     def _draw(self, _widget, cr):
         alloc = self.get_allocation()
+        self._pane, self._corner = None, cr.user_to_device(0, 0)
         cr.set_operator(cairo.OPERATOR_SOURCE)
         cr.set_source_rgba(0, 0, 0, 0)
         cr.paint()
@@ -3047,8 +3086,8 @@ class Panel(Gtk.Window):
                 cr.set_source_rgba(0, 0, 0, 0.03 * (1 - i / SHADOW) ** 1.5 * own["shadow"] / 30)
                 cr.fill()
             cr.restore()
-            self.glass.show(self, x, y, wd, ht, LIQUID_RADIUS * 1.5, dark=self.appearance() == "dark", mist=own,
-                            enter=[round((x + wd) / alloc.width, 3), round(y / alloc.height, 3)], leave=not self.visible_now)
+            self._pane = dict(x=x, y=y, w=wd, h=ht, corner=LIQUID_RADIUS * 1.5, dark=self.appearance() == "dark", mist=own,
+                              enter=[round((x + wd) / alloc.width, 3), round(y / alloc.height, 3)], leave=not self.visible_now)
             return False
         if mode == "clear":
             return False            # nothing behind the tiles: the desktop shows through

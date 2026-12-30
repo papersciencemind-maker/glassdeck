@@ -1,6 +1,8 @@
 """Small building blocks that mimic macOS Control Center controls."""
 import math
 
+import weakref
+
 import cairo
 import gi
 gi.require_version("Gtk", "3.0")
@@ -49,8 +51,9 @@ def _rgba(text):
     return (c.red, c.green, c.blue, c.alpha)
 
 
-def set_theme(material, fg, accent, dark, glass=False, liquid=False):
+def set_theme(material, fg, accent, dark, glass=False, liquid=False, inlaid=False):
     THEME["liquid"] = liquid
+    THEME["inlaid"] = inlaid
     THEME["rim"] = (1, 1, 1, 0.34 if dark else 0.85) if glass else None
     THEME.update(tile=_rgba(material["tile"]), hover=_rgba(material["tile_hover"]),
                  fg=_rgba(fg)[:3], accent=_rgba(accent), dark=dark)
@@ -74,6 +77,12 @@ def _draw_tile(widget, cr):
     else:
         col = THEME["tile"]
     if THEME.get("liquid"):
+        if THEME.get("inlaid"):         # real glass, drawn by Cinnamon: here only what it is tinted with
+            if col != THEME["tile"]:
+                squircle(cr, 0, 0, wd, ht, 16)
+                cr.set_source_rgba(col[0], col[1], col[2], col[3] * (0.80 if col == THEME["accent"] else 0.55))
+                cr.fill()
+            return False
         return _draw_glass_tile(cr, wd, ht, col)
     if not THEME["dark"] and (mirror or not ctx.has_class("on")):      # a little lift on light panels
         squircle(cr, 0, 1, wd, ht, 16)
@@ -138,12 +147,28 @@ def label(text="", css=None, xalign=0.0, ellipsize=True, max_chars=None):
     return lb
 
 
+TILES = weakref.WeakSet()       # every tile there is: on Liquid Glass Cinnamon draws them, and must know where they are
+
+
+def tiles_in(page):
+    """(x, y, width, height) of the tiles in a page, from its corner. Not a tile that is the whole page: it would only
+    draw the panel's edge twice."""
+    out, whole = [], page.get_allocation()
+    for t in list(TILES):
+        if t.get_mapped() and (t is page or t.is_ancestor(page)):
+            at, wd, ht = t.translate_coordinates(page, 0, 0), t.get_allocated_width(), t.get_allocated_height()
+            if at and (wd < whole.width - 4 or ht < whole.height * 0.8):
+                out.append((at[0], at[1], wd, ht))
+    return sorted(out)
+
+
 def add_class(widget, *classes):
     ctx = widget.get_style_context()
     for c in classes:
         ctx.add_class(c)
         if c == "tile" and not getattr(widget, "_squircle", False):
             widget._squircle = True
+            TILES.add(widget)
             widget.connect("draw", _draw_tile)      # before the default handler
     return widget
 
@@ -300,6 +325,7 @@ class SliderTile(Gtk.Box):
         self._thin = bool(thin)
         set_class(self, "thin", self._thin)
         self.scale.set_margin_start(26 if thin else 0)
+        self.set_spacing(1 if thin else 7)          # the thin one brings 6 of its own
         self.icon.set_margin_start(2 if thin else 6)
 
     def _press_beside(self, widget, event, cb):

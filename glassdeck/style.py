@@ -239,6 +239,7 @@ window.glassdeck, window.glassdeck-indicator { background: transparent; }
 .glassdeck .art { border-radius: 8px; }
 
 /* thin sliders (Settings > Sliders): slim track, small knob */
+.glassdeck .thin scale { padding: 6px 0; }     /* room for the knob, which GTK cuts off otherwise */
 .glassdeck .thin scale trough { min-height: 6px; border-radius: 3px; padding: 0 9px; }
 .glassdeck .thin scale highlight { min-height: 6px; border-radius: 3px; margin: 0 -9px; }
 .glassdeck .thin .slider-icon, .glassdeck .thin.icon-on-track .slider-icon { color: %(fg)s; }
