@@ -2,6 +2,8 @@
 
 **English** · [Tiếng Việt](README.vi.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [한국어](README.ko.md)
 
+☕ Support my work: https://ko-fi.com/jimmakearts
+
 A macOS-style Control Center for **Linux Mint (Cinnamon, X11)**. Written in Python + GTK3; no root needed to run it.
 
 <p align="center">
