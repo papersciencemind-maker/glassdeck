@@ -20,6 +20,7 @@ from . import frame, liquid, __version__
 from . import backends as be
 from . import shortcuts
 from . import style
+from . import wallpaper
 from . import widgets as w
 from .config import ITEMS, LABELS, MODE_NAMES, MODES, SECTIONS
 from .live import LiveUpdates
@@ -29,6 +30,7 @@ PANEL_WIDTH = 336      # content width (px) – macOS Control Center is ~320pt
 MARGIN = 40            # transparent margin around the panel: the drop shadow, the screen frame's corners
 SHADOW = 22            # how far the drop shadow reaches
 RADIUS = 18            # panel corner radius
+LIQUID_RADIUS = 26     # on Liquid Glass: the tiles' own 16 and the 10 between them and the edge, so both curves run together
 EDGE_GAP = 8           # distance from screen edge / top panel
 
 
@@ -116,6 +118,8 @@ class Panel(Gtk.Window):
         screen = self.get_screen()
         visual = screen.get_rgba_visual()
         self.glass = liquid.LiquidGlass(lambda: (self.apply_style(), self._sync_settings()))
+        self.behind = wallpaper.Wallpaper(lambda: self.visible_now and self.apply_style())
+        self.screen_at = (0, 0, 1920, 1080)
         self.composited = visual is not None and screen.is_composited()
         if visual is not None:
             self.set_visual(visual)
@@ -241,6 +245,11 @@ class Panel(Gtk.Window):
         framed = frame.look()
         if framed:
             return "dark" if framed["dark"] else "light"
+        if ap == "auto" and self.effective_mode() == "liquid":
+            # the glass shows what is behind it, so that decides: light glass over a dark picture would only be fog
+            light = self.behind.brightness((self.origin[0] + MARGIN, self.origin[1] + MARGIN, PANEL_WIDTH, 380), self.screen_at)
+            if light is not None:
+                return "dark" if light < 0.45 else "light"
         if ap == "auto":
             return "dark" if be.Appearance.is_dark() else "light"
         return ap
@@ -279,7 +288,8 @@ class Panel(Gtk.Window):
     def apply_style(self):
         ap, accent = self.appearance(), self.accent()
         pal, mat = style.colors(self.effective_mode(), ap)
-        w.set_theme(mat, pal["fg"], accent, ap == "dark", self.effective_mode() in ("glass", "liquid"))
+        w.set_theme(mat, pal["fg"], accent, ap == "dark", self.effective_mode() in ("glass", "liquid"),
+                    self.effective_mode() == "liquid")
         css = style.build_css(self.effective_mode(), ap, accent, self.text_factor(), frame.look() is not None)
         self.css.load_from_data(css.encode())
         be.Blur.set(self.effective_mode() == "glass", MARGIN, RADIUS)
@@ -2464,11 +2474,13 @@ class Panel(Gtk.Window):
         self.stack.set_visible_child_name("main")
         self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
         self.wifi_pw_for = None
+        geo, wa = self._geometry()
+        self.origin = (wa.x + wa.width - EDGE_GAP - PANEL_WIDTH - MARGIN, wa.y + EDGE_GAP - MARGIN)
+        self.screen_at = (geo.x, geo.y, geo.width, geo.height)
         self.apply_style()
         self._update_local()
         self.refresh()
 
-        _geo, wa = self._geometry()
         self._limit_height(wa.height)
         width = PANEL_WIDTH + 2 * MARGIN
         x = wa.x + wa.width - EDGE_GAP - PANEL_WIDTH - MARGIN
@@ -2484,7 +2496,7 @@ class Panel(Gtk.Window):
             self.move(x, y)
         else:
             self.slid_up = 0
-            self.move(x, y - 10)
+            self.move(x, y if self.effective_mode() == "liquid" else y - 10)
         self.set_opacity(1.0 if framed else 0.0)
         self.get_child().show_all()
         self._apply_layout()
@@ -2494,7 +2506,8 @@ class Panel(Gtk.Window):
         if framed:
             self._slide(True)
         else:
-            self._animate(0.0, 1.0, 170, y - 10, y)
+            # Liquid Glass swells out of the corner instead (Cinnamon does it, window and glass as one)
+            self._animate(0.0, 1.0, 170, y if self.effective_mode() == "liquid" else y - 10, y)
         self.live.start()
         if framed:
             if not self.watch_id:
@@ -2531,7 +2544,10 @@ class Panel(Gtk.Window):
         if frame.look():
             self._slide(False, finished)
         else:
-            self._animate(1.0, 0.0, 120, y, y - 6, finished)
+            liquid_now = self.effective_mode() == "liquid"
+            if liquid_now:
+                self.queue_draw()           # says that it leaves
+            self._animate(1.0, 0.0, 120, y, y if liquid_now else y - 6, finished)
 
     def _report_tab(self, *_a):
         if not self.visible_now or not frame.look():
@@ -3019,7 +3035,7 @@ class Panel(Gtk.Window):
         if mode == "liquid":        # the glass is drawn by Cinnamon, under this window: only its shadow is ours
             own = liquid.clean(self.config["liquid"])
             cr.save()
-            rounded_rect(cr, x, y, wd, ht, RADIUS)
+            rounded_rect(cr, x, y, wd, ht, LIQUID_RADIUS)
             card = cr.copy_path()
             cr.new_path()
             cr.rectangle(0, 0, alloc.width, alloc.height)
@@ -3027,11 +3043,12 @@ class Panel(Gtk.Window):
             cr.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
             cr.clip()
             for i in range(SHADOW, 0, -2):
-                rounded_rect(cr, x - i * 0.6, y - i * 0.35 + 6, wd + i * 1.2, ht + i * 0.9, RADIUS + i * 0.6)
+                rounded_rect(cr, x - i * 0.6, y - i * 0.35 + 6, wd + i * 1.2, ht + i * 0.9, LIQUID_RADIUS + i * 0.6)
                 cr.set_source_rgba(0, 0, 0, 0.03 * (1 - i / SHADOW) ** 1.5 * own["shadow"] / 30)
                 cr.fill()
             cr.restore()
-            self.glass.show(self, x, y, wd, ht, RADIUS * 1.5, dark=self.appearance() == "dark", mist=own)
+            self.glass.show(self, x, y, wd, ht, LIQUID_RADIUS * 1.5, dark=self.appearance() == "dark", mist=own,
+                            enter=[round((x + wd) / alloc.width, 3), round(y / alloc.height, 3)], leave=not self.visible_now)
             return False
         if mode == "clear":
             return False            # nothing behind the tiles: the desktop shows through

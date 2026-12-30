@@ -1,6 +1,7 @@
 """Small building blocks that mimic macOS Control Center controls."""
 import math
 
+import cairo
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
@@ -48,7 +49,8 @@ def _rgba(text):
     return (c.red, c.green, c.blue, c.alpha)
 
 
-def set_theme(material, fg, accent, dark, glass=False):
+def set_theme(material, fg, accent, dark, glass=False, liquid=False):
+    THEME["liquid"] = liquid
     THEME["rim"] = (1, 1, 1, 0.34 if dark else 0.85) if glass else None
     THEME.update(tile=_rgba(material["tile"]), hover=_rgba(material["tile_hover"]),
                  fg=_rgba(fg)[:3], accent=_rgba(accent), dark=dark)
@@ -71,6 +73,8 @@ def _draw_tile(widget, cr):
         col = THEME["hover"]
     else:
         col = THEME["tile"]
+    if THEME.get("liquid"):
+        return _draw_glass_tile(cr, wd, ht, col)
     if not THEME["dark"] and (mirror or not ctx.has_class("on")):      # a little lift on light panels
         squircle(cr, 0, 1, wd, ht, 16)
         cr.set_source_rgba(0, 0, 0, 0.08)
@@ -81,6 +85,25 @@ def _draw_tile(widget, cr):
     fg = THEME["fg"]
     cr.set_source_rgba(*(THEME["rim"] or (fg[0], fg[1], fg[2], 0.06)))
     cr.set_line_width(1)
+    cr.stroke()
+    return False
+
+
+def _draw_glass_tile(cr, wd, ht, col):
+    """A tile on Liquid Glass: a thin brighter film, lit from the top left like the panel's own edge, with no line round it."""
+    dark = THEME["dark"]
+    squircle(cr, 0, 0, wd, ht, 16)
+    film = cairo.LinearGradient(0, 0, 0, ht)
+    film.add_color_stop_rgba(0, col[0], col[1], col[2], min(1, col[3] * 1.25))
+    film.add_color_stop_rgba(1, col[0], col[1], col[2], col[3] * 0.85)
+    cr.set_source(film)
+    cr.fill()
+    squircle(cr, 0.6, 0.6, wd - 1.2, ht - 1.2, 15.4)
+    edge = cairo.LinearGradient(0, 0, wd * 0.45, ht)
+    for at, a in ((0, 0.42), (0.35, 0.09), (0.7, 0.05), (1, 0.24)) if dark else ((0, 0.95), (0.35, 0.40), (0.7, 0.25), (1, 0.65)):
+        edge.add_color_stop_rgba(at, 1, 1, 1, a)
+    cr.set_source(edge)
+    cr.set_line_width(1.1)
     cr.stroke()
     return False
 

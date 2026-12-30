@@ -7,8 +7,8 @@ PALETTE = {
     "dark": {
         "glass":       {"tint": (0.10, 0.10, 0.11, 0.16), "tile": "rgba(60,60,64,0.50)",
                         "tile_hover": "rgba(78,78,82,0.60)", "border": (1, 1, 1, 0.22)},
-        "liquid":      {"tint": (0, 0, 0, 0), "tile": "rgba(60,60,64,0.50)",
-                        "tile_hover": "rgba(78,78,82,0.60)", "border": (1, 1, 1, 0.22)},
+        "liquid":      {"tint": (0, 0, 0, 0), "tile": "rgba(255,255,255,0.10)",
+                        "tile_hover": "rgba(255,255,255,0.17)", "border": (1, 1, 1, 0.22)},
         # no panel background at all: only the tiles stay (opaque, like matte)
         "clear":       {"tint": (0, 0, 0, 0), "tile": "#3a3a3c",
                         "tile_hover": "#444446", "border": (0, 0, 0, 0)},
@@ -22,8 +22,8 @@ PALETTE = {
     "light": {
         "glass":       {"tint": (1, 1, 1, 0.18), "tile": "rgba(255,255,255,0.66)",
                         "tile_hover": "rgba(255,255,255,0.78)", "border": (1, 1, 1, 0.55)},
-        "liquid":      {"tint": (0, 0, 0, 0), "tile": "rgba(255,255,255,0.60)",
-                        "tile_hover": "rgba(255,255,255,0.74)", "border": (1, 1, 1, 0.55)},
+        "liquid":      {"tint": (0, 0, 0, 0), "tile": "rgba(255,255,255,0.36)",
+                        "tile_hover": "rgba(255,255,255,0.54)", "border": (1, 1, 1, 0.55)},
         "clear":       {"tint": (0, 0, 0, 0), "tile": "#ffffff",
                         "tile_hover": "#f4f4f6", "border": (0, 0, 0, 0)},
         "matte":       {"tint": (0.925, 0.925, 0.93, 1.0), "tile": "#ffffff",
@@ -38,6 +38,8 @@ PALETTE = {
 
 def colors(mode, appearance):
     p = PALETTE[appearance]
+    if mode == "liquid":        # the quieter words stand on a moving picture: firmer than on a plain panel
+        p = dict(p, fg_dim="rgba(245,245,247,0.80)" if appearance == "dark" else "rgba(29,29,31,0.74)")
     return p, p[mode]
 
 
