@@ -1246,7 +1246,7 @@ class Panel(Gtk.Window):
             page.pack_start(self.seg_mode, False, False, 0)
             page.pack_start(self.mode_note, False, False, 0)
             self.glass_dark_row = Gtk.Box(spacing=8)
-            self.glass_dark_row.pack_start(w.label(tr("Use glass in dark mode")), True, True, 0)
+            self.glass_dark_row.pack_start(w.label(tr("Use Frosted in dark mode")), True, True, 0)
             gsw = Gtk.Switch()
             gsw.set_active(cfg["glass_in_dark"])
             gsw.set_valign(Gtk.Align.CENTER)

@@ -1877,7 +1877,7 @@ Grayscale = ColorFilter     # name used by GlassDeck 1.9
 
 
 class Blur:
-    """Live blur behind the panel (Glass material), done by the blur@glassdeck
+    """Live blur behind the panel (Frosted material), done by the blur@glassdeck
     Cinnamon extension. GlassDeck only writes ~/.config/glassdeck/blur and makes
     sure the extension is installed and enabled."""
     UUID = "blur@glassdeck"

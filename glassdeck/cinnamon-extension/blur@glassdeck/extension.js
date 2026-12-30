@@ -4,7 +4,7 @@
 // on screen this keeps a live, blurred copy of the desktop and the other
 // windows right below it: clones of their actors, cropped to the panel's area,
 // blurred, and cut to the panel's rounded shape. GlassDeck then paints its
-// translucent tint on top. GlassDeck turns this on only for its Glass material
+// translucent tint on top. GlassDeck turns this on only for its Frosted material
 // (~/.config/glassdeck/blur: on=1, inset=<px>, radius=<px>, blur=<passes>).
 const Clutter = imports.gi.Clutter;
 const Gio = imports.gi.Gio;

@@ -8,12 +8,12 @@ CONFIG_DIR = os.path.join(
     os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "glassdeck")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 
-# Materials. "glass" (blurred backdrop) and "clear" (no panel background, only
+# Materials. "glass" (Frosted: blurred backdrop) and "clear" (no panel background, only
 # the tiles) are experimental and labelled so in Settings.
 EXPERIMENTAL = os.environ.get("GLASSDECK_EXPERIMENTAL") == "1"
 MODES = ("matte", "glass", "clear")
 # as Settings calls them: the same words in every app of the family
-MODE_NAMES = {"matte": "Solid", "glass": "Glass", "clear": "Clear"}
+MODE_NAMES = {"matte": "Solid", "glass": "Frosted", "clear": "Clear"}
 SLIDER_STYLES = ("thick", "thin")
 APPEARANCES = ("auto", "dark", "light")
 TRIGGERS = ("dwell", "hotcorner", "off")
@@ -37,7 +37,7 @@ DEFAULTS = {
     "mode": "matte",
     # auto follows the system colour scheme (org.x.apps.portal color-scheme)
     "appearance": "auto",
-    "glass_in_dark": True,       # False: Glass only in light mode, Matte when dark
+    "glass_in_dark": True,       # False: Frosted only in light mode, Solid when dark
     # hotcorner : open instantly when the pointer hits the top-right corner
     # dwell     : rest the pointer in the corner for `dwell_seconds` first
     # off       : only via tray icon / `glassdeck --toggle`
