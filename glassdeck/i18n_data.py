@@ -375,4 +375,7 @@ DATA = {
     'Liquid Glass settings': ('Cài đặt kính lỏng', '液态玻璃设置', 'リキッドグラスの設定', '리퀴드 글라스 설정'),
     'Liquid Glass needs MacMint and rests on a low battery: Solid is shown until then.': ('Kính lỏng cần có MacMint và tự nghỉ khi pin yếu: lúc đó hiện kiểu Đặc.', '液态玻璃需要 MacMint，电量低时会暂停：期间显示不透明样式。', 'リキッドグラスには MacMint が必要で、バッテリー残量が少ないと休みます。その間は不透明で表示します。', '리퀴드 글라스는 MacMint가 필요하며 배터리가 부족하면 쉽니다. 그동안 불투명으로 표시됩니다.'),
     'Soft blurred glass; its edge bends what is behind.': ('Kính nhòe mềm, mép bẻ cong hình phía sau.', '柔和模糊的玻璃，边缘弯折背后画面。', 'やわらかくぼけたガラス。縁が背後を曲げます。', '부드럽게 흐린 유리. 가장자리가 뒤를 휘게 합니다.'),
+    'Follow MacMint': ('Theo MacMint', '跟随 MacMint', 'MacMint に合わせる', 'MacMint 따르기'),
+    'Uses the look set in MacMint Settings, Liquid Glass': ('Dùng kiểu đặt trong MacMint Settings, mục Liquid Glass', '使用 MacMint 设置中 Liquid Glass 页的外观', 'MacMint 設定の Liquid Glass で決めた見た目を使います', 'MacMint 설정의 Liquid Glass에서 정한 모양을 사용합니다'),
+    'Close when the pointer leaves': ('Tự đóng khi con trỏ rời đi', '指针离开时关闭', 'ポインターが離れたら閉じる', '포인터가 벗어나면 닫기'),
 }

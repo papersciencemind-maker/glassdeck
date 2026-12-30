@@ -137,7 +137,8 @@ class Panel(Gtk.Window):
         self.connect("size-allocate", self._report_tab)
         frame.retract("glassdeck")
         self.connect("key-press-event", self._on_key)
-        self._super_alone = False
+        self._super_alone = self._shooting = False
+        self._been, self._out, self._from = False, 0, None      # the pointer: was it here, for how long is it away
         self.connect("key-release-event", self._super_released)
         self.connect("map-event", lambda *a: GLib.idle_add(self._grab))
 
@@ -1363,6 +1364,8 @@ class Panel(Gtk.Window):
                                   lambda st: cfg.set("show_tray_icon", st))
         self.sw_login = switch_row(tr("Open at login"), self.app.autostart_enabled(),
                                    self.app.set_autostart)
+        self.sw_leave = switch_row(tr("Close when the pointer leaves"), cfg["close_on_leave"],
+                                   lambda st: cfg.set("close_on_leave", st))
         self.sw_full = switch_row(tr("Ignore corner in full-screen apps"),
                                   cfg["ignore_fullscreen"],
                                   lambda st: cfg.set("ignore_fullscreen", st))
@@ -1524,10 +1527,32 @@ class Panel(Gtk.Window):
         """The settings of Liquid Glass, shown while it is the material."""
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         now, scales = liquid.clean(self.config["liquid"]), {}
+        sliders = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+
+        def keep(follow):
+            self.config.set("liquid", {**{k: v for k, v in now.items() if v != liquid.MIST[k]}, **liquid.chosen(follow)})
 
         def moved(key, value):
             now[key] = int(value)
-            self.config.set("liquid", {k: v for k, v in now.items() if v != liquid.MIST[k]})
+            keep(False)
+        line = Gtk.Box(spacing=8)
+        line.pack_start(w.label(tr("Follow MacMint"), "subtitle", ellipsize=False), True, True, 0)
+        self.sw_follow = Gtk.Switch(active=liquid.follows(self.config["liquid"]), valign=Gtk.Align.CENTER)
+        self.sw_follow.set_tooltip_text(tr("Uses the look set in MacMint Settings, Liquid Glass"))
+        line.pack_end(self.sw_follow, False, False, 0)
+        box.pack_start(line, False, False, 0)
+        self.own_glass = sliders
+        sliders.show_all()
+        sliders.set_no_show_all(True)
+        sliders.set_visible(not self.sw_follow.get_active())
+
+        def followed(switch, _p):
+            if switch.get_active() != liquid.follows(self.config["liquid"]):
+                keep(switch.get_active())
+            sliders.set_visible(not switch.get_active())
+            if self.visible_now:
+                self._fit()
+        self.sw_follow.connect("notify::active", followed)
         for key, title in liquid.TITLES:
             row = Gtk.Box(spacing=8)
             w.add_class(row, "thin")
@@ -1541,12 +1566,15 @@ class Panel(Gtk.Window):
             scale.connect("value-changed", lambda s, k=key, n=number: (n.set_text("%d%%" % s.get_value()), moved(k, s.get_value())))
             row.pack_end(number, False, False, 0)
             row.pack_end(scale, False, False, 0)
-            box.pack_start(row, False, False, 0)
+            row.show_all()
+            sliders.pack_start(row, False, False, 0)
         reset = Gtk.Button(label=tr("Reset"))
         w.add_class(reset, "flat-row")
         reset.set_halign(Gtk.Align.END)
         reset.connect("clicked", lambda *_: [scales[k].set_value(v) for k, v in liquid.MIST.items()])
-        box.pack_start(reset, False, False, 0)
+        reset.show_all()
+        sliders.pack_start(reset, False, False, 0)
+        box.pack_start(sliders, False, False, 0)
         box.show_all()
         box.set_no_show_all(True)
         return box
@@ -1583,6 +1611,7 @@ class Panel(Gtk.Window):
         self.mode_note.set_text(text)
         if hasattr(self, "glass_dark_row"):
             self.sw_glass_dark.set_active(cfg["glass_in_dark"])
+            self.sw_follow.set_active(liquid.follows(cfg["liquid"]))    # "Apply to all" in MacMint Settings
             show, rows = cfg["mode"] == "glass", cfg["mode"] == "liquid"
             if show != self.glass_dark_row.get_visible() or rows != self.liquid_rows.get_visible():
                 self.glass_dark_row.set_visible(show)
@@ -2502,6 +2531,7 @@ class Panel(Gtk.Window):
         else:
             self.slid_up = 0
             self.move(x, y if self.effective_mode() == "liquid" else y - 10)
+        whole = self._whole()
         self.set_opacity(1.0 if framed else 0.0)
         self.get_child().show_all()
         self._apply_layout()
@@ -2512,11 +2542,14 @@ class Panel(Gtk.Window):
             self._slide(True)
         else:
             # Liquid Glass swells out of the corner instead (Cinnamon does it, window and glass as one)
-            self._animate(0.0, 1.0, 170, y if self.effective_mode() == "liquid" else y - 10, y)
+            if whole:           # what we paint is there from the start: window and glass come as one
+                GLib.timeout_add(25, lambda: (self.visible_now and self.set_opacity(1.0), False)[1])
+            else:
+                self._animate(0.0, 1.0, 170, y if self.effective_mode() == "liquid" else y - 10, y)
         self.live.start()
-        if framed:
-            if not self.watch_id:
-                self.watch_id = GLib.timeout_add(60, self._make_way)
+        self._been, self._out, self._from = False, 0, None
+        if not self.watch_id:
+            self.watch_id = GLib.timeout_add(60, self._watch_pointer)
         # events drive updates now; a slow full refresh is only a safety net
         if self.refresh_id:
             GLib.source_remove(self.refresh_id)
@@ -2552,7 +2585,21 @@ class Panel(Gtk.Window):
             liquid_now = self.effective_mode() == "liquid"
             if liquid_now:
                 self.queue_draw()           # says that it leaves
-            self._animate(1.0, 0.0, 120, y, y if liquid_now else y - 6, finished)
+            if self._whole():
+                if self.anim_id:
+                    GLib.source_remove(self.anim_id)
+
+                def gone():
+                    self.anim_id = 0
+                    finished()
+                    return False
+                self.anim_id = GLib.timeout_add(190, gone)
+            else:
+                self._animate(1.0, 0.0, 120, y, y if liquid_now else y - 6, finished)
+
+    def _whole(self):
+        """Does Cinnamon fade and swell the whole panel, what is painted on the glass included?"""
+        return self.effective_mode() == "liquid" and self.glass.version >= 3 and not frame.look()
 
     def _report_tab(self, *_a):
         if not self.visible_now or not frame.look():
@@ -2597,9 +2644,9 @@ class Panel(Gtk.Window):
         step()
         self.anim_id = GLib.timeout_add(12, step)
 
-    def _make_way(self):
-        """Open, the panel holds the pointer: nothing else could be hovered. When the pointer
-        goes where the dashboard or the dock comes out, the panel closes."""
+    def _watch_pointer(self):
+        """The panel closes a moment after the pointer has left it. In the screen frame also at once when the pointer
+        goes where the dashboard or the dock comes out: open, the panel holds the pointer, so nothing else is hovered."""
         if not self.visible_now:
             self.watch_id = 0
             return False
@@ -2610,12 +2657,46 @@ class Panel(Gtk.Window):
         geo = monitor.get_geometry()
         mask = Gdk.get_default_root_window().get_device_position(pointer)[3]
         scale = self.get_scale_factor()
-        if not mask & Gdk.ModifierType.BUTTON1_MASK and not getattr(self, "_snip_on", False) \
-                and frame.wanted_elsewhere(x * scale, y * scale, (geo.y + geo.height - 1) * scale):
+        elsewhere = frame.look() and not mask & Gdk.ModifierType.BUTTON1_MASK and not getattr(self, "_snip_on", False) \
+            and frame.wanted_elsewhere(x * scale, y * scale, (geo.y + geo.height - 1) * scale)
+        if elsewhere or self.config["close_on_leave"] and self._left(x, y, mask):
             self.watch_id = 0
             self.hide_panel()
             return False
         return True
+
+    def _left(self, x, y, mask):
+        """Has the pointer been on the panel, and is it away from it for a third of a second now?"""
+        win = self.get_window()
+        if win is None or not win.is_viewable():
+            return False
+        (ox, oy), alloc, near = win.get_origin()[1:], self.get_allocation(), 14
+        gx, gy, gw, _gh = self.screen_at
+        # the corner that opens it and the bar above it count as the panel
+        if ox + MARGIN - near <= x < gx + gw and gy <= y <= oy + alloc.height - MARGIN + near:
+            self._been, self._out = True, 0
+            return False
+        if self._from is None:
+            self._from = (x, y)
+        if not self._been:              # opened with a key: the pointer is elsewhere, a click there closes the panel
+            if self.seat is not None or max(abs(x - self._from[0]), abs(y - self._from[1])) < 8:
+                return False
+        buttons = Gdk.ModifierType.BUTTON1_MASK | Gdk.ModifierType.BUTTON2_MASK | Gdk.ModifierType.BUTTON3_MASK
+        entry = self.get_focus()
+        if mask & buttons or getattr(self, "_snip_on", False) or self._shooting or self._capturing \
+                or Gtk.grab_get_current() not in (None, self) or isinstance(entry, Gtk.Entry) and entry.get_text():
+            self._out = 0
+            return False
+        self._out += 1
+        return self._out > 5 and (self.seat is not None or not self._taken())
+
+    def _taken(self):
+        """Does another program hold the pointer (someone is drawing the area of a screenshot)?"""
+        seat = Gdk.Display.get_default().get_default_seat()
+        if seat.grab(self.get_window(), Gdk.SeatCapabilities.POINTER, True, None, None, None, None) != Gdk.GrabStatus.SUCCESS:
+            return True
+        seat.ungrab()
+        return False
 
     def toggle(self):
         if self.visible_now:
@@ -2691,6 +2772,8 @@ class Panel(Gtk.Window):
         if not self._inside(event.x_root, event.y_root):
             self.hide_panel()
             return True
+        if self.seat is None:           # let go for a shortcut, and now in use again
+            GLib.idle_add(self._grab)
         return False
 
     @staticmethod
@@ -2731,7 +2814,11 @@ class Panel(Gtk.Window):
         code = event.hardware_keycode
         if not self._ask_cinnamon(code, state, name, False):
             return False
-        self.hide_panel(then=lambda: self._ask_cinnamon(code, state, name, True) and False)
+        if self.config["close_on_leave"]:       # it stays, so that it can be in the picture; the pointer closes it
+            self._ungrab()
+            GLib.timeout_add(60, lambda: self._ask_cinnamon(code, state, name, True) and False)
+        else:
+            self.hide_panel(then=lambda: self._ask_cinnamon(code, state, name, True) and False)
         return True
 
     def _super_released(self, _w, event):
@@ -2855,7 +2942,7 @@ class Panel(Gtk.Window):
         """The panel holds the keyboard, so the user's own shortcuts (Flameshot,
         scripts...) never reach Cinnamon while it is open: run them from here.
         The panel lets go of the keyboard first (Flameshot's overlay needs it) and
-        closes a moment later, once the other program has taken its picture."""
+        closes when the pointer leaves it (or a moment later, where that is switched off)."""
         if self._plain(event):
             return False
         mods = event.state
@@ -2879,7 +2966,8 @@ class Panel(Gtk.Window):
             except OSError:
                 self._grab()
                 return True
-            GLib.timeout_add(1200, lambda: (self.hide_panel(), False)[1])
+            if not self.config["close_on_leave"]:
+                GLib.timeout_add(1200, lambda: (self.hide_panel(), False)[1])
             return True
         return False
 
@@ -2890,10 +2978,12 @@ class Panel(Gtk.Window):
                                 "glassdeck-shot-%d.png" % os.getpid())
         # these are the system's screenshot keys: they behave as with the panel
         # closed (the editor has its own shortcut)
+        self._shooting = True
         if kind == "area":
             self._ungrab()          # the selection needs the mouse
 
         def done(p):
+            self._shooting, self._out = False, 0
             if kind == "area" and self.visible_now:
                 self._grab()
             self._shot_done(p, clip)
@@ -3072,7 +3162,8 @@ class Panel(Gtk.Window):
         pal, mat = style.colors(mode, self.appearance())
 
         if mode == "liquid":        # the glass is drawn by Cinnamon, under this window: only its shadow is ours
-            own = liquid.clean(self.config["liquid"])
+            own = self.config["liquid"]
+            shadow = liquid.look(own)["shadow"]
             cr.save()
             rounded_rect(cr, x, y, wd, ht, LIQUID_RADIUS)
             card = cr.copy_path()
@@ -3083,11 +3174,11 @@ class Panel(Gtk.Window):
             cr.clip()
             for i in range(SHADOW, 0, -2):
                 rounded_rect(cr, x - i * 0.6, y - i * 0.35 + 6, wd + i * 1.2, ht + i * 0.9, LIQUID_RADIUS + i * 0.6)
-                cr.set_source_rgba(0, 0, 0, 0.03 * (1 - i / SHADOW) ** 1.5 * own["shadow"] / 30)
+                cr.set_source_rgba(0, 0, 0, 0.03 * (1 - i / SHADOW) ** 1.5 * shadow / 30)
                 cr.fill()
             cr.restore()
             self._pane = dict(x=x, y=y, w=wd, h=ht, corner=LIQUID_RADIUS * 1.5, dark=self.appearance() == "dark", mist=own,
-                              enter=[round((x + wd) / alloc.width, 3), round(y / alloc.height, 3)], leave=not self.visible_now)
+                              enter=[round((x + wd) / alloc.width, 3), round(y / alloc.height, 3)], leave=not self.visible_now, whole=self._whole())
             return False
         if mode == "clear":
             return False            # nothing behind the tiles: the desktop shows through

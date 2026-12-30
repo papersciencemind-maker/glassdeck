@@ -44,6 +44,7 @@ DEFAULTS = {
     # off       : only via tray icon / `glassdeck --toggle`
     "trigger": "hotcorner",
     "dwell_seconds": 2.0,
+    "close_on_leave": True,      # the panel goes when the pointer leaves it; shortcuts then leave it open
     "corner_size": 4,            # px, size of the sensitive corner square
     "show_dwell_indicator": True,
     "ignore_fullscreen": True,   # corner does nothing over full-screen apps
