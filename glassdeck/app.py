@@ -208,7 +208,7 @@ class GlassDeckApp(Gtk.Application):
             self.add_main_option(name, ord(short) if short else 0, GLib.OptionFlags.NONE,
                                  GLib.OptionArg.NONE, desc, None)
         self.add_main_option("mode", ord("m"), GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
-                             "Material: matte, glass or clear (experimental)", "MODE")
+                             "Material: matte, liquid, glass or clear (experimental)", "MODE")
         self.add_main_option("page", ord("p"), GLib.OptionFlags.NONE, GLib.OptionArg.STRING,
                              "Open a page: wifi | bluetooth | sound | mic | settings | edit | shot | filters | display | shortcuts", "PAGE")
         self.add_main_option("crt", 0, GLib.OptionFlags.NONE, GLib.OptionArg.STRING,

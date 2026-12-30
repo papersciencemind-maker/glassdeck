@@ -362,4 +362,17 @@ DATA = {
     'Ctrl: circle': ('Ctrl: hình tròn', 'Ctrl：正圆', 'Ctrl：正円', 'Ctrl: 정원'),
     'Drag to draw  ·  hold Ctrl for a straight or 45° line  ·  Ctrl + drag on a shape moves it  ·  wheel: size': ('Kéo để vẽ  ·  giữ Ctrl để vẽ thẳng hoặc chéo 45°  ·  Ctrl + kéo trên một hình để di chuyển  ·  lăn chuột: cỡ nét', '拖动绘制  ·  按住 Ctrl 画直线或 45° 线  ·  在图形上 Ctrl+拖动可移动  ·  滚轮：大小', 'ドラッグで描画  ·  Ctrl で直線・45°  ·  図形上で Ctrl+ドラッグは移動  ·  ホイール：サイズ', '드래그로 그리기  ·  Ctrl: 직선 또는 45°  ·  도형 위 Ctrl+드래그는 이동  ·  휠: 크기'),
     'Drag to draw  ·  hold Ctrl for a square or circle  ·  Ctrl + drag on a shape moves it  ·  wheel: size': ('Kéo để vẽ  ·  giữ Ctrl để vẽ vuông hoặc tròn đều  ·  Ctrl + kéo trên một hình để di chuyển  ·  lăn chuột: cỡ nét', '拖动绘制  ·  按住 Ctrl 画正方形或正圆  ·  在图形上 Ctrl+拖动可移动  ·  滚轮：大小', 'ドラッグで描画  ·  Ctrl で正方形・正円  ·  図形上で Ctrl+ドラッグは移動  ·  ホイール：サイズ', '드래그로 그리기  ·  Ctrl: 정사각형 또는 정원  ·  도형 위 Ctrl+드래그는 이동  ·  휠: 크기'),
+    # ---- Liquid Glass
+    'Liquid Glass': ('Kính lỏng', '液态玻璃', 'リキッドグラス', '리퀴드 글라스'),
+    'Layer strength': ('Độ dày lớp kính', '玻璃浓度', 'ガラスの濃さ', '유리 농도'),
+    'Blur': ('Độ nhòe', '模糊', 'ぼかし', '흐림'),
+    'Refraction': ('Bẻ cong', '折射', '屈折', '굴절'),
+    'Edge width': ('Độ rộng mép', '边缘宽度', '縁の幅', '가장자리 너비'),
+    'Edge softness': ('Độ mềm của mép', '边缘柔和度', '縁のやわらかさ', '가장자리 부드러움'),
+    'Dispersion': ('Tách màu', '色散', '分散', '분산'),
+    'Rim light': ('Viền sáng', '边缘高光', '縁の光', '가장자리 빛'),
+    'Grain': ('Độ hạt', '颗粒', '粒子', '입자'),
+    'Liquid Glass settings': ('Cài đặt kính lỏng', '液态玻璃设置', 'リキッドグラスの設定', '리퀴드 글라스 설정'),
+    'Liquid Glass needs MacMint and rests on a low battery: Solid is shown until then.': ('Kính lỏng cần có MacMint và tự nghỉ khi pin yếu: lúc đó hiện kiểu Đặc.', '液态玻璃需要 MacMint，电量低时会暂停：期间显示不透明样式。', 'リキッドグラスには MacMint が必要で、バッテリー残量が少ないと休みます。その間は不透明で表示します。', '리퀴드 글라스는 MacMint가 필요하며 배터리가 부족하면 쉽니다. 그동안 불투명으로 표시됩니다.'),
+    'Soft blurred glass; its edge bends what is behind.': ('Kính nhòe mềm, mép bẻ cong hình phía sau.', '柔和模糊的玻璃，边缘弯折背后画面。', 'やわらかくぼけたガラス。縁が背後を曲げます。', '부드럽게 흐린 유리. 가장자리가 뒤를 휘게 합니다.'),
 }

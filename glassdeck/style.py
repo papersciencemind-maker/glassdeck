@@ -7,6 +7,8 @@ PALETTE = {
     "dark": {
         "glass":       {"tint": (0.10, 0.10, 0.11, 0.16), "tile": "rgba(60,60,64,0.50)",
                         "tile_hover": "rgba(78,78,82,0.60)", "border": (1, 1, 1, 0.22)},
+        "liquid":      {"tint": (0, 0, 0, 0), "tile": "rgba(60,60,64,0.50)",
+                        "tile_hover": "rgba(78,78,82,0.60)", "border": (1, 1, 1, 0.22)},
         # no panel background at all: only the tiles stay (opaque, like matte)
         "clear":       {"tint": (0, 0, 0, 0), "tile": "#3a3a3c",
                         "tile_hover": "#444446", "border": (0, 0, 0, 0)},
@@ -20,6 +22,8 @@ PALETTE = {
     "light": {
         "glass":       {"tint": (1, 1, 1, 0.18), "tile": "rgba(255,255,255,0.66)",
                         "tile_hover": "rgba(255,255,255,0.78)", "border": (1, 1, 1, 0.55)},
+        "liquid":      {"tint": (0, 0, 0, 0), "tile": "rgba(255,255,255,0.60)",
+                        "tile_hover": "rgba(255,255,255,0.74)", "border": (1, 1, 1, 0.55)},
         "clear":       {"tint": (0, 0, 0, 0), "tile": "#ffffff",
                         "tile_hover": "#f4f4f6", "border": (0, 0, 0, 0)},
         "matte":       {"tint": (0.925, 0.925, 0.93, 1.0), "tile": "#ffffff",
@@ -64,7 +68,7 @@ def build_css(mode, appearance, accent, text=1.0, accent_sliders=False):
 def _build_css(mode, appearance, accent, accent_sliders=False):
     p, m = colors(mode, appearance)
     # In the see-through material a soft shadow keeps text readable on any wallpaper.
-    if mode == "glass":
+    if mode in ("glass", "liquid"):
         shadow = ("0 1px 2px rgba(0,0,0,0.45)" if appearance == "dark"
                   else "0 1px 2px rgba(255,255,255,0.75)")
         text_shadow = "text-shadow: %s; -gtk-icon-shadow: %s;" % (shadow, shadow)
@@ -83,7 +87,7 @@ def _build_css(mode, appearance, accent, accent_sliders=False):
     color: #000000; text-shadow: %s; -gtk-icon-shadow: %s; font-weight: 600; opacity: 1;
 }
 """ % (halo, halo) if mode == "clear" else ""
-    if mode == "glass":     # text straight on the glass (footer): full strength, not dimmed
+    if mode in ("glass", "liquid"):     # text straight on the glass (footer): full strength, not dimmed
         clear_extra = ".glassdeck .bare label { color: %s; font-weight: 500; }\n" % p["fg"]
     light_extra = """
 .glassdeck scale slider { box-shadow: 0 0 0 0.5px rgba(0,0,0,0.22), 0 1px 4px rgba(0,0,0,0.38); }

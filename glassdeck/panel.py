@@ -16,7 +16,7 @@ gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, PangoCairo
 
 from .i18n import LANGUAGES, tr
-from . import frame, __version__
+from . import frame, liquid, __version__
 from . import backends as be
 from . import shortcuts
 from . import style
@@ -115,6 +115,7 @@ class Panel(Gtk.Window):
         self.set_type_hint(Gdk.WindowTypeHint.POPUP_MENU)
         screen = self.get_screen()
         visual = screen.get_rgba_visual()
+        self.glass = liquid.LiquidGlass(lambda: (self.apply_style(), self._sync_settings()))
         self.composited = visual is not None and screen.is_composited()
         if visual is not None:
             self.set_visual(visual)
@@ -229,6 +230,8 @@ class Panel(Gtk.Window):
         mode = self.config["mode"]
         if not self.composited or frame.look():
             return "matte"     # no compositor -> no transparency possible; a tab of the screen frame is solid
+        if mode == "liquid" and not self.glass.ready:
+            return "matte"
         if mode == "glass" and not self.config["glass_in_dark"] and self.appearance() == "dark":
             return "matte"
         return mode
@@ -276,7 +279,7 @@ class Panel(Gtk.Window):
     def apply_style(self):
         ap, accent = self.appearance(), self.accent()
         pal, mat = style.colors(self.effective_mode(), ap)
-        w.set_theme(mat, pal["fg"], accent, ap == "dark", self.effective_mode() == "glass")
+        w.set_theme(mat, pal["fg"], accent, ap == "dark", self.effective_mode() in ("glass", "liquid"))
         css = style.build_css(self.effective_mode(), ap, accent, self.text_factor(), frame.look() is not None)
         self.css.load_from_data(css.encode())
         be.Blur.set(self.effective_mode() == "glass", MARGIN, RADIUS)
@@ -293,6 +296,8 @@ class Panel(Gtk.Window):
                     self.text_label.set_text("%d%%" % value)
         if key in ("mode", "appearance", "trigger", "dwell_seconds", "show_tray_icon"):
             self._sync_settings()
+        if key == "liquid":
+            self.queue_draw()
         if key in ("modules", "hidden"):
             self._apply_layout()
             if key == "modules":
@@ -1256,6 +1261,8 @@ class Panel(Gtk.Window):
             page.pack_start(self.glass_dark_row, False, False, 0)
             self.glass_dark_row.show_all()      # children first, then the row can toggle
             self.glass_dark_row.set_no_show_all(True)
+            self.liquid_rows = self._liquid_rows()
+            page.pack_start(self.liquid_rows, False, False, 0)
 
         section(tr("Language"))
         self.lang_combo = Gtk.ComboBoxText()
@@ -1498,6 +1505,37 @@ class Panel(Gtk.Window):
             self.update_btn_label.set_text(tr("Check Now"))
         self.update_btn.set_sensitive(not busy)
 
+    def _liquid_rows(self):
+        """The settings of Liquid Glass, shown while it is the material."""
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        now, scales = liquid.clean(self.config["liquid"]), {}
+
+        def moved(key, value):
+            now[key] = int(value)
+            self.config.set("liquid", {k: v for k, v in now.items() if v != liquid.MIST[k]})
+        for key, title in liquid.TITLES:
+            row = Gtk.Box(spacing=8)
+            w.add_class(row, "thin")
+            row.pack_start(w.label(tr(title), "subtitle", ellipsize=False), True, True, 0)
+            scale = scales[key] = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+            scale.set_draw_value(False)
+            scale.set_size_request(130, -1)
+            scale.set_value(now[key])
+            number = w.label("%d%%" % now[key], "subtitle")
+            number.set_width_chars(5)
+            scale.connect("value-changed", lambda s, k=key, n=number: (n.set_text("%d%%" % s.get_value()), moved(k, s.get_value())))
+            row.pack_end(number, False, False, 0)
+            row.pack_end(scale, False, False, 0)
+            box.pack_start(row, False, False, 0)
+        reset = Gtk.Button(label=tr("Reset"))
+        w.add_class(reset, "flat-row")
+        reset.set_halign(Gtk.Align.END)
+        reset.connect("clicked", lambda *_: [scales[k].set_value(v) for k, v in liquid.MIST.items()])
+        box.pack_start(reset, False, False, 0)
+        box.show_all()
+        box.set_no_show_all(True)
+        return box
+
     def _sync_settings(self):
         cfg = self.config
         if not hasattr(self, "seg_mode"):
@@ -1518,18 +1556,22 @@ class Panel(Gtk.Window):
         self.seg_trig.set_value(cfg["trigger"])
         notes = {
             "glass": tr("The desktop and windows behind blur live, with a bright rim."),
+            "liquid": tr("Soft blurred glass; its edge bends what is behind."),
             "clear": tr("No panel background: only the tiles float over the desktop."),
             "matte": tr("Solid, opaque surface – best legibility."),
         }
         text = notes.get(cfg["mode"], "")
+        if cfg["mode"] == "liquid" and not self.glass.ready:
+            text = tr("Liquid Glass needs MacMint and rests on a low battery: Solid is shown until then.")
         if not self.composited and cfg["mode"] != "matte":
             text += tr(" (No compositor running – showing Solid.)")
         self.mode_note.set_text(text)
         if hasattr(self, "glass_dark_row"):
             self.sw_glass_dark.set_active(cfg["glass_in_dark"])
-            show = cfg["mode"] == "glass"
-            if show != self.glass_dark_row.get_visible():
+            show, rows = cfg["mode"] == "glass", cfg["mode"] == "liquid"
+            if show != self.glass_dark_row.get_visible() or rows != self.liquid_rows.get_visible():
                 self.glass_dark_row.set_visible(show)
+                self.liquid_rows.set_visible(rows)
                 if self.visible_now:
                     self._fit()         # the page got taller or shorter
         self.dwell_label.set_text(tr("Hold for %.1f s") % cfg["dwell_seconds"])
@@ -2960,6 +3002,8 @@ class Panel(Gtk.Window):
         x, y = MARGIN, MARGIN
         wd, ht = alloc.width - 2 * MARGIN, alloc.height - 2 * MARGIN
         framed = frame.look()
+        if framed or self.effective_mode() != "liquid":
+            self.glass.hide(self)
         if framed:
             out = ht - min(self.slid_up, ht)        # the tab grows out of the bar, corners and all
             if out > 0:
@@ -2972,6 +3016,23 @@ class Panel(Gtk.Window):
         mode = self.effective_mode()
         pal, mat = style.colors(mode, self.appearance())
 
+        if mode == "liquid":        # the glass is drawn by Cinnamon, under this window: only its shadow is ours
+            own = liquid.clean(self.config["liquid"])
+            cr.save()
+            rounded_rect(cr, x, y, wd, ht, RADIUS)
+            card = cr.copy_path()
+            cr.new_path()
+            cr.rectangle(0, 0, alloc.width, alloc.height)
+            cr.append_path(card)
+            cr.set_fill_rule(cairo.FILL_RULE_EVEN_ODD)
+            cr.clip()
+            for i in range(SHADOW, 0, -2):
+                rounded_rect(cr, x - i * 0.6, y - i * 0.35 + 6, wd + i * 1.2, ht + i * 0.9, RADIUS + i * 0.6)
+                cr.set_source_rgba(0, 0, 0, 0.03 * (1 - i / SHADOW) ** 1.5 * own["shadow"] / 30)
+                cr.fill()
+            cr.restore()
+            self.glass.show(self, x, y, wd, ht, RADIUS * 1.5, dark=self.appearance() == "dark", mist=own)
+            return False
         if mode == "clear":
             return False            # nothing behind the tiles: the desktop shows through
         if self.composited:
