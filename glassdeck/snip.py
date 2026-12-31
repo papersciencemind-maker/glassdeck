@@ -1555,9 +1555,24 @@ class Snip(Gtk.Window):
 
     # --- where the panels go. Positions are of the widgets, which carry a
     # Glass.PAD margin for their shadow; overlaps are judged on the visible part.
+    def _screen(self, area=None):
+        """The screen (x, y, w, h) with the middle of this area, or with the pointer: with several, what helps should not
+        lie across two of them."""
+        display = Gdk.Display.get_default()
+        if area is None:
+            _s, x, y = display.get_default_seat().get_pointer().get_position()
+        else:
+            x, y = area[0] + area[2] // 2, area[1] + area[3] // 2
+        for i in range(display.get_n_monitors()):
+            g = display.get_monitor(i).get_geometry()
+            if g.x <= x < g.x + g.width and g.y <= y < g.y + g.height and g.width <= self.W and g.height <= self.H:
+                return g.x, g.y, g.width, g.height
+        return 0, 0, self.W, self.H
+
     def _clamp_spot(self, x, y, wd, ht):
         P = Glass.PAD
-        return (int(min(max(x, -P), self.W - wd + P)), int(min(max(y, -P), self.H - ht + P)))
+        X, Y, W, H = self._screen(self.sel)
+        return (int(min(max(x, X - P), X + W - wd + P)), int(min(max(y, Y - P), Y + H - ht + P)))
 
     @staticmethod
     def _visible(spot, size, grow=0):
@@ -1574,35 +1589,37 @@ class Snip(Gtk.Window):
         """Places for the toolbar, the natural ones (by the selection) first."""
         x, y, w, h = self.sel
         P = Glass.PAD
+        X, Y, W, H = self._screen(self.sel)
         right, left = x + w - bw + P, x - P
         spots = []
-        for yy, ok in ((y + h + 2 - P + 8, y + h + bh - 2 * P + 10 <= self.H),
-                       (y - bh + P - 8, y - bh + 2 * P - 10 >= 0)):
+        for yy, ok in ((y + h + 2 - P + 8, y + h + bh - 2 * P + 10 <= Y + H),
+                       (y - bh + P - 8, y - bh + 2 * P - 10 >= Y)):
             if ok:
                 spots += [(right, yy), (left, yy)]
         ins_b, ins_t = y + h - bh + P - 8, y + 8 - P
         spots += [(right - 8, ins_b), (left + 8, ins_b), (right - 8, ins_t), (left + 8, ins_t)]
-        mid = (self.W - bw) // 2                        # last resort: along the screen edges
-        low, high = self.H - bh + P - 8, 8 - P
-        spots += [(mid, low), (-P + 8, low), (self.W - bw + P - 8, low), (mid, high)]
+        mid = X + (W - bw) // 2                      # last resort: along the screen edges
+        low, high = Y + H - bh + P - 8, Y + 8 - P
+        spots += [(mid, low), (X - P + 8, low), (X + W - bw + P - 8, low), (mid, high)]
         return [self._clamp_spot(sx, sy, bw, bh) for sx, sy in spots]
 
     def _card_spots(self, cw, ch, under):
         """Beside the selection if there is room, otherwise on a screen edge."""
         x, y, w, h = self.sel
         P = Glass.PAD
+        X, Y, W, H = self._screen(self.sel)
         spots = []
-        if x + w + 8 + cw - 2 * P <= self.W:
+        if x + w + 8 + cw - 2 * P <= X + W:
             spots += [(x + w + 8 - P, y - P), (x + w + 8 - P, y + h - ch + P)]
-        if x - 8 - cw + 2 * P >= 0:
+        if x - 8 - cw + 2 * P >= X:
             spots += [(x - 8 - cw + P, y - P), (x - 8 - cw + P, y + h - ch + P)]
         # under or over the selection, leaving room for the toolbar
-        for yy, ok in ((y + h + under + 16 - P, y + h + under + 16 + ch - 2 * P <= self.H),
-                       (y - under - 16 - ch + P, y - under - 16 - ch + 2 * P >= 0)):
+        for yy, ok in ((y + h + under + 16 - P, y + h + under + 16 + ch - 2 * P <= Y + H),
+                       (y - under - 16 - ch + P, y - under - 16 - ch + 2 * P >= Y)):
             if ok:
                 spots += [(x + w - cw + P, yy), (x - P, yy)]
-        lx, rx = 8 - P, self.W - cw + P - 8
-        mid, low, high = (self.H - ch) // 2, self.H - ch + P - 8, 8 - P
+        lx, rx = X + 8 - P, X + W - cw + P - 8
+        mid, low, high = Y + (H - ch) // 2, Y + H - ch + P - 8, Y + 8 - P
         spots += [(lx, mid), (rx, mid), (lx, high), (rx, high), (lx, low), (rx, low)]
         return [self._clamp_spot(sx, sy, cw, ch) for sx, sy in spots]
 
@@ -1652,8 +1669,9 @@ class Snip(Gtk.Window):
             _m, tn = self.tips.get_preferred_size()
             tip = (tn.width, tn.height)
             taken = (self._visible(bspot, bar, 6), self._visible(cspot, card, 6))
-            mid = (self.W - tn.width) // 2
-            options = [(mid, 6 - Glass.PAD), (mid, self.H - tn.height + Glass.PAD - 6)]
+            X, Y, W, H = self._screen(self.sel)
+            mid = X + (W - tn.width) // 2
+            options = [(mid, Y + 6 - Glass.PAD), (mid, Y + H - tn.height + Glass.PAD - 6)]
 
             def cost(spot):
                 v = self._visible(spot, tip)
@@ -2724,8 +2742,9 @@ class Snip(Gtk.Window):
         lay.set_text(text, -1)
         tw, th = lay.get_pixel_size()
         lx, ly = x, y - th - 10
-        if ly < 2:
-            ly = y + 4
+        b = self.bar.get_allocation()
+        if ly < 2 or self.bar.get_visible() and self._overlap(self._visible((b.x, b.y), (b.width, b.height)), (lx, ly, tw + 12, th + 6)):
+            ly = y + 4                                  # over the top of the screen, or under the toolbar: inside
             lx = x + 4
         squircle(cr, lx, ly, tw + 12, th + 6, 7)
         cr.set_source_rgba(0, 0, 0, 0.7)
@@ -2739,7 +2758,8 @@ class Snip(Gtk.Window):
         lay.set_font_description(Pango.FontDescription("Sans 13"))
         lay.set_text(tr("Drag to select an area  ·  Alt+click a window  ·  Ctrl+A for the whole screen  ·  Esc to cancel"), -1)
         tw, th = lay.get_pixel_size()
-        x, y = (self.W - tw) / 2, self.H * 0.08
+        X, Y, W, H = self._screen()
+        x, y = X + (W - tw) / 2, Y + H * 0.08
         squircle(cr, x - 16, y - 8, tw + 32, th + 16, 12)
         cr.set_source_rgba(0, 0, 0, 0.7)
         cr.fill()
