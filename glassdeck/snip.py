@@ -1377,6 +1377,7 @@ class Snip(Gtk.Window):
             self.sel_item.update(kw)
         elif self.edit:
             self.edit["item"].update(kw)
+            self._place_entry()                 # the letters may be larger now
         self.area.queue_draw()
 
     def _toggle_outline(self):
@@ -2286,7 +2287,10 @@ class Snip(Gtk.Window):
         self.fixed.put(tv, 0, 0)
         self._place_entry()
         tv.show()
-        if not new:
+        if new:
+            self.sel_item = None                # colour and size are for what is being typed, not for an older shape
+            self._sync_tools()
+        else:
             self.sel_item = it
             self._load_style(it)
         self._caret_on = True
