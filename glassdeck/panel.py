@@ -31,6 +31,7 @@ MARGIN = 40            # transparent margin around the panel: the drop shadow, t
 SHADOW = 22            # how far the drop shadow reaches
 RADIUS = 18            # panel corner radius
 LIQUID_RADIUS = 26     # on Liquid Glass: the tiles' own 16 and the 10 between them and the edge, so both curves run together
+MAIN_FROST = 0.5
 PINNED = ("settings", "edit", "shortcuts")      # pages one reads and tries things on: only a press outside closes them
 EDGE_GAP = 8           # distance from screen edge / top panel
 
@@ -140,7 +141,8 @@ class Panel(Gtk.Window):
         self.connect("key-press-event", self._on_key)
         self._super_alone = self._shooting = False
         self._loose, self._tick = False, 0      # it let go of mouse and keys for a shortcut
-        self._frost = [0.0, 0.0, 0]             # the frosted ground of those pages: from, to, since when
+        self._frost = [0.0, 0.0, 0]             # the frosted ground of the pages: from, to, since when
+        self._beheld = None                     # how light the screen was where it opened, 0 to 1
         self._been, self._out, self._from = False, 0, None      # the pointer: was it here, for how long is it away
         self.connect("key-release-event", self._super_released)
         self.connect("map-event", lambda *a: GLib.idle_add(self._grab))
@@ -256,7 +258,9 @@ class Panel(Gtk.Window):
             return "dark" if framed["dark"] else "light"
         if ap == "auto" and self.effective_mode() == "liquid":
             # the glass shows what is behind it, so that decides: light glass over a dark picture would only be fog
-            light = self.behind.brightness((self.origin[0] + MARGIN, self.origin[1] + MARGIN, PANEL_WIDTH, 380), self.screen_at)
+            light = self._beheld
+            if light is None:
+                light = self.behind.brightness((self.origin[0] + MARGIN, self.origin[1] + MARGIN, PANEL_WIDTH, 380), self.screen_at)
             if light is not None:
                 return "dark" if light < 0.45 else "light"
         if ap == "auto":
@@ -2510,12 +2514,15 @@ class Panel(Gtk.Window):
         self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         self.stack.set_visible_child_name("main")
         self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
-        self._frost = [0.0, 0.0, 0]
         self.wifi_pw_for = None
         geo, wa = self._geometry()
         self.origin = (wa.x + wa.width - EDGE_GAP - PANEL_WIDTH - MARGIN, wa.y + EDGE_GAP - MARGIN)
         self.screen_at = (geo.x, geo.y, geo.width, geo.height)
+        self._beheld = None
+        if self.effective_mode() == "liquid" and self.config["appearance"] == "auto":
+            self._beheld = wallpaper.screen_light(self.origin[0] + MARGIN, self.origin[1] + MARGIN, PANEL_WIDTH, 480)
         self.apply_style()
+        self._frost = [self._frost_for("main")] * 2 + [0]
         self._update_local()
         self.refresh()
 
@@ -3170,9 +3177,13 @@ class Panel(Gtk.Window):
         self._page_at[page] = (at[0] - self._corner[0], at[1] - self._corner[1])
         return False
 
+    def _frost_for(self, page):
+        """How frosted the ground of a page is: all but the first are read, not glanced at. Liquid Glass can be so clear
+        that the first one needs some too."""
+        return 1.0 if page != "main" else MAIN_FROST if self.effective_mode() == "liquid" else 0.0
+
     def _set_frost(self):
-        """The pages of the settings are read, not glanced at: on glass they get a frosted ground, faded in."""
-        to = 1.0 if self.stack.get_visible_child_name() in PINNED else 0.0
+        to = self._frost_for(self.stack.get_visible_child_name())
         if to != self._frost[1]:
             self._frost = [self._frost_now(), to, GLib.get_monotonic_time()]
             GLib.timeout_add(16, self._frosting)

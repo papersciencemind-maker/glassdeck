@@ -7,7 +7,7 @@ import urllib.request
 import gi
 
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import GdkPixbuf, Gio
+from gi.repository import Gdk, GdkPixbuf, Gio
 
 SCHEMA = "org.cinnamon.desktop.background"
 
@@ -85,3 +85,27 @@ class Wallpaper:
                     total += 0.2126 * data[o] + 0.7152 * data[o + 1] + 0.0722 * data[o + 2]
                 count += 1
         return total / count / 255
+
+
+def screen_light(x, y, w, h):
+    """How light the screen is there now, windows and all, 0 to 1; None when it cannot be told."""
+    try:
+        from Xlib import X, display
+        scale = (Gdk.Display.get_default().get_primary_monitor() or Gdk.Display.get_default().get_monitor(0)).get_scale_factor()
+        d = display.Display()
+        try:
+            root = d.screen().root
+            size = root.get_geometry()
+            x, y = max(0, int(x * scale)), max(0, int(y * scale))
+            w, h = min(size.width - x, int(w * scale)), min(size.height - y, int(h * scale))
+            data = root.get_image(x, y, w, h, X.ZPixmap, 0xffffffff).data
+        finally:
+            d.close()
+        total = 0.0
+        for j in range(24):
+            for i in range(24):
+                o = (int((j + 0.5) * h / 24) * w + int((i + 0.5) * w / 24)) * 4
+                total += 0.0722 * data[o] + 0.7152 * data[o + 1] + 0.2126 * data[o + 2]
+        return total / 576 / 255
+    except Exception:           # no Xlib, no X, or a screen that is not 32 bits a pixel
+        return None

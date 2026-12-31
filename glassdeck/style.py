@@ -2,7 +2,7 @@
 import re
 
 
-# On the pages of the settings the glass is frosted: at least this much of these (liquid.MIST), and "frost" painted over it
+# Glass that is read on is frosted: at least this much of these (liquid.MIST), and "frost" painted over it
 FROST = {"blur": 100, "strength": 80}
 # Panel tint per material.  ("transparent" is shelved, kept for experimental use.)  (r, g, b, a) in 0..1, drawn with cairo.
 PALETTE = {
