@@ -2977,6 +2977,25 @@ def save_as(parent, pix):
     return ok
 
 
+def grab_root():
+    """The whole screen, asked from the X server itself: after a change of the display scale GTK keeps the old
+    size of the root window for good, and the picture would only be a corner of the screen."""
+    try:
+        from Xlib import X, display
+        d = display.Display()
+        try:
+            root = d.screen().root
+            size = root.get_geometry()
+            w, h = size.width, size.height
+            data = bytearray(root.get_image(0, 0, w, h, X.ZPixmap, 0xffffffff).data)
+        finally:
+            d.close()
+        return Gdk.pixbuf_get_from_surface(
+            cairo.ImageSurface.create_for_data(data, cairo.FORMAT_RGB24, w, h, w * 4), 0, 0, w, h)
+    except Exception:           # no Xlib, or a screen that is not 32 bits a pixel
+        return None
+
+
 def grab_screen():
     """The whole screen as (pixbuf, scale), or (None, 1)."""
     screen = Gdk.Screen.get_default()
@@ -2986,8 +3005,11 @@ def grab_screen():
     if mon is not None:
         sc = mon.get_scale_factor()
     w, h = root.get_width(), root.get_height()
-    pix = Gdk.pixbuf_get_from_window(root, 0, 0, w, h)
-    return pix, sc
+    pix = None
+    if (w, h) != (screen.get_width(), screen.get_height()):
+        pix = grab_root()
+        w, h = screen.get_width(), screen.get_height()
+    return pix or Gdk.pixbuf_get_from_window(root, 0, 0, w, h), sc
 
 
 def start(app, on_close=None):
