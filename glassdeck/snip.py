@@ -1055,6 +1055,9 @@ class Snip(Gtk.Window):
         self.surface = Gdk.cairo_surface_create_from_pixbuf(pixbuf, 1, None)
         self.W = pixbuf.get_width() // scale
         self.H = pixbuf.get_height() // scale
+        if wtype == Gtk.WindowType.POPUP:
+            # Cinnamon keeps the mouse for its desklets, also under a window without a type; it lets go for a menu's
+            self.set_type_hint(Gdk.WindowTypeHint.COMBO)
         self.set_keep_above(True)
         self.set_decorated(False)
         self.set_app_paintable(True)
