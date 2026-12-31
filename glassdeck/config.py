@@ -68,6 +68,7 @@ DEFAULTS = {
     "snip_bg_color": "#2f6fed",
     "snip_bg_image": "",
     "snip_bg_folders": [],       # editor: picture folders offered as backdrops
+    "snip_text": {},             # the text on screenshots as last used: font, size, bold ...
     "snip_round": False,         # screenshots from the editor get squircle corners
     "save_folder": "",           # where screenshots are saved; empty = the Pictures folder
     "snip_editor": True,         # area screenshots open the editor (draw, copy, save, pin)
@@ -120,6 +121,8 @@ class Config:
             d["text_scale"] = max(70, min(150, int(d.get("text_scale", 100))))
         except (TypeError, ValueError):
             d["text_scale"] = 100
+        if not isinstance(d.get("snip_text"), dict):
+            d["snip_text"] = {}
         folders = d.get("snip_bg_folders")
         d["snip_bg_folders"] = [f for f in folders if isinstance(f, str)] if isinstance(folders, list) else []
         d["text_follow_system"] = bool(d.get("text_follow_system", True))

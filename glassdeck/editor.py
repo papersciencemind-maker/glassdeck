@@ -12,6 +12,7 @@ gi.require_version("Gdk", "3.0")
 from gi.repository import Gio, Gdk, GdkPixbuf, GLib, Gtk, Pango, PangoCairo
 
 from . import backends as be
+from . import colorpick
 from . import snip
 from .i18n import tr
 from .widgets import squircle
@@ -375,6 +376,12 @@ class Editor(snip.Snip):
             thumb(g, i, ident, lambda cr, w, h, k=ident: self._paint_bg(cr, w, h, k), names[ident])
         thumb(g, 3, "color", self._paint_custom, tr("Custom color…"), self._choose_color)
         thumb(g, 4, "none", self._paint_none, tr("No background"))
+        self.bg_rev = Gtk.Revealer()
+        self.bg_picker = colorpick.ColorPanel(self._bg_colour, None, self._typing_done, self._dropper,
+                                              timid=True)
+        self.bg_picker.set_margin_top(4)
+        self.bg_rev.add(self.bg_picker)
+        T[0].pack_start(self.bg_rev, False, False, 0)
         button(tr("Choose background…"), self._browse)
         self._mark_bg()
 
@@ -505,6 +512,8 @@ class Editor(snip.Snip):
     def _pick_bg(self, ident, image=None, keep=True):
         """keep=False: a picture opened just this once, not remembered."""
         self.bg = ident
+        if ident != "color":
+            self.bg_rev.set_reveal_child(False)
         if image:
             self.bg_image = image
         if keep:
@@ -517,16 +526,26 @@ class Editor(snip.Snip):
         self._changed()
 
     def _choose_color(self):
-        dlg = Gtk.ColorChooserDialog(title=tr("Custom color…"), transient_for=self.gallery or self)
-        rgba = Gdk.RGBA()
-        rgba.parse(self.bg_color)
-        dlg.set_rgba(rgba)
-        if dlg.run() == Gtk.ResponseType.OK:
-            c = dlg.get_rgba()
-            self.bg_color = snip._hex(c.red, c.green, c.blue)
-            self._set("snip_bg_color", self.bg_color)
+        """The colour with the cog: use it, and open what changes it."""
+        on = self.bg != "color" or not self.bg_rev.get_reveal_child()
+        if self.bg != "color":
             self._pick_bg("color")
-        dlg.destroy()
+        self.bg_picker.set_hex(self.bg_color)
+        self.bg_rev.set_reveal_child(on)
+
+    def _bg_colour(self, code):
+        self.bg_color = code
+        self._set("snip_bg_color", code)
+        if self.bg != "color":
+            self._pick_bg("color")
+        self.thumbs["color"].queue_draw()
+        self._changed()
+
+    def _fit_card(self):
+        self.layer_list.set_visible(True)       # the card scrolls here
+
+    def _dropper_shot(self):
+        return snip.grab_screen()               # an ordinary window: anything on the screen, as it is now
 
     def _mark_bg(self):
         for ident, t in self.thumbs.items():
