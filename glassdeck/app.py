@@ -424,7 +424,7 @@ class GlassDeckApp(Gtk.Application):
                 return 2
             self.panel.do_action(opts["do"])
         if opts.get("snip"):
-            self.panel.snip()
+            self.panel.snip(keep_panel=True)        # with the panel in the picture, if it is open
         elif opts.get("toggle"):
             self.panel.toggle()
         elif opts.get("show"):

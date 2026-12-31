@@ -2,12 +2,14 @@
 import re
 
 
+# On the pages of the settings the glass is frosted: at least this much of these (liquid.MIST), and "frost" painted over it
+FROST = {"blur": 100, "strength": 80}
 # Panel tint per material.  ("transparent" is shelved, kept for experimental use.)  (r, g, b, a) in 0..1, drawn with cairo.
 PALETTE = {
     "dark": {
-        "glass":       {"tint": (0.10, 0.10, 0.11, 0.16), "tile": "rgba(60,60,64,0.50)",
+        "glass":       {"tint": (0.10, 0.10, 0.11, 0.16), "frost": (0.10, 0.10, 0.11, 0.56), "tile": "rgba(60,60,64,0.50)",
                         "tile_hover": "rgba(78,78,82,0.60)", "border": (1, 1, 1, 0.22)},
-        "liquid":      {"tint": (0, 0, 0, 0), "tile": "rgba(255,255,255,0.10)",
+        "liquid":      {"tint": (0, 0, 0, 0), "frost": (0.10, 0.10, 0.11, 0.56), "tile": "rgba(255,255,255,0.10)",
                         "tile_hover": "rgba(255,255,255,0.17)", "border": (1, 1, 1, 0.22)},
         # no panel background at all: only the tiles stay (opaque, like matte)
         "clear":       {"tint": (0, 0, 0, 0), "tile": "#3a3a3c",
@@ -20,9 +22,9 @@ PALETTE = {
         "sep": "rgba(255,255,255,0.10)",
     },
     "light": {
-        "glass":       {"tint": (1, 1, 1, 0.18), "tile": "rgba(255,255,255,0.66)",
+        "glass":       {"tint": (1, 1, 1, 0.18), "frost": (0.96, 0.96, 0.97, 0.60), "tile": "rgba(255,255,255,0.66)",
                         "tile_hover": "rgba(255,255,255,0.78)", "border": (1, 1, 1, 0.55)},
-        "liquid":      {"tint": (0, 0, 0, 0), "tile": "rgba(255,255,255,0.36)",
+        "liquid":      {"tint": (0, 0, 0, 0), "frost": (0.96, 0.96, 0.97, 0.60), "tile": "rgba(255,255,255,0.36)",
                         "tile_hover": "rgba(255,255,255,0.54)", "border": (1, 1, 1, 0.55)},
         "clear":       {"tint": (0, 0, 0, 0), "tile": "#ffffff",
                         "tile_hover": "#f4f4f6", "border": (0, 0, 0, 0)},

@@ -31,6 +31,7 @@ MARGIN = 40            # transparent margin around the panel: the drop shadow, t
 SHADOW = 22            # how far the drop shadow reaches
 RADIUS = 18            # panel corner radius
 LIQUID_RADIUS = 26     # on Liquid Glass: the tiles' own 16 and the 10 between them and the edge, so both curves run together
+PINNED = ("settings", "edit", "shortcuts")      # pages one reads and tries things on: only a press outside closes them
 EDGE_GAP = 8           # distance from screen edge / top panel
 
 
@@ -138,6 +139,8 @@ class Panel(Gtk.Window):
         frame.retract("glassdeck")
         self.connect("key-press-event", self._on_key)
         self._super_alone = self._shooting = False
+        self._loose, self._tick = False, 0      # it let go of mouse and keys for a shortcut
+        self._frost = [0.0, 0.0, 0]             # the frosted ground of those pages: from, to, since when
         self._been, self._out, self._from = False, 0, None      # the pointer: was it here, for how long is it away
         self.connect("key-release-event", self._super_released)
         self.connect("map-event", lambda *a: GLib.idle_add(self._grab))
@@ -200,7 +203,7 @@ class Panel(Gtk.Window):
         self.stack.add_named(self._build_shortcuts(), "shortcuts")
         for page in self.stack.get_children():
             page.connect("draw", self._page_drawn)
-        self.stack.connect("notify::visible-child", lambda *a: self._page_at.clear())
+        self.stack.connect("notify::visible-child", lambda *a: (self._page_at.clear(), self._set_frost()))
         be.Displays.watch(lambda: self.visible_now
                           and self.stack.get_visible_child_name() == "display"
                           and self._load_display())
@@ -2507,6 +2510,7 @@ class Panel(Gtk.Window):
         self.stack.set_transition_type(Gtk.StackTransitionType.NONE)
         self.stack.set_visible_child_name("main")
         self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+        self._frost = [0.0, 0.0, 0]
         self.wifi_pw_for = None
         geo, wa = self._geometry()
         self.origin = (wa.x + wa.width - EDGE_GAP - PANEL_WIDTH - MARGIN, wa.y + EDGE_GAP - MARGIN)
@@ -2547,7 +2551,7 @@ class Panel(Gtk.Window):
             else:
                 self._animate(0.0, 1.0, 170, y if self.effective_mode() == "liquid" else y - 10, y)
         self.live.start()
-        self._been, self._out, self._from = False, 0, None
+        self._been, self._out, self._from, self._loose = False, 0, None, False
         if not self.watch_id:
             self.watch_id = GLib.timeout_add(60, self._watch_pointer)
         # events drive updates now; a slow full refresh is only a safety net
@@ -2652,6 +2656,10 @@ class Panel(Gtk.Window):
             return False
         display = Gdk.Display.get_default()
         pointer = display.get_default_seat().get_pointer()
+        if self.stack.get_visible_child_name() in PINNED:
+            self._out = 0
+            self._hold_again(pointer)
+            return True
         _s, x, y = pointer.get_position()
         monitor = display.get_monitor_at_point(x, y) or display.get_primary_monitor()
         geo = monitor.get_geometry()
@@ -2659,11 +2667,21 @@ class Panel(Gtk.Window):
         scale = self.get_scale_factor()
         elsewhere = frame.look() and not mask & Gdk.ModifierType.BUTTON1_MASK and not getattr(self, "_snip_on", False) \
             and frame.wanted_elsewhere(x * scale, y * scale, (geo.y + geo.height - 1) * scale)
-        if elsewhere or self.config["close_on_leave"] and self._left(x, y, mask):
+        if elsewhere or (self.config["close_on_leave"] or self._loose) and self._left(x, y, mask):
             self.watch_id = 0
             self.hide_panel()
             return False
         return True
+
+    def _hold_again(self, pointer):
+        """On a page of the settings a press outside closes the panel, which it only sees while it holds the pointer:
+        after a shortcut it takes it back, unless what the shortcut opened (a menu, a screenshot) holds it now."""
+        self._tick += 1
+        if self.seat is not None or self._tick % 10 or self._shooting or getattr(self, "_snip_on", False):
+            return
+        buttons = Gdk.ModifierType.BUTTON1_MASK | Gdk.ModifierType.BUTTON2_MASK | Gdk.ModifierType.BUTTON3_MASK
+        if not Gdk.get_default_root_window().get_device_position(pointer)[3] & buttons and not self._taken():
+            self._grab()
 
     def _left(self, x, y, mask):
         """Has the pointer been on the panel, and is it away from it for a third of a second now?"""
@@ -2688,7 +2706,18 @@ class Panel(Gtk.Window):
             self._out = 0
             return False
         self._out += 1
-        return self._out > 5 and (self.seat is not None or not self._taken())
+        return self._out > 5 and (self.seat is not None or not self._taken() or self._out % 6 == 0 and self._cinnamon_holds())
+
+    @staticmethod
+    def _cinnamon_holds():
+        """Is it a menu or a dialog of Cinnamon's that holds the pointer? Then nobody is drawing."""
+        try:
+            ok, out = Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync(
+                "org.Cinnamon", "/org/Cinnamon", "org.Cinnamon", "Eval", GLib.Variant("(s)", ("imports.ui.main.modalCount > 0",)),
+                None, Gio.DBusCallFlags.NONE, 500, None).unpack()
+        except GLib.Error:
+            return False
+        return bool(ok) and out == "true"
 
     def _taken(self):
         """Does another program hold the pointer (someone is drawing the area of a screenshot)?"""
@@ -2736,12 +2765,11 @@ class Panel(Gtk.Window):
             if self._grab_tries < 20:
                 GLib.timeout_add(100, self._grab)
             else:
-                # couldn't get input (lock screen, another app's menu...):
-                # an ungrabbed panel can't close on an outside click, so close it
-                self._grab_tries = 0
-                self.hide_panel()
+                # couldn't get input (another app's menu...): an ungrabbed panel can't
+                # close on an outside click, so it does when the pointer leaves it
+                self._grab_tries, self._loose = 0, True
             return False
-        self._grab_tries = 0
+        self._grab_tries, self._loose = 0, False
         # popups never become 'active' on their own; tell GTK we have focus so
         # entries (Wi-Fi password) get a caret and keyboard input.
         try:
@@ -2785,10 +2813,10 @@ class Panel(Gtk.Window):
     # Everything else Cinnamon has a shortcut for (the Super key and its menu, applets', extensions'...):
     # the panel holds the keyboard, so Cinnamon is asked to run it, once the panel is out of the way.
     FIND_BINDING = ("(function(){const K=imports.ui.main.keybindingManager;"
-                    "let id=global.display.get_keybinding_action(%d,%d);"
+                    "let id=global.display.get_keybinding_action(%d,%d),own=id>0;"
                     "if(!K.bindings.get(id)){id=0;for(let [i,b] of K.bindings)"
                     "if(b.bindings.some(x=>String(x)===%s)){id=i;break;}}"
-                    "let b=K.bindings.get(id);if(!b)return 0;if(!%s)return id;"
+                    "let b=K.bindings.get(id);if(!b)return own?-1:0;if(!%s)return id;"
                     "let m=/^media-keys-(\\d+)$/.exec(b.name);"
                     "if(m)K._proxy.HandleKeybindingRemote(parseInt(m[1]));else K.invoke_keybinding_action_by_id(id);"
                     "return id;})()")
@@ -2800,8 +2828,37 @@ class Panel(Gtk.Window):
                 GLib.Variant("(s)", (self.FIND_BINDING % (code, state, json.dumps(name), "true" if run else "false"),)),
                 None, Gio.DBusCallFlags.NONE, 1500, None).unpack()
         except GLib.Error:
-            return False
-        return bool(ok) and out not in ("", "0")
+            return 0
+        return int(out) if ok and out.lstrip("-").isdigit() else 0
+
+    @staticmethod
+    def _press_again(code, state):
+        """The same key once more, now that the panel has let go: for what the window manager itself answers to (Alt+F2,
+        Alt+Tab, tiling, changing workspace)."""
+        try:
+            from Xlib import X, XK, display
+            from Xlib.ext import xtest
+            d = display.Display()
+            try:
+                down = d.query_keymap()
+                held = lambda c: down[c // 8] >> c % 8 & 1
+                if held(code):              # its own release is still to come
+                    for kind in (X.KeyRelease, X.KeyPress):
+                        xtest.fake_input(d, kind, code)
+                else:                       # tapped so quickly that it is up already
+                    names = ((Gdk.ModifierType.CONTROL_MASK, "Control_L"), (Gdk.ModifierType.MOD1_MASK, "Alt_L"),
+                             (Gdk.ModifierType.SHIFT_MASK, "Shift_L"), (Gdk.ModifierType.MOD4_MASK, "Super_L"))
+                    now = d.screen().root.query_pointer().mask
+                    keys = [d.keysym_to_keycode(XK.string_to_keysym(n)) for m, n in names if state & int(m) and not now & int(m)]
+                    for c in keys + [code]:
+                        xtest.fake_input(d, X.KeyPress, c)
+                    for c in [code] + keys[::-1]:
+                        xtest.fake_input(d, X.KeyRelease, c)
+                d.sync()
+            finally:
+                d.close()
+        except Exception:
+            pass
 
     def _cinnamon_key(self, event):
         held = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.MOD4_MASK
@@ -2812,14 +2869,18 @@ class Panel(Gtk.Window):
         name = Gtk.accelerator_name(Gdk.keyval_to_lower(event.keyval),
                                     event.state & Gtk.accelerator_get_default_mod_mask())
         code = event.hardware_keycode
-        if not self._ask_cinnamon(code, state, name, False):
+        found = self._ask_cinnamon(code, state, name, False)
+        if not found:
             return False
-        if self.config["close_on_leave"]:       # it stays, so that it can be in the picture; the pointer closes it
-            self._ungrab()
-            GLib.timeout_add(60, lambda: self._ask_cinnamon(code, state, name, True) and False)
-        else:
-            self.hide_panel(then=lambda: self._ask_cinnamon(code, state, name, True) and False)
+        self._let_go(lambda: self._press_again(code, state) if found < 0 else self._ask_cinnamon(code, state, name, True))
         return True
+
+    def _let_go(self, run):
+        """Runs a shortcut that needs mouse and keys. The panel stays, so that it can be in a picture: it closes when the
+        pointer leaves it (a page of its settings with a press outside)."""
+        self._ungrab()
+        self._loose, self._tick = True, 0
+        GLib.timeout_add(60, lambda: run() and False)
 
     def _super_released(self, _w, event):
         """The Super key tapped on its own (the menu)."""
@@ -2828,9 +2889,9 @@ class Panel(Gtk.Window):
         if not name or not alone:
             return False
         code = event.hardware_keycode
-        if not self._ask_cinnamon(code, 0, name, False):
+        if self._ask_cinnamon(code, 0, name, False) <= 0:
             return False
-        self.hide_panel(then=lambda: self._ask_cinnamon(code, 0, name, True) and False)
+        self._let_go(lambda: self._ask_cinnamon(code, 0, name, True))
         return True
 
     def _shot_key(self, event):
@@ -2865,6 +2926,8 @@ class Panel(Gtk.Window):
         if idx == self._corner_idx:
             return False
         self._corner_idx = idx
+        if self.stack.get_visible_child_name() in PINNED:
+            return False
         if self._corner_timer:
             GLib.source_remove(self._corner_timer)
             self._corner_timer = 0
@@ -2942,7 +3005,7 @@ class Panel(Gtk.Window):
         """The panel holds the keyboard, so the user's own shortcuts (Flameshot,
         scripts...) never reach Cinnamon while it is open: run them from here.
         The panel lets go of the keyboard first (Flameshot's overlay needs it) and
-        closes when the pointer leaves it (or a moment later, where that is switched off)."""
+        closes when the pointer leaves it."""
         if self._plain(event):
             return False
         mods = event.state
@@ -2959,6 +3022,7 @@ class Panel(Gtk.Window):
             if int(m & Gtk.accelerator_get_default_mod_mask()) != state:
                 continue
             self._ungrab()
+            self._loose, self._tick = True, 0
             try:
                 subprocess.Popen(["/bin/sh", "-c", cmd], start_new_session=True,
                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -2966,8 +3030,6 @@ class Panel(Gtk.Window):
             except OSError:
                 self._grab()
                 return True
-            if not self.config["close_on_leave"]:
-                GLib.timeout_add(1200, lambda: (self.hide_panel(), False)[1])
             return True
         return False
 
@@ -3108,6 +3170,22 @@ class Panel(Gtk.Window):
         self._page_at[page] = (at[0] - self._corner[0], at[1] - self._corner[1])
         return False
 
+    def _set_frost(self):
+        """The pages of the settings are read, not glanced at: on glass they get a frosted ground, faded in."""
+        to = 1.0 if self.stack.get_visible_child_name() in PINNED else 0.0
+        if to != self._frost[1]:
+            self._frost = [self._frost_now(), to, GLib.get_monotonic_time()]
+            GLib.timeout_add(16, self._frosting)
+
+    def _frosting(self):
+        self.queue_draw()
+        return self._frost_now() != self._frost[1]
+
+    def _frost_now(self):
+        a, b, since = self._frost
+        t = min(1.0, (GLib.get_monotonic_time() - since) / 180000.0) if self.visible_now else 1.0
+        return b if t >= 1 else a + (b - a) * (1 - (1 - t) ** 3)
+
     def _inlay(self, x, y):
         """The tiles, as pieces of glass set into the panel's; only inside the part that scrolls. While one page pushes
         the other away they go with it: with where the page was drawn just now, not where it will be."""
@@ -3177,6 +3255,15 @@ class Panel(Gtk.Window):
                 cr.set_source_rgba(0, 0, 0, 0.03 * (1 - i / SHADOW) ** 1.5 * shadow / 30)
                 cr.fill()
             cr.restore()
+            frost = self._frost_now()
+            if frost:
+                clear = liquid.look(own)
+                own = {**{k: round(clear[k] + (max(clear[k], v) - clear[k]) * frost) for k, v in style.FROST.items()},
+                       **{k: v for k, v in clear.items() if k not in style.FROST}, **liquid.chosen(False)}
+                rounded_rect(cr, x, y, wd, ht, LIQUID_RADIUS)
+                r, g, b, a = mat["frost"]
+                cr.set_source_rgba(r, g, b, a * frost)
+                cr.fill()
             self._pane = dict(x=x, y=y, w=wd, h=ht, corner=LIQUID_RADIUS * 1.5, dark=self.appearance() == "dark", mist=own,
                               enter=[round((x + wd) / alloc.width, 3), round(y / alloc.height, 3)], leave=not self.visible_now, whole=self._whole())
             return False
@@ -3196,6 +3283,10 @@ class Panel(Gtk.Window):
         cr.clip()
         cr.set_source_rgba(*mat["tint"])
         cr.paint()
+        if "frost" in mat:
+            red, green, blue, a = mat["frost"]
+            cr.set_source_rgba(red, green, blue, a * self._frost_now())
+            cr.paint()
         if mode == "glass":
             # glossy light falloff from the top, like macOS materials
             grad = cairo.LinearGradient(0, y, 0, y + ht)

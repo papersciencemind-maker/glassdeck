@@ -1718,8 +1718,13 @@ class Snip(Gtk.Window):
             return None
         sx, sy, sw, sh = self.sel
         hs = HANDLE + 4
-        n = "n" if abs(y - sy) <= hs else ("s" if abs(y - (sy + sh)) <= hs else "")
-        e = "w" if abs(x - sx) <= hs else ("e" if abs(x - (sx + sw)) <= hs else "")
+
+        def side(at, start, size, first, last):
+            inner = min(hs, size / 4)           # half of a small frame stays free to carry it by
+            if start - hs <= at <= start + inner:
+                return first
+            return last if start + size - inner <= at <= start + size + hs else ""
+        n, e = side(y, sy, sh, "n", "s"), side(x, sx, sw, "w", "e")
         if sx - hs <= x <= sx + sw + hs and sy - hs <= y <= sy + sh + hs:
             if n or e:
                 return n + e
@@ -1734,6 +1739,26 @@ class Snip(Gtk.Window):
 
     def _clamp(self, x, y):
         return min(max(x, 0), self.W), min(max(y, 0), self.H)
+
+    def _at(self, ev):
+        """Where the pointer is on the canvas, also when the event came by way of a button above it."""
+        x, y = ev.x, ev.y
+        win = self.get_window()
+        if win is not None and getattr(ev, "window", None) is not None:
+            _ok, ox, oy = win.get_origin()
+            x, y = ev.x_root - ox, ev.y_root - oy
+        return self._clamp(x, y)
+
+    def _to_edge(self, x, y):
+        """The pointer stops one pixel short of the right and lower end; the frame should not."""
+        return (self.W if x >= self.W - 1 else x), (self.H if y >= self.H - 1 else y)
+
+    def _hold(self, on):
+        """While the button is down everything goes to the canvas: let go above a button of the card, the frame would
+        never hear of it and follow the pointer on."""
+        if on != getattr(self, "_held", False):
+            self._held = on
+            (self.area.grab_add if on else self.area.grab_remove)()
 
     def _room_clamp(self, x, y):
         l, t, r, b = self._room()
@@ -1754,7 +1779,8 @@ class Snip(Gtk.Window):
             return False
         was = self.edit["item"] if self.edit else None
         self._commit_text()
-        x, y = self._clamp(ev.x, ev.y)
+        x, y = self._at(ev)
+        self._hold(True)
         self.bar.hide()                         # the toolbar and tips step aside while you draw
         self.tips.hide()
         double = getattr(ev, "type", None) == Gdk.EventType._2BUTTON_PRESS
@@ -1807,7 +1833,8 @@ class Snip(Gtk.Window):
             self.avoid = None
             self.items, self.hist, self.redo = [], [], []
             self.sel_item = None
-            self.drag = ("new", x, y)
+            self.drag = ("new", *self._to_edge(x, y))
+        self.card.hide()                        # and the card, while the frame is changed
         self.area.queue_draw()
         return True
 
@@ -2044,7 +2071,9 @@ class Snip(Gtk.Window):
         self._sync_tools()
 
     def _motion(self, _w, ev):
-        x, y = self._clamp(ev.x, ev.y)
+        x, y = self._at(ev)
+        if (self.drag or self.cur) and not ev.state & Gdk.ModifierType.BUTTON1_MASK:
+            self._let_go(x, y)                  # the button came up where we did not see it
         self.pointer = (x, y)
         self._set_ctrl(bool(ev.state & Gdk.ModifierType.CONTROL_MASK))
         self._set_alt(bool(ev.state & Gdk.ModifierType.MOD1_MASK))
@@ -2061,6 +2090,7 @@ class Snip(Gtk.Window):
                 self.tbox = [self.drag[1], self.drag[2], x, y]
             elif kind == "new":
                 _k, x0, y0 = self.drag
+                x, y = self._to_edge(x, y)
                 self.sel = [min(x0, x), min(y0, y), abs(x - x0), abs(y - y0)]
             elif kind == "move":
                 _k, x0, y0, s0 = self.drag
@@ -2073,6 +2103,7 @@ class Snip(Gtk.Window):
                 self.sel = [nx, ny, s0[2], s0[3]]
             else:
                 _k, hit, s0 = self.drag
+                x, y = self._to_edge(x, y)
                 l, t, r, b = s0[0], s0[1], s0[0] + s0[2], s0[1] + s0[3]
                 if "w" in hit:
                     l = x
@@ -2111,18 +2142,22 @@ class Snip(Gtk.Window):
     def _release(self, _w, ev):
         if ev.button != 1:
             return False
-        self.avoid = (ev.x, ev.y)
+        self._let_go(*self._at(ev))
+        return True
+
+    def _let_go(self, x, y):
+        self._hold(False)
+        self.avoid = (x, y)
         if self.cur:
             self._end_item()
         elif self.drag and self.drag[0] == "textbox":
-            self._finish_textbox(*self._room_clamp(*self._clamp(ev.x, ev.y)))
+            self._finish_textbox(*self._room_clamp(x, y))
         elif self.drag:
             self.drag = None
             if self.sel and (self.sel[2] < 4 or self.sel[3] < 4):
                 self.sel = None
         self._place_toolbar()
         self.area.queue_draw()
-        return True
 
     # ------------------------------------------------------ annotations
     def _push(self):
