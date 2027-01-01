@@ -1,7 +1,9 @@
 """Choosing a colour: a field to drag in, a box for the hex code, an eyedropper for the screen, and the colours used last.
 
-The same file in GlassDeck, MacMint and WaveDock: keep the copies alike. It needs nothing of the program around it;
-the colours used last are shared between them. A program with translations puts its own function in colorpick.tr."""
+The same file in GlassDeck, MacMint, WaveDock and Lumi: keep the copies alike. It needs nothing of the program around
+it; the colours used last are shared between them. A program with translations puts its own function in colorpick.tr.
+ColorButton stands in for Gtk.ColorButton. Run as a program it is the eyedropper alone and prints the colour: for Lumi,
+whose GTK 4 cannot cover the screen (colorpick.py [the hint under the colour])."""
 import colorsys
 import json
 import math
@@ -14,8 +16,10 @@ import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("PangoCairo", "1.0")
-from gi.repository import Gdk, GLib, Gtk, Pango, PangoCairo
+from gi.repository import Gdk, GLib, GObject, Gtk, Pango, PangoCairo
 
+COLORS = ("#ff3b30", "#ff9500", "#ffcc00", "#34c759", "#00c7be", "#0a84ff", "#5e5ce6", "#bf5af2", "#ff2d55",
+          "#ffffff", "#e5e5ea", "#aeaeb2", "#8e8e93", "#636366", "#3a3a3c", "#1c1c1e", "#000000", "#a2845e")
 KEEP = 8                            # how many colours are remembered
 _panels = weakref.WeakSet()         # those on screen show a new colour at once
 _styled = []
@@ -131,7 +135,9 @@ def _style():
     entry.cp-entry.wrong { border-color: #ff453a; }
     .cp-label { color: rgba(255,255,255,0.72); font-size: 9pt; font-weight: 600; }
     .cp-light .cp-label { color: rgba(0,0,0,0.62); }
-    popover.cp-pop { background: #1c1c21; border: 1px solid #48484f; border-radius: 14px; padding: 12px; }
+    popover.cp-pop, popover.cp-pop.background { background: #1c1c21; border: 1px solid #48484f; border-radius: 14px;
+        padding: 8px 4px; }
+    popover.cp-pop.cp-light, popover.cp-pop.cp-light.background { background: #f7f7f9; border-color: #c4c4cb; }
     """)
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 40)
 
@@ -402,7 +408,7 @@ class ColorPanel(Gtk.Box):
         if ev.keyval == Gdk.KEY_Escape:
             self._left()
             self._done()
-            return True
+            return self.on_done is not None         # nobody waits for it: it may close what the panel is in
         return False
 
     # --- buttons
@@ -489,6 +495,109 @@ class ColorPanel(Gtk.Box):
             cr.set_source_rgba(*self.ink, 0.45)
             cr.set_line_width(1.5)
             cr.stroke()
+
+
+class ColorButton(Gtk.Button):
+    """In place of Gtk.ColorButton, with the same get_rgba(), set_rgba() and "color-set": the colour, and under it the
+    panel. "color-set" comes when the colour has come to rest, not for every step of a drag."""
+    __gsignals__ = {"color-set": (GObject.SignalFlags.RUN_FIRST, None, ())}
+    REST = 200                      # ms
+
+    def __init__(self, rgba=None, use_alpha=False, **props):
+        super().__init__(**props)
+        _style()
+        self.get_style_context().add_class("cp-btn")
+        self.set_relief(Gtk.ReliefStyle.NONE)
+        self.set_valign(Gtk.Align.CENTER)
+        self.set_size_request(46, 26)
+        self.code, self.wait, self.pop, self.panel = "#000000", 0, None, None
+        if rgba is not None:
+            self.set_rgba(rgba)
+        self.connect("draw", self._draw)
+        self.connect("clicked", lambda *_: self._open())
+        self.connect("destroy", lambda *_: self._stop())
+
+    def get_rgba(self):
+        c = Gdk.RGBA()
+        c.red, c.green, c.blue, c.alpha = (*rgb(self.code), 1.0)
+        return c
+
+    def set_rgba(self, c):
+        self.code = to_hex(*(min(max(v, 0), 1) for v in (c.red, c.green, c.blue)))
+        if self.panel is not None and not self.wait:
+            self.panel.set_hex(self.code)
+        self.queue_draw()
+
+    def set_use_alpha(self, _on):
+        pass
+
+    def _stop(self):
+        if self.wait:
+            GLib.source_remove(self.wait)
+            self.wait = 0
+            return True
+        return False
+
+    def _changed(self, code):
+        self.code = code
+        self.queue_draw()
+        self._stop()
+        self.wait = GLib.timeout_add(self.REST, self._tell)
+
+    def _tell(self):
+        self.wait = 0
+        self.emit("color-set")
+        return False
+
+    def _open(self):
+        c = self.get_toplevel().get_style_context().get_color(Gtk.StateFlags.NORMAL)
+        dark = 0.299 * c.red + 0.587 * c.green + 0.114 * c.blue > 0.5       # light letters: a dark window
+        pop = self.pop = Gtk.Popover(relative_to=self, position=Gtk.PositionType.BOTTOM)
+        pop.get_style_context().add_class("cp-pop")
+        if not dark:
+            pop.get_style_context().add_class("cp-light")
+        panel = self.panel = ColorPanel(self._changed, dark=dark)
+        panel.set_hex(self.code)
+        panel.entry.connect("activate", lambda e: parse(e.get_text()) and pop.popdown())
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        grid = Gtk.Grid(column_spacing=1, row_spacing=1, halign=Gtk.Align.CENTER)
+        for i, code in enumerate(COLORS):
+            grid.attach(_Button(code, lambda cr, w, h, hover, c=code: panel._paint_dot(cr, w, h, hover, c),
+                                lambda c=code: self._preset(c), 24), i % 9, i // 9, 1, 1)
+        box.pack_start(grid, False, False, 0)
+        box.pack_start(panel, False, False, 0)
+        box.show_all()
+        pop.add(box)
+        pop.connect("closed", self._closed)
+        pop.popup()
+        panel.entry.grab_focus()
+        panel.entry.select_region(0, -1)
+
+    def _preset(self, code):
+        self.panel.typed = False
+        self.panel.set_hex(code)
+        self._changed(code)
+
+    def _closed(self, pop):
+        if self._stop():
+            self.emit("color-set")
+        if self.pop is pop:
+            self.pop = self.panel = None
+        GLib.timeout_add(400, lambda: (pop.destroy(), False)[1])            # once it has faded
+
+    def _draw(self, _w, cr):
+        w, h = self.get_allocated_width(), self.get_allocated_height()
+        flags = self.get_state_flags()
+        ink = self.get_toplevel().get_style_context().get_color(Gtk.StateFlags.NORMAL)
+        alpha = 0.35 if flags & Gtk.StateFlags.INSENSITIVE else 1
+        _round_rect(cr, 1.5, 1.5, w - 3, h - 3, 7)
+        cr.set_source_rgba(*rgb(self.code), alpha)
+        cr.fill_preserve()
+        strong = 0.8 if flags & (Gtk.StateFlags.PRELIGHT | Gtk.StateFlags.FOCUSED) else 0.35
+        cr.set_source_rgba(ink.red, ink.green, ink.blue, strong * alpha)
+        cr.set_line_width(1.5 if strong > 0.5 else 1)
+        cr.stroke()
+        return True
 
 
 # -------------------------------------------------------------- eyedropper
@@ -704,3 +813,21 @@ class Dropper(Gtk.Window):
         cr.set_source_rgba(1, 1, 1, 0.7)
         cr.move_to(x + (w - sw) / 2, y + 6 + bh)
         PangoCairo.show_layout(cr, small)
+
+
+def main(args):
+    global tr
+    if args:
+        hint = args[0]
+        tr = lambda _text: hint                                 # noqa: E731
+    found = []
+    Dropper(lambda code: (found.append(code), Gtk.main_quit()))
+    Gtk.main()
+    if found[0]:
+        print(found[0])
+    return 0 if found[0] else 3                                 # 3: left without a colour; 1 would be a fault
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main(sys.argv[1:]))
