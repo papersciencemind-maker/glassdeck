@@ -7,7 +7,7 @@ FROST = {"blur": 100, "strength": 80}
 # Panel tint per material.  ("transparent" is shelved, kept for experimental use.)  (r, g, b, a) in 0..1, drawn with cairo.
 PALETTE = {
     "dark": {
-        "glass":       {"tint": (0.10, 0.10, 0.11, 0.16), "frost": (0.10, 0.10, 0.11, 0.56), "tile": "rgba(60,60,64,0.50)",
+        "glass":       {"tint": (0.11, 0.11, 0.12, 0.66), "tile": "rgba(60,60,64,0.50)",
                         "tile_hover": "rgba(78,78,82,0.60)", "border": (1, 1, 1, 0.22)},
         "liquid":      {"tint": (0, 0, 0, 0), "frost": (0.10, 0.10, 0.11, 0.56), "tile": "rgba(255,255,255,0.10)",
                         "tile_hover": "rgba(255,255,255,0.17)", "border": (1, 1, 1, 0.22)},

@@ -279,7 +279,7 @@ DATA = {
     "Checking…": ("Đang kiểm tra…", "正在检查…", "確認中…", "확인 중…"),
     "Couldn't reach GitHub. You have %s.": ("Không kết nối được GitHub. Bạn đang dùng %s.", "无法连接 GitHub。当前版本为 %s。", "GitHub に接続できません。現在のバージョンは %s です。", "GitHub에 연결할 수 없습니다. 현재 버전은 %s입니다."),
     "GlassDeck %s is up to date.": ("GlassDeck %s là bản mới nhất.", "GlassDeck %s 已是最新版本。", "GlassDeck %s は最新です。", "GlassDeck %s이(가) 최신 버전입니다."),
-    "The desktop and windows behind blur live, with a bright rim.": ("Màn hình nền và cửa sổ phía sau được làm mờ trực tiếp, có viền sáng.", "背后的桌面和窗口实时模糊，边缘明亮。", "背後のデスクトップとウィンドウをリアルタイムでぼかし、縁が光ります。", "뒤쪽의 바탕화면과 창이 실시간으로 흐려지고 가장자리가 밝습니다."),
+    "The desktop and windows behind blur live, under an even shade.": ("Màn hình nền và cửa sổ phía sau được làm mờ trực tiếp, dưới một lớp phủ đều.", "实时模糊后面的桌面和窗口，并覆上一层均匀的底色。", "背後のデスクトップとウィンドウを、均一な影の下でリアルタイムにぼかします。", "뒤의 바탕화면과 창을 고른 그늘 아래에서 실시간으로 흐리게 합니다."),
     "No panel background: only the tiles float over the desktop.": ("Không có nền panel: chỉ các ô nổi trên màn hình nền.", "无面板背景：只有方块悬浮在桌面上。", "パネルの背景なし：タイルだけがデスクトップ上に浮かびます。", "패널 배경 없음: 타일만 바탕화면 위에 떠 있습니다."),
     "Solid, opaque surface – best legibility.": ("Bề mặt đặc, không trong suốt – dễ đọc nhất.", "实心不透明表面——可读性最佳。", "不透明で均一な面——最も読みやすい。", "불투명한 단색 면 – 가독성이 가장 좋습니다."),
     " (No compositor running – showing Solid.)": (" (Không có compositor – đang dùng Đặc.)", "（未运行合成器——正在使用不透明。）", "（コンポジターが動作していないため、不透明で表示中。）", " (컴포지터가 실행 중이 아니어서 불투명으로 표시 중.)"),

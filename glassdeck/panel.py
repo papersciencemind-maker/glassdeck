@@ -1605,7 +1605,7 @@ class Panel(Gtk.Window):
         self.seg_ap.set_value(cfg["appearance"])
         self.seg_trig.set_value(cfg["trigger"])
         notes = {
-            "glass": tr("The desktop and windows behind blur live, with a bright rim."),
+            "glass": tr("The desktop and windows behind blur live, under an even shade."),
             "liquid": tr("Soft blurred glass; its edge bends what is behind."),
             "clear": tr("No panel background: only the tiles float over the desktop."),
             "matte": tr("Solid, opaque surface – best legibility."),
@@ -3308,9 +3308,9 @@ class Panel(Gtk.Window):
         cr.restore()
 
         if mode == "glass":
-            # liquid-glass rim: light catches the top-left and bottom-right edges
+            # a rim: light catches the top-left and bottom-right edges, faintly on the dark one
             dark = self.appearance() == "dark"
-            hi, lo = (0.80, 0.10) if dark else (0.95, 0.30)
+            hi, lo = (0.34, 0.10) if dark else (0.95, 0.30)
             rounded_rect(cr, x + 0.75, y + 0.75, wd - 1.5, ht - 1.5, RADIUS - 0.75)
             rim = cairo.LinearGradient(x, y, x + wd, y + ht)
             rim.add_color_stop_rgba(0.0, 1, 1, 1, hi)
